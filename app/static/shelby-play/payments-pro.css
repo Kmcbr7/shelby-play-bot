@@ -1,0 +1,30 @@
+/* Pix automático 2.4.0 */
+.pp-section{background:linear-gradient(160deg,rgba(14,32,66,.96),rgba(7,18,40,.98))!important;border:1px solid rgba(0,229,255,.22)!important;border-radius:22px!important;padding:24px!important;color:#e8f3ff;display:grid;gap:18px}
+.pp-section h3{margin:6px 0 8px;font-size:24px;color:#fff}.pp-section h3 b{background:linear-gradient(90deg,#00e5ff,#a77bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pp-section h4{margin:0 0 6px;color:#fff;font-size:16px}.pp-section p{color:#b9cbe4;font-size:13px;line-height:1.5;margin:4px 0}
+.pp-hero{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}.pp-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.pp-kpis div{background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.18);border-radius:14px;padding:12px}.pp-kpis strong{display:block;font-size:15px;color:#f5c542;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pp-kpis span{font-size:11px;color:#8fa8c8}
+.pp-providers{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.pp-provider{position:relative;text-align:left;display:grid;gap:4px;padding:16px;border-radius:16px;border:1px solid rgba(120,160,220,.22);background:rgba(255,255,255,.03);color:#e8f3ff;cursor:pointer;transition:.2s}
+.pp-provider:hover{border-color:rgba(0,229,255,.5);transform:translateY(-2px)}.pp-provider.selected{border-color:#00e5ff;box-shadow:0 0 0 1px #00e5ff inset,0 0 24px rgba(0,229,255,.18);background:rgba(0,229,255,.07)}
+.pp-provider span svg{width:26px;height:26px;color:#00e5ff}.pp-provider strong{font-size:15px}.pp-provider small{color:#8fa8c8;font-size:12px}.pp-provider i{font-style:normal;font-size:11px;font-weight:700;margin-top:4px}
+.pp-ok{color:#36e39a!important}.pp-pending{color:#ffb15c!important}.pp-muted{color:#8fa8c8!important;font-size:12px}
+.pp-panel{display:grid;gap:10px;padding:18px;border-radius:16px;background:rgba(3,10,24,.45);border:1px solid rgba(120,160,220,.16)}
+.pp-panel label,.pp-row label{display:grid;gap:6px;font-size:13px;color:#cfe0f5}.pp-panel input:not([type=checkbox]),.pp-row input{background:#061226;border:1px solid rgba(0,229,255,.25);color:#eaf4ff;border-radius:12px;padding:11px 12px}
+.pp-panel button,.pp-ess button{justify-self:start;border-radius:12px;padding:10px 16px;border:1px solid rgba(0,229,255,.45);background:rgba(0,229,255,.08);color:#bff6ff;font-weight:700;cursor:pointer}
+.pp-check{display:flex!important;align-items:center;gap:8px}
+.pp-webhook{display:flex;gap:8px;align-items:center}.pp-webhook code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;background:#061226;border-radius:10px;padding:9px 10px;font-size:12px;color:#9fe9ff}
+.pp-webhook button{padding:8px 12px}
+.pp-row{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:end}.pp-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.pp-essentials{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.pp-ess{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:18px;border-radius:16px;background:linear-gradient(160deg,rgba(167,123,255,.08),rgba(0,229,255,.05));border:1px solid rgba(167,123,255,.25)}
+.pp-ess>span svg{width:30px;height:30px;color:#f5c542}.pp-ess>div{display:grid;gap:8px;align-content:start}.pp-ess{align-items:start}
+.pp-switch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;color:#e8f3ff;cursor:pointer}.pp-switch em{color:#ffb15c;font-style:normal;font-size:12px}
+.pp-switch input{position:absolute;opacity:0;width:0;height:0}.pp-switch i{position:relative;width:42px;height:24px;border-radius:20px;background:#29405f;flex:none;transition:.2s}
+.pp-switch i:after{content:'';position:absolute;left:3px;top:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:.2s}
+.pp-switch input:checked+i{background:linear-gradient(90deg,#00c8e0,#36e39a)}.pp-switch input:checked+i:after{left:21px}
+.pp-switch input:focus-visible+i{outline:2px solid #00e5ff;outline-offset:2px}
+.pp-backups{display:grid;gap:4px}.pp-backups a{color:#9fe9ff;font-size:12px;text-decoration:none}
+.pp-tab{color:#f5c542!important}
+@media(max-width:900px){.pp-hero,.pp-essentials,.pp-row{grid-template-columns:1fr}.pp-providers{grid-template-columns:1fr 1fr}.pp-kpis strong{font-size:14px}}
+@media(max-width:520px){.pp-section{padding:16px!important}.pp-section h3{font-size:20px}.pp-provider{padding:12px}.pp-kpis{gap:6px}.pp-kpis div{padding:9px}}
