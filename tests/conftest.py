@@ -1,0 +1,25 @@
+import os
+import tempfile
+from cryptography.fernet import Fernet
+
+os.environ['DATA_DIR']=tempfile.mkdtemp(prefix='shelby-tests-')
+os.environ['WORKER_TOKEN']='test-worker-token-with-more-than-32-characters'
+os.environ['ENCRYPTION_KEY']=Fernet.generate_key().decode()
+os.environ['BASE_URL']='http://testserver'
+os.environ['ENVIRONMENT']='development'
+
+import pytest
+from app.db import db,init_db
+
+@pytest.fixture(autouse=True)
+def clean():
+    init_db()
+    with db() as c:
+        for table in ['provider_returns','marketing_account_clock','marketing_deliveries','campaign_runs','marketing_groups','account_commands','service_accounts','marketing_campaigns','marketing_consents','marketing_suppressions','notification_reads','support_messages','connection_commands','channel_controls','sessions','admins','attempts','outbox','orders','tickets','master_trials','trial_attempts','trials','identities','conversations','customers','events','audit','connections','apps']:
+            c.execute('DELETE FROM '+table)
+        c.execute("DELETE FROM settings WHERE key='telegram_token' OR key LIKE 'welcome:%' OR key LIKE 'trial_url_%'")
+        for channel in ['whatsapp','telegram']:
+            c.execute('INSERT INTO channel_controls(channel) VALUES(?)',(channel,))
+        c.execute('UPDATE settings SET value="false" WHERE key IN ("trials_enabled","master_enabled")')
+        c.execute('UPDATE settings SET value="" WHERE key IN ("master_whatsapp_phones","master_telegram_ids")')
+    yield
