@@ -1,0 +1,41 @@
+# Alternativa para instalação em três contêineres. Uso: docker compose -f docker-compose.separado.yml up -d --build
+services:
+  api:
+    build: .
+    env_file: .env
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]
+    environment:
+      DATA_DIR: /app/data
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["shelby_data:/app/data"]
+    restart: unless-stopped
+  whatsapp:
+    build:
+      context: .
+      dockerfile: workers/whatsapp/Dockerfile
+    env_file: .env
+    environment:
+      BACKEND_URL: http://api:8000
+      WORKER_DATA: /app/data
+    volumes: ["whatsapp_session:/app/data"]
+    shm_size: 512mb
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+  telegram:
+    build: .
+    env_file: .env
+    command: ["python", "workers/telegram/bot.py"]
+    environment:
+      BACKEND_URL: http://api:8000
+      WORKER_DATA: /app/telegram-data
+    volumes: ["telegram_state:/app/telegram-data"]
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  shelby_data:
+  whatsapp_session:
+  telegram_state:
