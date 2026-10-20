@@ -1,0 +1,13 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt && useradd -u 1000 -m shelby
+COPY --chown=shelby:shelby app ./app
+COPY --chown=shelby:shelby workers/telegram ./workers/telegram
+COPY --chown=shelby:shelby workers/assets ./workers/assets
+COPY --chown=shelby:shelby .env.example .
+RUN mkdir -p /app/data /app/telegram-data && chown shelby:shelby /app/data /app/telegram-data
+USER shelby
+EXPOSE 8000
+CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000","--no-proxy-headers"]
