@@ -204,3 +204,26 @@ def test_telegram_animated_welcome_keeps_menu_on_success_or_failure(monkeypatch,
   with db() as c:
    assert c.execute("SELECT count(*) FROM outbox WHERE status='sent'").fetchone()[0]==(1 if animation_fails else 2)
    assert c.execute("SELECT count(*) FROM outbox WHERE status='skipped'").fetchone()[0]==int(animation_fails)
+
+def test_premium_render_pacing_warmup_and_score():
+ from app.campaign_delivery import render,pace,warmup_limit
+ from app.marketing import delivery_score
+ out=render('{Oi|Olá} {primeiro_nome}, novidades!','Maria Souza')
+ assert out in ('Oi Maria, novidades!','Olá Maria, novidades!')
+ assert render('Oi {nome}','')=='Oi cliente'
+ for _ in range(20):assert 60<=pace(60,True)<=96
+ assert pace(60,False)==60
+ now=time.time();assert warmup_limit({'marketing_since':now},now)==20 and warmup_limit({'marketing_since':now-2*86400},now)==50
+ assert delivery_score('{Oi|Olá} {primeiro_nome}, chegou a nova grade do Shelby Play. Quer conhecer?')['score']>=85
+ assert delivery_score('GRÁTIS!!! CLIQUE AQUI bit.ly/x http://a http://b')['score']<50
+
+def test_premium_schedule_flags_and_personalized_claim():
+ id,cid=seed()
+ with db() as c:c.execute('UPDATE marketing_campaigns SET content="{Oi|Olá} {primeiro_nome}" WHERE id=?',(cid,))
+ with client() as x:
+  assert x.post(f'/api/ui/marketing/campaigns/{cid}/schedule',json=policy(id,humanize=True,warmup=True,optout_guard=True)).status_code==200
+  with db() as c:
+   run=c.execute('SELECT humanize,warmup,optout_guard FROM campaign_runs').fetchone();assert tuple(run)==(1,1,1)
+   c.execute('BEGIN IMMEDIATE');job=claim(c,id,time.time());assert job['payload']['text'].split('\n')[0] in ('Oi Cliente','Olá Cliente')
+  h=x.get('/api/ui/marketing/health').json();assert h['accounts'][0]['sent_today']==1
+  assert x.post('/api/ui/marketing/score',json={'content':'Oi'}).json()['score']<100
