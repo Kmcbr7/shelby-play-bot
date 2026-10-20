@@ -9,6 +9,7 @@ from .notifications import handoff, notify
 from .security import encrypt, decrypt
 from .trial_flow import CLIENT_TRIALS, PLATFORMS, available_trials, app_matches, device_trials
 from .master import is_master
+from .payments import automatic_enabled, charge_for_order, public_link, expiration_minutes
 
 HOME = [['about','✨ Conhecer a Shelby Play'],['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['apps','📺 Ativar aplicativo'],['renew','🔄 Renovar acesso'],['support','🛠 Suporte']]
 BACK = ['home','↩️ Menu principal']
@@ -514,7 +515,7 @@ def handle(c,event):
             profile('payment')
         elif (state.get('purpose')=='activation' and not app) or (state.get('purpose')!='activation' and not p):
             send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📺 Ativar aplicativo'],BACK])
-        elif not setting(c,'pix_key') or not setting(c,'pix_name'):
+        elif not automatic_enabled(c) and (not setting(c,'pix_key') or not setting(c,'pix_name')):
             send('O pagamento está sendo configurado. Nossa equipe pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
         else:
             plan_id=None if app else p['id']
@@ -524,7 +525,31 @@ def handle(c,event):
             if not current or current['plan_id']!=plan_id or current['app_id']!=app_id or current['amount']!=amount or (app and current['activation_data']!=state.get('activation_data','')):
                 state['order']=c.execute('INSERT INTO orders(customer_id,channel,peer,plan_id,app_id,purpose,amount,created,activation_data) VALUES(?,?,?,?,?,?,?,?,?)',(customer['id'],channel,peer,plan_id,app_id,state.get('purpose','purchase'),amount,time.time(),state.get('activation_data','') if app else '')).lastrowid
             details=f'📲 Ativação: {app["name"]}\n📅 Licença: {app["validity"]}\n{app["instructions"]}' if app else summary(p)
-            send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK])
+            charge=None
+            if automatic_enabled(c):
+                order_row=c.execute('SELECT * FROM orders WHERE id=?',(state['order'],)).fetchone()
+                try:
+                    charge=charge_for_order(c,order_row,customer,f'Shelby Play pedido {state["order"]}')
+                except Exception as exc:
+                    notify(c,f'Falha ao gerar Pix automático · pedido #{state["order"]}',f'{str(exc)[:200]}\nO cliente recebeu a chave Pix manual, se configurada.')
+            if charge:
+                link=public_link(charge)
+                send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n⚡ Confirmação automática: assim que o banco aprovar, você recebe a confirmação aqui.\n⏳ Código válido por {expiration_minutes(c)} minutos.'+(f'\n📷 QR Code: {link}' if link else '')+'\n\nCopie o código Pix da próxima mensagem e cole em Pix Copia e Cola no app do banco.',[])
+                send(charge['copy_paste'],[['checkpay','✅ Já paguei'],PLANS_BACK,BACK])
+            elif not setting(c,'pix_key') or not setting(c,'pix_name'):
+                send('Não conseguimos gerar o Pix agora. Nossa equipe foi avisada e pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
+            else:
+              send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK])
+    elif action=='checkpay' and customer and state.get('order'):
+        charge=c.execute('SELECT p.* FROM pix_charges p JOIN orders o ON o.id=p.order_id WHERE p.order_id=? AND o.customer_id=? ORDER BY p.id DESC LIMIT 1',(state['order'],customer['id'])).fetchone()
+        order_row=c.execute('SELECT status FROM orders WHERE id=?',(state['order'],)).fetchone()
+        if order_row and order_row['status'] in ('paid','fulfilled'):
+            send('✅ Seu pagamento já está confirmado. A equipe está preparando seu acesso.',[['support','🛠️ Suporte'],BACK])
+        elif not charge:
+            send('Não encontramos uma cobrança automática para este pedido. Se pagou pela chave, envie o comprovante.',[['proof','📎 Enviar comprovante'],BACK])
+        else:
+            c.execute('UPDATE pix_charges SET last_check=0 WHERE id=?',(charge['id'],))
+            send('🔎 Estamos verificando com o banco. Assim que o Pix for identificado, a confirmação chega aqui automaticamente (normalmente em menos de 1 minuto).\n\nSe já passou de 10 minutos, você pode enviar o comprovante.',[['proof','📎 Enviar comprovante'],['support:payment','💳 Ajuda com pagamento'],BACK])
     elif action=='proof' and customer and state.get('order'):
         state['await']='proof'
         send('Envie o comprovante como imagem ou PDF de até 5 MB. A confirmação do pagamento será feita pela equipe.',[PLANS_BACK,BACK])
