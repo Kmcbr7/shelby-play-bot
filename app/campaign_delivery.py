@@ -1,5 +1,5 @@
 """Fila de campanhas com consentimento revalidado e limites por conexão."""
-import json,time
+import json,time,random,re
 from datetime import datetime,timedelta
 from zoneinfo import ZoneInfo
 from typing import Literal
@@ -24,12 +24,41 @@ class Schedule(BaseModel):
  weekdays:list[int]=Field(default=[0,1,2,3,4,5],min_length=1,max_length=7)
  target:Literal['people','groups']='people'
  groups:list[int]=Field(default=[],max_length=2000)
+ humanize:bool=False
+ warmup:bool=False
+ optout_guard:bool=False
  confirmed:bool=False
 class RunAction(BaseModel):
  action:Literal['pause','resume','cancel']
 class Ack(BaseModel):
  success:bool
  error:str=Field(default='',max_length=300)
+
+
+SPIN=re.compile(r'\{([^{}]*\|[^{}]*)\}')
+def render(text,name=''):
+ """Personaliza e varia o texto: {nome}, {primeiro_nome} e {Oi|Olá|E aí}."""
+ first=(name or '').strip().split(' ')[0] if name else ''
+ for key,value in (('{nome}',(name or '').strip() or 'cliente'),('{primeiro_nome}',first or 'cliente')):text=text.replace(key,value)
+ for _ in range(20):
+  new=SPIN.sub(lambda m:random.choice(m.group(1).split('|')),text)
+  if new==text:break
+  text=new
+ return text
+def pace(interval,humanize):
+ return int(interval*random.uniform(1.0,1.6)) if humanize else interval
+def warmup_limit(acc,now):
+ since=acc.get('marketing_since') or now
+ days=max(0,int((now-since)//86400))
+ return 20+15*days
+def optout_tripped(c,run):
+ if not run['optout_guard']:return False
+ sent=c.execute('SELECT peer FROM marketing_deliveries WHERE campaign_id=? AND status="sent" AND customer_id IS NOT NULL',(run['campaign_id'],)).fetchall()
+ if len(sent)<10:return False
+ peers=[r['peer'] for r in sent];channel=run['channel'];acc=run['account_id']
+ marks=','.join('?' for _ in peers)
+ outs=c.execute(f'SELECT count(DISTINCT peer) FROM marketing_suppressions WHERE channel=? AND created>=? AND (peer IN ({marks}) OR peer IN ({marks}))',(channel,run['start_at'],*peers,*['conn:'+str(acc)+':'+p for p in peers])).fetchone()[0]
+ return outs>=max(3,len(peers)*0.05)
 
 def recipients(c,campaign,acc,target,groups):
  if target=='groups':
@@ -69,11 +98,17 @@ def claim(c,id,now=None):
  clock=c.execute('SELECT next_at FROM marketing_account_clock WHERE account_id=?',(id,)).fetchone()
  if clock and clock[0]>now:return None
  local=datetime.fromtimestamp(now,TZ);day_start=local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+ if acc['marketing'] and not acc.get('marketing_since'):
+  c.execute('UPDATE service_accounts SET marketing_since=? WHERE id=?',(now,id));acc['marketing_since']=now
  runs=c.execute('SELECT r.*,m.content,m.channel,m.audience FROM campaign_runs r JOIN marketing_campaigns m ON m.id=r.campaign_id WHERE r.account_id=? AND r.status="running" AND r.start_at<=? AND r.next_at<=? ORDER BY r.next_at,r.campaign_id',(id,now,now)).fetchall()
  for run in runs:
   if local.weekday() not in json.loads(run['weekdays']) or not run['hour_start']<=local.hour<run['hour_end']:continue
   policy=c.execute('SELECT min(daily_limit),max(interval) FROM campaign_runs WHERE account_id=? AND status IN ("running","paused")',(id,)).fetchone()
   effective_limit=min(run['daily_limit'],policy[0] or run['daily_limit'])
+  if run['warmup']:effective_limit=min(effective_limit,warmup_limit(acc,now))
+  if optout_tripped(c,run):
+   c.execute('UPDATE campaign_runs SET status="paused" WHERE campaign_id=?',(run['campaign_id'],));c.execute('UPDATE marketing_campaigns SET status="paused" WHERE id=?',(run['campaign_id'],))
+   audit(c,'sistema','campaign_optout_guard',run['campaign_id']);continue
   effective_interval=max(run['interval'],policy[1] or run['interval'])
   used=c.execute("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ('sending','sent','failed','uncertain')",(id,day_start)).fetchone()[0]
   if used>=effective_limit:continue
@@ -87,9 +122,12 @@ def claim(c,id,now=None):
     valid=valid and not c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(run['channel'],job['peer'],'conn:'+str(id)+':'+job['peer'])).fetchone()
    if not valid:c.execute('UPDATE marketing_deliveries SET status="skipped",error="Permissão ou disponibilidade alterada" WHERE id=?',(job['id'],));continue
    c.execute('UPDATE marketing_deliveries SET status="sending",started=? WHERE id=?',(now,job['id']))
-   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+run['interval'],run['campaign_id']))
-   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+effective_interval))
-   text=run['content']
+   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+pace(run['interval'],run['humanize']),run['campaign_id']))
+   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+pace(effective_interval,run['humanize'])))
+   name=''
+   if job['customer_id']:
+    row=c.execute('SELECT name FROM customers WHERE id=?',(job['customer_id'],)).fetchone();name=row['name'] if row else ''
+   text=render(run['content'],name)
    if not job['group_id']:text+='\n\nShelby Play · Para deixar de receber promoções, envie SAIR.'
    return {'id':job['id'],'peer':job['peer'],'payload':{'text':text,'options':[]}}
   complete(c,run['campaign_id'])
@@ -117,7 +155,7 @@ def register(app,admin,worker):
    if not acc['enabled'] or not acc['marketing']:raise HTTPException(409,'Ative Marketing nesta conta em Bots e serviços')
    targets=recipients(c,r,acc,b.target,b.groups)
    if not targets:raise HTTPException(409,'Nenhum destinatário autorizado nesta conexão')
-   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status) VALUES(?,?,?,?,?,?,?,?,?,"running")',(cid,acc['id'],b.start_at or time.time(),b.interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target))
+   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status,humanize,warmup,optout_guard) VALUES(?,?,?,?,?,?,?,?,?,"running",?,?,?)',(cid,acc['id'],b.start_at or time.time(),b.interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target,int(b.humanize),int(b.warmup),int(b.optout_guard)))
    c.executemany('INSERT INTO marketing_deliveries(campaign_id,account_id,peer,customer_id,group_id) VALUES(?,?,?,?,?)',[(cid,acc['id'],x['peer'],x['customer_id'],x['group_id']) for x in targets])
    c.execute('UPDATE marketing_campaigns SET status="running",updated=? WHERE id=?',(time.time(),cid));audit(c,str(s['admin_id']),'campaign_scheduled',cid)
    return {'ok':True,'recipients':len(targets)}
