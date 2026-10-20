@@ -1,5 +1,5 @@
 """Marketing isolado: consentimentos, rascunhos e simulação, sem disparos."""
-import time
+import time,re
 import unicodedata
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -26,9 +26,34 @@ class Consent(BaseModel):
     source: str = Field(min_length=10,max_length=500)
     confirmed: bool = False
 
+class ScoreBody(BaseModel):
+    content: str = Field(default='',max_length=3000)
+
 class Preview(BaseModel):
     channel: Literal['whatsapp','telegram']
     audience: Literal['all','active','expired','prospect'] = 'all'
+
+
+SPAM_WORDS=['gratis','grátis','clique aqui','urgente','ultima chance','última chance','100%','garantido','dinheiro facil','dinheiro fácil','promoção imperdível','imperdivel','imperdível','só hoje','ganhe','sorteio','aproveite já']
+def delivery_score(text):
+    t=(text or '').strip();low=t.lower();score=100;tips=[]
+    if len(t)<20:score-=15;tips.append('Mensagem muito curta: explique a oferta com contexto.')
+    if len(t)>900:score-=15;tips.append('Mensagem longa: prefira até 900 caracteres.')
+    links=len(re.findall(r'https?://|www\.',low))
+    if links>1:score-=15*(links-1);tips.append('Use no máximo 1 link por mensagem.')
+    if re.search(r'bit\.ly|tinyurl|encurt|cutt\.ly|is\.gd',low):score-=15;tips.append('Evite encurtadores de link: são associados a spam.')
+    letters=[ch for ch in t if ch.isalpha()]
+    if letters and sum(ch.isupper() for ch in letters)/len(letters)>0.35:score-=15;tips.append('Muitas letras maiúsculas: soa como grito.')
+    if re.search(r'[!?]{3,}',t):score-=10;tips.append('Evite "!!!" ou "???" repetidos.')
+    emojis=len(re.findall(r'[\U0001F300-\U0001FAFF\u2600-\u27BF]',t))
+    if emojis>6:score-=10;tips.append('Muitos emojis: use até 6.')
+    hits=[w for w in SPAM_WORDS if w in low]
+    if hits:score-=min(25,8*len(hits));tips.append('Termos de alto risco: '+', '.join(sorted(set(hits)))+'.')
+    if '{' not in t:score-=10;tips.append('Personalize com {primeiro_nome} e crie variações como {Oi|Olá|E aí}.')
+    elif '|' not in t:score-=5;tips.append('Adicione variações {Oi|Olá} para cada envio ficar único.')
+    score=max(0,min(100,score))
+    level='excelente' if score>=85 else 'bom' if score>=70 else 'atenção' if score>=50 else 'alto risco'
+    return {'score':score,'level':level,'tips':tips or ['Mensagem pronta: clara, personalizada e com baixo risco.']}
 
 def audience_preview(c,channel,audience):
     records=c.execute('''SELECT m.status,c.id,c.ever_client,c.expires,
@@ -111,4 +136,32 @@ def register(app,require_admin):
                 clear_suppression(c,body.customer_id,body.channel)
             audit(c,str(s['admin_id']),'marketing_consent_'+body.status,str(body.customer_id)+':'+body.channel+' | '+body.source.strip())
         return {'ok':True}
+
+    @router.post('/score')
+    def score_ep(body:ScoreBody):
+        return delivery_score(body.content)
+
+    @router.get('/health')
+    def health():
+        from .campaign_delivery import warmup_limit
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+        now=time.time();day=datetime.fromtimestamp(now,ZoneInfo('America/Sao_Paulo')).replace(hour=0,minute=0,second=0,microsecond=0).timestamp();week=now-7*86400
+        with db() as c:
+            accounts=[]
+            for a in c.execute('SELECT * FROM service_accounts WHERE purpose!="attendance" ORDER BY id').fetchall():
+                a=dict(a)
+                q=lambda sql,*args:c.execute(sql,args).fetchone()[0]
+                sent_today=q("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ('sending','sent','failed','uncertain')",a['id'],day)
+                sent7=q('SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND sent>=? AND status="sent"',a['id'],week)
+                fail7=q('SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ("failed","uncertain")',a['id'],week)
+                outs7=q('SELECT count(*) FROM marketing_suppressions WHERE channel=? AND created>=? AND peer LIKE ?',a['channel'],week,'conn:'+str(a['id'])+':%')
+                limit=q('SELECT min(daily_limit) FROM campaign_runs WHERE account_id=? AND status IN ("running","paused")',a['id']) or 0
+                warm=warmup_limit(a,now) if a.get('marketing_since') else 20
+                rate=round(outs7*100/sent7,1) if sent7 else 0.0
+                risk='alto' if rate>=5 or fail7>=5 else 'moderado' if rate>=2 or fail7>=2 else 'baixo'
+                accounts.append({'id':a['id'],'name':a['name'],'channel':a['channel'],'marketing':bool(a['marketing']),'status':a['status'] if now-(a['updated'] or 0)<90 else 'offline','sent_today':sent_today,'limit':limit,'warmup_limit':warm,'sent_7d':sent7,'failures_7d':fail7,'optouts_7d':outs7,'optout_rate':rate,'risk':risk})
+            running=c.execute('SELECT count(*) FROM marketing_campaigns WHERE status="running"').fetchone()[0]
+            optouts=c.execute('SELECT count(*) FROM marketing_suppressions WHERE created>=?',(week,)).fetchone()[0]
+            return {'accounts':accounts,'running':running,'optouts_7d':optouts,'sent_today':sum(x['sent_today'] for x in accounts)}
     app.include_router(router)
