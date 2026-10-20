@@ -54,6 +54,10 @@ def init_db():
         from .campaign_delivery import SCHEMA as DELIVERY_SCHEMA
         c.executescript(DELIVERY_SCHEMA)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
+        _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
+        for _col in ("humanize","warmup","optout_guard"):
+            if _col not in _runs:c.execute(f"ALTER TABLE campaign_runs ADD COLUMN {_col} INTEGER DEFAULT 0")
+        if "marketing_since" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN marketing_since REAL DEFAULT 0")
         if "kind" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")}:c.execute("ALTER TABLE outbox ADD COLUMN kind TEXT DEFAULT 'attendance'")
         if "connection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")} :c.execute("ALTER TABLE outbox ADD COLUMN connection_id INTEGER DEFAULT 0")
         columns={r['name'] for r in c.execute('PRAGMA table_info(connections)')}
