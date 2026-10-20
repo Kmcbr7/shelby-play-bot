@@ -53,6 +53,8 @@ def init_db():
         c.executescript(INSTANCE_SCHEMA)
         from .campaign_delivery import SCHEMA as DELIVERY_SCHEMA
         c.executescript(DELIVERY_SCHEMA)
+        from .payments import SCHEMA as PAYMENT_SCHEMA
+        c.executescript(PAYMENT_SCHEMA)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
         for _col in ("humanize","warmup","optout_guard"):
@@ -91,6 +93,8 @@ def init_db():
             c.execute("INSERT INTO settings VALUES('flow_v2_migrated','true')")
         defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','magic_store_url':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
         for key, value in defaults.items():
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        for key,value in [('payment_provider','manual'),('pix_expiration_minutes','30'),('renewal_reminders_enabled','false'),('backup_telegram_enabled','false')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids','')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
