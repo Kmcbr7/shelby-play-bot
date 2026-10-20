@@ -1,0 +1,754 @@
+"""Fluxo compartilhado. Workers apenas apresentam listas ou botões."""
+import json
+import re
+import time
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from .db import setting, queue, audit
+from .notifications import handoff, notify
+from .security import encrypt, decrypt
+from .trial_flow import CLIENT_TRIALS, PLATFORMS, available_trials, app_matches, device_trials
+from .master import is_master
+
+HOME = [['about','✨ Conhecer a Shelby Play'],['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['apps','📺 Ativar aplicativo'],['renew','🔄 Renovar acesso'],['support','🛠 Suporte']]
+BACK = ['home','↩️ Menu principal']
+PLANS_BACK = ['plans','↩️ Voltar aos planos']
+BRANDS = ['Samsung','LG','TCL','Philips','AOC','Sony','Hisense','Outra marca']
+PERIODS = {30:'30 dias',90:'3 meses',180:'6 meses',365:'12 meses'}
+
+def trial_status_message(trial):
+    status=trial['status'] if trial else ''
+    messages={
+        'reserved':'⏳ Existe uma solicitação aguardando processamento. Ainda não há confirmação de geração.',
+        'requesting':'⏳ Uma solicitação está em processamento no fornecedor. Ainda não recebemos a confirmação.',
+        'review':'🔎 Uma tentativa anterior ficou sem confirmação de geração. Isso não significa que você recebeu ou usou o teste. Precisamos conferir no fornecedor antes de tentar novamente.',
+        'generated':'✅ Já existe um teste com dados de acesso recebidos neste cadastro. O teste gratuito é permitido uma única vez por número.',
+        'expired':'🔒 Há um registro de teste encerrado neste cadastro. Se você não recebeu o acesso, solicite a conferência da equipe.',
+        'not_generated':'🎁 A tentativa anterior não gerou acesso, conforme conferência registrada. Seu teste gratuito continua disponível.',
+    }
+    return messages.get(status,'🔎 Há um registro anterior que precisa ser conferido pela equipe antes de uma nova tentativa.')
+
+def money(cents):
+    return f'R$ {cents / 100:.2f}'.replace('.',',')
+
+def support_hours(now=None):
+    now = now or datetime.now(ZoneInfo('America/Sao_Paulo'))
+    if now.weekday()==6:
+        return 'Domingo é nosso dia de descanso. Deixe um resumo; se houver disponibilidade, ajudamos hoje. Caso contrário, retornamos segunda-feira a partir das 08h.'
+    start,end=(8,20) if now.weekday()<5 else (9,18)
+    return 'Nossa equipe atende agora.' if start<=now.hour<end else 'Sua solicitação fica registrada para o próximo horário útil. Seg–sex: 08h–20h; sábado: 09h–18h (Brasília).'
+
+def validity(value):
+    if not value:
+        return None
+    try:
+        d=datetime.fromisoformat(value.replace('Z','+00:00'))
+    except ValueError:
+        for fmt in ['%d/%m/%Y %H:%M:%S','%d/%m/%Y']:
+            try:
+                d=datetime.strptime(value,fmt)
+                break
+            except ValueError:
+                continue
+        else:
+            return None
+    return (d if d.tzinfo else d.replace(tzinfo=ZoneInfo('America/Sao_Paulo'))).timestamp()>time.time()
+
+def handle(c,event):
+    channel,peer,eid=event['channel'],event['peer'],event['event_id']
+    master=is_master(c,event)
+    if c.execute('SELECT 1 FROM events WHERE channel=? AND event_id=?',(channel,eid)).fetchone():
+        return None
+    c.execute('INSERT INTO events VALUES(?,?)',(channel,eid))
+    c.execute('INSERT OR IGNORE INTO conversations(channel,peer,last_seen) VALUES(?,?,?)',(channel,peer,time.time()))
+    conv=c.execute('SELECT * FROM conversations WHERE channel=? AND peer=?',(channel,peer)).fetchone()
+    identity=c.execute('SELECT customer_id FROM identities WHERE channel=? AND peer=?',(channel,peer)).fetchone()
+    phone=event.get('verified_phone')
+    customer=c.execute('SELECT * FROM customers WHERE id=?',(identity['customer_id'],)).fetchone() if identity else None
+    if phone:
+        owner=c.execute('SELECT * FROM customers WHERE phone=?',(phone,)).fetchone()
+        if customer and owner and customer['id']!=owner['id']:
+            # Não fundir automaticamente cadastros com histórico ou pedidos pendentes.
+            has_history=any(c.execute(f'SELECT 1 FROM {table} WHERE customer_id=? LIMIT 1',(customer['id'],)).fetchone() for table in ('trials','orders','tickets'))
+            if has_history:
+                queue(c,channel,peer,'Este telefone já está ligado a outro cadastro. Solicite a conferência da equipe.',[['support','🛠 Suporte']])
+                return None
+            c.execute('DELETE FROM identities WHERE channel=? AND peer=?',(channel,peer))
+            c.execute('DELETE FROM customers WHERE id=?',(customer['id'],))
+            customer=owner
+        elif customer and not customer['phone']:
+            c.execute('UPDATE customers SET phone=?, contact_phone=? WHERE id=?',(phone,phone,customer['id']))
+            customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+        elif not customer:
+            if owner:
+                customer=owner
+            else:
+                cid=c.execute('INSERT INTO customers(phone,name,contact_phone) VALUES(?,?,?)',(phone,event.get('name','Cliente')[:100],phone)).lastrowid
+                customer=c.execute('SELECT * FROM customers WHERE id=?',(cid,)).fetchone()
+        elif customer['phone']!=phone:
+            queue(c,channel,peer,'Esse contato não corresponde ao cadastro vinculado. Fale com a equipe.',[['support','🛠 Suporte']])
+            return None
+        c.execute('INSERT OR REPLACE INTO identities(channel,peer,customer_id) VALUES(?,?,?)',(channel,peer,customer['id']))
+    elif not customer and channel in ('telegram', 'whatsapp'):
+        # Cria um cadastro identificado pelo canal; telefone continua não verificado
+        # quando o provedor não o disponibiliza (ex.: identificador LID).
+        cid=c.execute('INSERT INTO customers(phone,name) VALUES(NULL,?)',((event.get('name') or 'Cliente')[:100],)).lastrowid
+        c.execute('INSERT INTO identities(channel,peer,customer_id) VALUES(?,?,?)',(channel,peer,cid))
+        customer=c.execute('SELECT * FROM customers WHERE id=?',(cid,)).fetchone()
+    if customer and channel=='whatsapp' and customer['name']=='Cliente' and event.get('name') and event['name']!='Cliente':
+        c.execute('UPDATE customers SET name=? WHERE id=?',(event['name'][:100],customer['id']))
+        customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+    if customer and channel=='telegram' and event.get('username'):
+        c.execute('UPDATE customers SET telegram_username=? WHERE id=?',(event['username'][:100],customer['id']))
+        customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+    state=json.loads(conv['state'])
+    expired=time.time()-conv['last_seen']>=600
+    if expired:
+        # O carrinho permanece; só a etapa interativa é reiniciada.
+        state={k:v for k,v in state.items() if k in ['plan_id','tier','devices','purpose']}
+    c.execute('UPDATE conversations SET last_seen=? WHERE channel=? AND peer=?',(time.time(),channel,peer))
+    text=event.get('text','').strip()
+    action=event.get('action','')
+    master_resume=master and (text.casefold() in ['menu','/start','/menu','/master'] or action=='master_home')
+    if conv['paused'] and master_resume:
+        c.execute('UPDATE conversations SET paused=0 WHERE channel=? AND peer=?',(channel,peer))
+        audit(c,'master','master_resume_self',channel+':'+peer)
+    if conv['paused'] and not master_resume:
+        if text:
+            # Complementos ficam na solicitação existente, sem novos alertas por mensagem.
+            ticket=c.execute('SELECT id,summary FROM tickets WHERE channel=? AND peer=? AND status="open" ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
+            if ticket:
+                c.execute('UPDATE tickets SET summary=? WHERE id=?',((ticket['summary']+'\nCliente: '+text)[:4000],ticket['id']))
+        return None
+    if not action and text.casefold()=='/master':
+        action='master_home'
+    if not action and (text.casefold() in ['menu','/start','/menu'] or (not state.get('await') and text.casefold() in ['oi','olá','ola','iniciar'])):
+        action='home'
+    if not action and text.isdigit() and not state.get('await'):
+        options=[o for o in state.get('options',[]) if not o[0].startswith('https://')]
+        n=int(text)-1
+        if 0<=n<len(options):
+            action=options[n][0]
+    if not action and not state.get('await'):
+        for oid,label in state.get('options',[]):
+            if text.casefold() in [label.casefold(),label[:24].casefold()]:
+                action=oid
+                break
+    if expired:
+        action='home'
+    result=None
+    sent=False
+
+    def menu_page(page):
+        nonlocal sent
+        data=state['menu_full']
+        total=(len(data['options'])+6)//7
+        page=max(0,min(page,total-1))
+        opts=data['options'][page*7:(page+1)*7]
+        if page:opts=opts+[['menu_page:'+str(page-1),'⬅️ Opções anteriores']]
+        if page+1<total:opts=opts+[['menu_page:'+str(page+1),'➡️ Mais opções']]
+        state['options']=opts
+        queue(c,channel,peer,data['message']+f'\n\n📋 Página {page+1}/{total}',opts)
+        sent=True
+
+    def send(message,options=None,contact=False):
+        nonlocal sent
+        sent=True
+        state.pop('menu_full',None)
+        if len(options or [])>10:
+            state['menu_full']={'message':message,'options':options}
+            menu_page(0)
+            return
+        state['options']=options or []
+        queue(c,channel,peer,message,options,contact)
+
+    def identified(pending,require_phone=False):
+        if master or (customer and (not require_phone or customer['phone'])):
+            return True
+        state['pending']=pending
+        if channel=='telegram':
+            send('🔐 Para liberar seu teste gratuito, precisamos verificar seu telefone uma única vez. O Telegram não compartilha esse dado automaticamente.',[PLANS_BACK,BACK],True)
+        else:
+            send('🔐 Para liberar um teste gratuito, precisamos confirmar seu número. Solicite a vinculação à equipe.',[['support:human','👤 Falar com atendente'],BACK])
+        return False
+
+    def eligible():
+        return master or customer and not customer['ever_client'] and not c.execute('SELECT 1 FROM trials WHERE customer_id=? AND status!="not_generated"',(customer['id'],)).fetchone()
+
+    def master_menu():
+        state.clear()
+        send('👑 Área Master\nSeu contato foi reconhecido. Validações sem limite de quantidade neste sistema, com histórico separado dos clientes. Cada clique de geração chama o fornecedor real.',[['trial_start','🎁 Validar fluxo de teste'],['master_catalog','⚡ Validar modalidade'],['master_history','📋 Minhas validações'],['master_status','📊 Diagnóstico'],BACK])
+
+    def reserve_master(kind):
+        nonlocal result
+        if not master or kind not in available_trials(c,include_disabled=master):
+            send('Esta modalidade está indisponível ou seu contato não possui permissão Master.',[BACK])
+            return
+        pending=c.execute('SELECT id FROM master_trials WHERE channel=? AND peer=? AND status IN ("reserved","requesting") ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
+        if pending:
+            send('⏳ Sua validação #'+str(pending['id'])+' está em processamento. Aguarde a resposta antes de iniciar outra.',[['master_history','📋 Minhas validações'],['master_home','👑 Área Master'],BACK])
+            return
+        context={k:state.get(k,'') for k in ['trial_device','brand','platform','app_name','trial_app_id']}
+        tid=c.execute('INSERT INTO master_trials(channel,peer,verified_phone,kind,status,context,created) VALUES(?,?,?,?,"reserved",?,?)',(channel,peer,event.get('verified_phone') or '',kind,json.dumps(context,ensure_ascii=False),time.time())).lastrowid
+        result={'master_trial':True,'trial_id':tid,'channel':channel,'peer':peer}
+        state['pending_master_trial_id']=tid
+        send('👑 Validação Master #'+str(tid)+' em preparação. Aguarde; não clique novamente. Ela não utiliza a cota de teste dos clientes.')
+        audit(c,'master','master_trial_reserved',tid)
+
+    def trial_unavailable():
+        if customer and customer['ever_client']:
+            message='🔒 O teste gratuito é exclusivo para novos clientes. Seu cadastro já é ou já foi cliente.'
+            opts=[['renew','🔄 Renovar acesso'],PLANS_BACK]
+        else:
+            t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone() if customer else None
+            message=trial_status_message(t)
+            opts=[['trial_status','🔎 Ver situação da solicitação'],['trial_review','👤 Solicitar conferência'],PLANS_BACK]
+        send(message,opts+[BACK])
+
+    def get_plan():
+        return c.execute('SELECT * FROM plans WHERE id=? AND active=1 AND price>0 AND tier!=""',(state.get('plan_id',-1),)).fetchone()
+
+    def summary(p):
+        return f'📺 Plano {p["tier"]}\n📱 Dispositivos: {p["devices"]}\n📅 Validade: {PERIODS.get(p["days"],str(p["days"])+" dias")}\n💰 Valor: {money(p["price"])}'
+
+    def show_summary():
+        p=get_plan()
+        if not p:
+            send('Escolha um plano disponível para continuar.',[PLANS_BACK,BACK])
+            return
+        opts=[['contract','💳 Contratar agora']]
+        if state.get('purpose')=='renewal':
+            reason='🔄 Renovação mantém seu acesso e não libera outro teste.'
+        elif eligible():
+            if available_trials(c,include_disabled=master):
+                opts.append(['trial','🎁 Experimentar o serviço'])
+                reason='🎁 Antes de pagar, você pode experimentar uma modalidade disponível. Um único teste por novo cliente, com telefone verificado.'
+            else:
+                reason='💬 Para experimentar antes de contratar, consulte nossa equipe.'
+                opts.append(['support:human','👤 Consultar teste'])
+        elif customer and customer['ever_client']:
+            reason='🔒 Seu cadastro já é ou já foi cliente. O teste é exclusivo para novos clientes que nunca testaram.'
+        else:
+            t=c.execute('SELECT status FROM trials WHERE customer_id=?',(customer['id'],)).fetchone() if customer else None
+            reason=trial_status_message(t)
+            opts.extend([['trial_status','🔎 Ver situação da solicitação'],['trial_review','👤 Solicitar conferência']])
+        send(summary(p)+'\n\n'+reason+'\n\nComo deseja continuar?',opts+[PLANS_BACK,BACK])
+
+    def trial_kinds():
+        available=available_trials(c,include_disabled=master)
+        kinds=[k for k in device_trials(state.get('trial_device')) if k in available]
+        aid=state.get('trial_app_id')
+        app=c.execute('SELECT trial_kinds FROM apps WHERE id=? AND active=1',(aid,)).fetchone() if aid else None
+        if app and app['trial_kinds']:
+            allowed=app['trial_kinds'].split(',')
+            kinds=[k for k in kinds if k in allowed]
+        return kinds
+
+    def trial_context_ready():
+        device=state.get('trial_device')
+        aid=state.get('trial_app_id')
+        if aid:
+            a=c.execute('SELECT * FROM apps WHERE id=? AND active=1',(aid,)).fetchone()
+            if not a or not app_matches(a,device,state.get('brand',''),state.get('platform','')):
+                return False
+        return bool(state.get('trial_started') and state.get('app_name') and
+                    ((device=='tv' and state.get('brand') in BRANDS) or
+                     (device in PLATFORMS and state.get('platform') in dict(PLATFORMS[device]))))
+
+    def trial_menu(page=0):
+        kinds=trial_kinds()
+        if not trial_context_ready():
+            send('Prepare seu dispositivo e aplicativo antes de escolher o teste.',[['trial','📱 Escolher dispositivo'],BACK])
+            return
+        if not kinds:
+            send('Não há modalidade configurada para este aplicativo no momento. Nossa equipe pode orientar você.',[['support:human','👤 Solicitar atendimento'],['install_app','↩️ Aplicativos'],BACK])
+            return
+        page=max(0,min(page,(len(kinds)-1)//6))
+        state['trial_page']=page
+        opts=[['test:'+k,CLIENT_TRIALS[k][0]] for k in kinds[page*6:(page+1)*6]]
+        if page:opts.append(['trial_modes:'+str(page-1),'⬅️ Opções anteriores'])
+        if (page+1)*6<len(kinds):opts.append(['trial_modes:'+str(page+1),'➡️ Mais opções de teste'])
+        opts.extend([['install_app','↩️ Aplicativos'],BACK])
+        adult_note='\n🔞 Com adultos: ao escolher, você declara ter 18 anos ou mais.' if 'adult' in kinds else ''
+        send('🎁 Escolha seu teste · '+str(page+1)+'/'+str((len(kinds)+5)//6)+'\n\nSelecione a modalidade indicada para seu aplicativo. Confira a duração indicada na opção e o vencimento nos dados de acesso.'+adult_note+'\n🔒 Um único teste no total, mesmo mudando de modalidade ou dispositivo.',opts)
+
+    def profile(next_action):
+        state['profile_next']=next_action
+        state.pop('profile_ready',None)
+        if not customer:
+            return identified('profile')
+        if state.get('profile_edit_name') or not customer['name'] or customer['name']=='Cliente':
+            state['await']='profile_name'
+            send('👤 Qual é o seu nome?', [PLANS_BACK,BACK])
+            return False
+        if not customer['contact_phone']:
+            if customer['phone']:
+                c.execute('UPDATE customers SET contact_phone=phone WHERE id=?',(customer['id'],))
+            else:
+                state['await']='profile_phone'
+                send('📱 Qual é o seu telefone de contato? Envie DDI, DDD e número, somente números. Este contato não substitui a verificação exigida para testes.',[PLANS_BACK,BACK])
+                return False
+        if not customer['email']:
+            state['await']='profile_email'
+            send('✉️ Qual é o seu e-mail de contato?', [PLANS_BACK,BACK])
+            return False
+        state.pop('await',None)
+        target=''
+        if next_action=='generate_trial':
+            k=state.get('trial_kind')
+            target='\n\n🎁 Teste: '+CLIENT_TRIALS[k][0]+'\n⏰ Duração: '+CLIENT_TRIALS[k][1]
+        elif state.get('purpose')=='activation':
+            a=c.execute('SELECT * FROM apps WHERE id=?',(state.get('activation_app',-1),)).fetchone()
+            if a:target=f'\n\n📺 Ativação: {a["name"]}\n📅 Licença: {a["validity"]}\n💰 Valor: {money(a["price"])}'
+            if state.get('activation_data'):target+='\n📋 Dados do app: '+decrypt(state['activation_data'])
+        elif get_plan():
+            target='\n\n'+summary(get_plan())
+        contact=customer['contact_phone'] or customer['phone'] or 'A confirmar'
+        send(f'📋 Confira seus dados:\n👤 {customer["name"]}\n📱 {contact}\n✉️ {customer["email"]}'+target,[['profile_confirm','✅ Confirmar dados'],['profile_edit','✏️ Corrigir dados'],PLANS_BACK,BACK])
+        return False
+
+    # Botões críticos antigos não podem mudar o ramo em andamento.
+    guarded=action in ['understood','contract','trial','profile_confirm','profile_edit','profile_use_phone','app_ready','have_app','install_app','app_contract','magic_app','android_app','payment','generate_trial'] or action.startswith(('test:','trialdevice:','brand:','platform:','trialapp:','trial_modes:','menu_page:','master_test:'))
+    offered={o[0] for o in state.get('options',[])}
+    if event.get('action') and not expired and guarded and action not in offered and (offered or action.startswith('master_test:') or (master and action.startswith('test:'))):
+        cached_menu=state.get('menu_full')
+        send('↩️ Essa opção pertence a uma etapa anterior. Continue pelas opções atuais abaixo.',state.get('options',[]))
+        if cached_menu:state['menu_full']=cached_menu
+        c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+        return None
+
+    if action.startswith('menu_page:') and state.get('menu_full'):
+        page=action.split(':',1)[1]
+        menu_page(int(page) if page.isdigit() else 0)
+        c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+        return None
+
+    def humans(category,description):
+        state.pop('await',None)
+        context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+description
+        tid=handoff(c,channel,peer,customer,category,context)
+        send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours())
+
+    if customer and phone and state.get('pending') and not action:
+        action=state.pop('pending')
+    if action in ['home','plans','renew','apps','support','about']:
+        state.pop('await',None)
+        state.pop('pending',None)
+    awaiting=state.get('await')
+    if not action and awaiting in ['profile_name','profile_phone','profile_email']:
+        if event.get('attachment') or not text:
+            send('Nesta etapa, responda somente por texto.',[PLANS_BACK,BACK])
+        elif awaiting=='profile_name' and 2<=len(text)<=100:
+            c.execute('UPDATE customers SET name=? WHERE id=?',(text,customer['id']))
+            state['profile_name_confirmed']=True
+            state.pop('profile_edit_name',None)
+            action='profile'
+        elif awaiting=='profile_phone' and re.fullmatch(r'\d{10,15}',text):
+            c.execute('UPDATE customers SET contact_phone=? WHERE id=?',(text,customer['id']))
+            action='profile'
+        elif awaiting=='profile_email' and re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+',text) and len(text)<=254:
+            c.execute('UPDATE customers SET email=? WHERE id=?',(text,customer['id']))
+            action='profile'
+        else:
+            send('Confira o formato e envie novamente. Nome: 2–100 caracteres; telefone: DDI + DDD + número; e-mail: nome@dominio.com.',[PLANS_BACK,BACK])
+        if customer:
+            customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+    elif action=='profile_use_phone' and customer:
+        c.execute('UPDATE customers SET contact_phone=? WHERE id=?',(customer['phone'],customer['id']))
+        customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+        action='profile'
+    elif not action and awaiting=='activation_data':
+        if event.get('attachment') or not 3<=len(text)<=1000:
+            send('Envie os dados exigidos pelo aplicativo por texto (até 1.000 caracteres). Não envie senha da sua conta ou fotos.',[['apps','↩️ Aplicativos'],BACK])
+        else:
+            state['activation_data']=encrypt(text)
+            state.pop('await',None)
+            action='profile'
+            state['profile_next']='payment'
+    elif not action and awaiting=='app_name':
+        if text:
+            app=c.execute('SELECT * FROM apps WHERE active=1 AND lower(name)=lower(?)',(text,)).fetchone()
+            if app:
+                action=f'trialapp:{app["id"]}'
+            else:
+                humans('Compatibilidade de aplicativo','Aplicativo informado: '+text)
+    elif not action and awaiting=='human':
+        if text:
+            humans(state.get('category','Atendimento'),text)
+        else:
+            send('Descreva sua dúvida por texto para encaminharmos ao atendente.',[BACK])
+    elif not action and awaiting=='model':
+        if text:
+            humans('Instalação de aplicativo','Modelo da TV informado: '+text)
+        else:
+            send('Informe o modelo e o sistema do aparelho por texto. Não é necessário enviar fotos ou áudios.',[BACK])
+    elif not action and awaiting=='proof':
+        order=c.execute('SELECT * FROM orders WHERE id=? AND customer_id=?',(state.get('order',-1),customer['id'] if customer else -1)).fetchone()
+        if order and order['status'] in ['awaiting_payment','review'] and (text or event.get('attachment')):
+            c.execute('UPDATE orders SET proof=?,status="review" WHERE id=?',(event.get('attachment') or text[:2000],order['id']))
+            if order['status']!='review':
+                notify(c,f'Comprovante recebido · pedido #{order["id"]}',f'{customer["name"]}\nTelefone: {customer["contact_phone"] or customer["phone"]}\nE-mail: {customer["email"]}\nValor: {money(order["amount"])}\nConfira o comprovante em Pedidos. Aguarda conferência; não é confirmação bancária.')
+            state.pop('await',None)
+            send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK])
+    elif not action and awaiting=='support_problem':
+        if text:
+            if setting(c,'support_ai_enabled')=='true' and setting(c,'support_ai_key') and int(state.get('ai_rounds',0))<2:
+                state['ai_rounds']=int(state.get('ai_rounds',0))+1
+                state['await']='ai_pending'
+                state['ai_job']=eid
+                result={'support_ai':True,'channel':channel,'peer':peer,'job':eid,'question':text[:2000]}
+                send('Sou o Shelby, assistente virtual com IA. Vou orientar você. Se necessário, encaminho à nossa equipe.')
+            else:
+                humans('Problema com acesso',text)
+        else:
+            send('Descreva o problema por texto, incluindo dispositivo e aplicativo. Não envie senhas.',[BACK])
+    elif not action and awaiting:
+        if awaiting=='ai_pending':
+            send('Aguarde a orientação ou solicite um atendente.',[['support:human','👤 Falar com atendente']])
+    elif not action:
+        action='home'
+
+    if action=='home':
+        welcome_key='welcome:'+channel+':'+peer
+        if channel=='telegram' and (not setting(c,welcome_key) or expired):
+            queue(c,channel,peer,'',media='welcome')
+            c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(welcome_key,str(time.time())))
+        state={k:v for k,v in state.items() if k in ['plan_id','tier','devices','purpose']}
+        h=datetime.now(ZoneInfo('America/Sao_Paulo')).hour
+        greeting='Bom dia' if 5<=h<12 else 'Boa tarde' if 12<=h<18 else 'Boa noite'
+        display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
+        send(f'👋 {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []))
+    elif action=='master_home':
+        if master:master_menu()
+        else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
+    elif action=='master_catalog' or action.startswith('master_catalog:'):
+        if not master:
+            send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
+        else:
+            kinds=available_trials(c,include_disabled=master)
+            page_text=action.split(':',1)[1] if ':' in action else '0'
+            page=max(0,min(int(page_text) if page_text.isdigit() else 0,max(0,(len(kinds)-1)//6)))
+            opts=[['master_test:'+k,CLIENT_TRIALS[k][0]] for k in kinds[page*6:(page+1)*6]]
+            if page:opts.append(['master_catalog:'+str(page-1),'⬅️ Anteriores'])
+            if (page+1)*6<len(kinds):opts.append(['master_catalog:'+str(page+1),'➡️ Mais modalidades'])
+            send('👑 Validação Master\nSelecione a modalidade. A geração é real, usa o link cadastrado e pode consumir recursos do fornecedor.' if kinds else 'Nenhuma modalidade habilitada/configurada.',opts+[['master_home','↩️ Área Master'],BACK])
+    elif action.startswith('master_test:'):
+        reserve_master(action.split(':',1)[1])
+    elif action=='master_history':
+        if not master:
+            send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
+        else:
+            runs=c.execute('SELECT id,kind,status,created FROM master_trials WHERE channel=? AND peer=? ORDER BY id DESC LIMIT 10',(channel,peer)).fetchall()
+            names={'reserved':'Aguardando processamento','requesting':'Em processamento','generated':'Acesso recebido','review':'Sem confirmação','not_generated':'Não enviado','cancelled':'Cancelado'}
+            lines=[f'#{r["id"]} · {CLIENT_TRIALS.get(r["kind"],(r["kind"],))[0]} · {names.get(r["status"],r["status"])}' for r in runs]
+            send('👑 Minhas últimas validações\n\n'+('\n'.join(lines) or 'Nenhuma validação registrada.'),[['master_catalog','⚡ Validar modalidade'],['master_home','↩️ Área Master'],BACK])
+    elif action=='master_status':
+        if not master:
+            send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
+        else:
+            rows=c.execute('SELECT channel,status,updated FROM connections').fetchall()
+            info='\n'.join(('📱 WhatsApp' if r['channel']=='whatsapp' else '✈️ Telegram')+': '+(r['status'] if time.time()-r['updated']<90 else 'sem atualização recente') for r in rows)
+            send('👑 Diagnóstico\n\n'+(info or 'Nenhuma conexão registrada.')+'\n🎁 Modalidades disponíveis: '+str(len(available_trials(c,include_disabled=master)))+'\n🔒 Segredos e links internos permanecem no painel.',[['master_home','↩️ Área Master'],BACK])
+    elif action=='about':
+        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',[BACK])
+    elif action=='plans':
+        state.clear()
+        state['purpose']='purchase'
+        send('💳 Planos e contratação\nEscolha seu plano:',[['tier:Start','🌟 Start · 1 dispositivo'],['tier:Premium','💎 Premium · 1 a 2 dispositivos'],['tier:Family','👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'],BACK])
+    elif action.startswith('tier:'):
+        tier=action.split(':',1)[1]
+        if tier in ['Start','Premium','Family']:
+            state['tier']=tier
+            state['purpose']='purchase'
+            if tier=='Start':
+                state['devices']=1
+                action='periods'
+            else:
+                choices=[1,2] if tier=='Premium' else [3,4]
+                send(f'📺 Plano {tier}\nEscolha a quantidade de dispositivos:',[[f'count:{n}',f'📱 {n} dispositivo(s)'] for n in choices]+[PLANS_BACK,BACK])
+    if action.startswith('count:') and state.get('tier') in ['Premium','Family']:
+        n=action.split(':')[1]
+        allowed=['1','2'] if state['tier']=='Premium' else ['3','4']
+        if n in allowed:
+            state['devices']=int(n)
+            action='periods'
+    if action=='periods':
+        send(f'📺 Plano {state.get("tier","Start")}\n📱 {state.get("devices",1)} dispositivo(s)\nEscolha o período desejado:',[[f'period:{d}',f'📅 {label}'] for d,label in PERIODS.items()]+[PLANS_BACK,BACK])
+    elif action.startswith('period:') and state.get('tier'):
+        days=action.split(':')[1]
+        p=c.execute('SELECT * FROM plans WHERE tier=? AND devices=? AND days=? AND active=1 AND price>0',(state['tier'],state.get('devices',1),days)).fetchone()
+        if p:
+            for key in ['profile_next','profile_ready','trial_kind','activation_app','activation_data','order','trial_device','brand','platform','app_name','trial_app_id']:
+                state.pop(key,None)
+            state['plan_id']=p['id']
+            show_summary()
+        else:
+            send('O valor desta opção está sendo atualizado. Solicite uma cotação à equipe.',[['support:human','👤 Solicitar atendimento'],['periods','↩️ Voltar aos períodos'],BACK])
+    elif action=='understood':
+        # Compatibilidade com mensagens anteriores; não é mais um botão do fluxo novo.
+        show_summary()
+    elif action=='contract' and get_plan():
+        profile('payment')
+    elif action=='profile':
+        if state.get('profile_next') in ['payment','generate_trial']:
+            profile(state['profile_next'])
+        else:
+            send('Escolha se deseja testar ou contratar antes de informar os dados.',[PLANS_BACK,BACK])
+    elif action=='profile_edit' and customer:
+        state['profile_edit_name']=True
+        c.execute('UPDATE customers SET email="",contact_phone="" WHERE id=?',(customer['id'],))
+        customer=c.execute('SELECT * FROM customers WHERE id=?',(customer['id'],)).fetchone()
+        profile(state['profile_next']) if state.get('profile_next') in ['payment','generate_trial'] else send('Selecione novamente seu pedido.',[PLANS_BACK,BACK])
+    elif action=='profile_confirm' and customer and customer['email'] and (customer['contact_phone'] or channel in ('telegram','whatsapp')):
+        state.pop('await',None)
+        if state.get('profile_next') not in ['payment','generate_trial']:
+            send('Escolha se deseja testar ou contratar antes de confirmar o cadastro.',[PLANS_BACK,BACK])
+            action=''
+        else:
+            state['profile_ready']=True
+            action=state['profile_next']
+    if action=='payment':
+        p=get_plan()
+        app=c.execute('SELECT * FROM apps WHERE id=? AND active=1',(state.get('activation_app',-1),)).fetchone() if state.get('purpose')=='activation' else None
+        if not customer or not state.get('profile_ready'):
+            profile('payment')
+        elif (state.get('purpose')=='activation' and not app) or (state.get('purpose')!='activation' and not p):
+            send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📺 Ativar aplicativo'],BACK])
+        elif not setting(c,'pix_key') or not setting(c,'pix_name'):
+            send('O pagamento está sendo configurado. Nossa equipe pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
+        else:
+            plan_id=None if app else p['id']
+            app_id=app['id'] if app else None
+            amount=app['price'] if app else p['price']
+            current=c.execute('SELECT * FROM orders WHERE id=? AND customer_id=? AND status IN ("awaiting_payment","review")',(state.get('order',-1),customer['id'])).fetchone()
+            if not current or current['plan_id']!=plan_id or current['app_id']!=app_id or current['amount']!=amount or (app and current['activation_data']!=state.get('activation_data','')):
+                state['order']=c.execute('INSERT INTO orders(customer_id,channel,peer,plan_id,app_id,purpose,amount,created,activation_data) VALUES(?,?,?,?,?,?,?,?,?)',(customer['id'],channel,peer,plan_id,app_id,state.get('purpose','purchase'),amount,time.time(),state.get('activation_data','') if app else '')).lastrowid
+            details=f'📲 Ativação: {app["name"]}\n📅 Licença: {app["validity"]}\n{app["instructions"]}' if app else summary(p)
+            send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK])
+    elif action=='proof' and customer and state.get('order'):
+        state['await']='proof'
+        send('Envie o comprovante como imagem ou PDF de até 5 MB. A confirmação do pagamento será feita pela equipe.',[PLANS_BACK,BACK])
+    elif action=='renew' and identified('renew'):
+        if not customer['ever_client']:
+            send('Não encontramos uma assinatura para renovar. Se você utilizou um teste, escolha um plano para contratar.',[['plans','💳 Contratar um plano'],['support:human','👤 Falar com atendente'],BACK])
+        else:
+            v=validity(customer['expires'])
+            status='Ativo' if v is True else 'Vencido' if v is False else 'A confirmar'
+            send(f'📺 Seu acesso Shelby Play\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK])
+    elif action=='change_plan':
+        state['category']='Troca de plano'
+        state['await']='human'
+        send('Informe qual plano deseja e a quantidade de dispositivos. A equipe acompanhará sua troca. Não será liberado um novo teste.',[BACK])
+    elif action=='renew_current' and identified('renew_current'):
+        if customer['ever_client']:
+            tier=customer['plan'] if customer['plan'] in ['Start','Premium','Family'] else ('Start' if customer['devices']==1 else 'Premium' if customer['devices']<=2 else 'Family')
+            state.update(tier=tier,devices=customer['devices'],purpose='renewal')
+            send(f'Renovar {tier} · {customer["devices"]} dispositivo(s)\nEscolha o período:',[[f'period:{d}',f'📅 {label}'] for d,label in PERIODS.items()]+[['renew','↩️ Voltar'],BACK])
+    elif action in ['trial_start','trial']:
+        if action=='trial_start':
+            state.clear()
+            state['purpose']='trial'
+        if customer and not eligible():
+            trial_unavailable()
+        elif identified('trial',require_phone=True):
+            if eligible() and state.get('purpose')!='renewal':
+                state['trial_started']=True
+                state.pop('trial_kind',None)
+                state.pop('profile_ready',None)
+                if available_trials(c,include_disabled=master):
+                    tail=[['understood','↩️ Resumo do plano'],BACK] if get_plan() else [BACK]
+                    send('🎁 Experimente a Shelby Play\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail)
+                else:
+                    send('Os testes automáticos estão indisponíveis no momento. Nenhum teste foi solicitado neste passo.',[['support:human','👤 Consultar disponibilidade'],BACK])
+            else:
+                trial_unavailable()
+    elif action=='trial_status' and customer:
+        t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
+        if not t:
+            send('🎁 Não há solicitação de teste no seu cadastro.',[['trial_start','🎁 Experimentar'],BACK])
+        else:
+            date=datetime.fromtimestamp(t['created'],ZoneInfo('America/Sao_Paulo')).strftime('%d/%m/%Y às %H:%M')
+            opts=[['trial_review','👤 Solicitar conferência'],PLANS_BACK,BACK]
+            if t['status']=='not_generated' and eligible():opts.insert(0,['trial_start','🎁 Experimentar'])
+            send(f'📋 Solicitação #{t["id"]}\n📅 Registrada em: {date}\n\n'+trial_status_message(t),opts)
+    elif action=='trial_review':
+        humans('Conferência de teste','Cliente informa não ter recebido o acesso. Verificar a solicitação e a existência de acesso no fornecedor; não gerar novamente antes da conferência.')
+    elif action.startswith('trialdevice:'):
+        device=action.split(':')[1]
+        if device in ['tv','mobile','box','computer']:
+            for key in ['brand','platform','app_name','trial_app_id','trial_kind','profile_ready']:
+                state.pop(key,None)
+            state['trial_device']=device
+            if device=='tv':
+                send('📺 Qual é a marca da sua Smart TV?',[[f'brand:{b}','📺 '+b] for b in BRANDS]+[['trial','↩️ Dispositivos'],BACK])
+            else:
+                send('📱 Qual é o sistema do seu aparelho?',[[f'platform:{v}',label] for v,label in PLATFORMS[device]]+[['trial','↩️ Dispositivos'],BACK])
+    elif action.startswith('platform:'):
+        platform=action.split(':',1)[1]
+        if platform in dict(PLATFORMS.get(state.get('trial_device'),[])):
+            state['platform']=platform
+            send('📲 Vamos preparar seu aparelho '+platform+'\nVocê já tem um aplicativo instalado?',[['have_app','✅ Já tenho aplicativo'],['install_app','📥 Preciso instalar'],['trialdevice:'+state['trial_device'],'↩️ Sistemas'],BACK])
+    elif action.startswith('brand:') and action.split(':',1)[1] in BRANDS:
+        state['brand']=action.split(':',1)[1]
+        state.pop('app_name',None)
+        state.pop('trial_app_id',None)
+        send('📺 Vamos preparar sua TV '+state['brand']+'\nVocê já tem um aplicativo instalado?', [['have_app','✅ Já tenho aplicativo'],['install_app','📥 Preciso instalar'],['trialdevice:tv','↩️ Voltar às marcas'],BACK])
+    elif action in ['have_app','install_app']:
+        state['installing']=action=='install_app'
+        apps=[a for a in c.execute('SELECT * FROM apps WHERE active=1 ORDER BY name') if app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))]
+        opts=[[f'trialapp:{a["id"]}','📲 '+a['name']] for a in apps]
+        if state.get('trial_device')=='tv' and state.get('brand')=='TCL':
+            opts.insert(0,['magic_app','MagicTV Player · TV com Google Play'])
+        if state.get('platform') in ['Android','Android TV','Fire TV']:
+            opts.insert(0,['android_app','📲 Power Smarters V3'])
+        if action=='have_app':
+            opts.append(['other_app','📲 Outro aplicativo'])
+            message='Qual aplicativo você usa? Selecione abaixo ou informe o nome em Outro aplicativo.'
+        else:
+            message='Abra a loja oficial do seu aparelho e pesquise uma das opções abaixo. Selecione o aplicativo para ver como instalar.'
+            opts.extend([['no_store','🔎 Minha TV não tem Google Play']] if state.get('brand')=='TCL' else [])
+            opts.append(['not_found','🔎 Não encontrei os aplicativos'])
+        back=[f'brand:{state["brand"]}','↩️ Voltar'] if state.get('trial_device')=='tv' else [f'platform:{state.get("platform","")}','↩️ Voltar']
+        send(message,opts+[['install_human','👤 Ajuda para instalar'],back,BACK])
+    elif action=='other_app':
+        state['await']='app_name'
+        send('Digite o nome do aplicativo instalado. Não envie fotos ou áudios.',[BACK])
+    elif action=='not_found':
+        state['await']='model'
+        send('Informe o modelo e o sistema do aparelho por texto. Nossa equipe indicará uma opção compatível.',[BACK])
+    elif action in ['no_store','install_human']:
+        humans('Ajuda para instalar','Cliente solicitou ajuda com instalação ou TV sem Google Play.')
+    elif action in ['magic_app','android_app'] or action.startswith('trialapp:'):
+        a=None if action in ['magic_app','android_app'] else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
+        builtin=(action=='magic_app' and state.get('trial_device')=='tv' and state.get('brand')=='TCL') or (action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
+        if (a and app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))) or builtin:
+            state['app_name']=a['name'] if a else 'MagicTV Player' if action=='magic_app' else 'Power Smarters V3'
+            state['trial_app_id']=a['id'] if a else None
+            state.pop('await',None)
+            url=a['store_url'] if a else setting(c,'magic_store_url') if action=='magic_app' else ('https://play.google.com/store/apps/details?id=com.artv.powerv3' if state.get('platform')!='Fire TV' else '')
+            message=f'📲 {state["app_name"]}\n'
+            if state.get('installing'):
+                message+='Abra a loja oficial do aparelho, pesquise o nome acima, confira o desenvolvedor e a compatibilidade, selecione Instalar e abra o aplicativo. Se não encontrar, solicite ajuda.\n'
+            if a:
+                message+=a['instructions']+'\n'
+                if a['license_type']=='paid':
+                    message+=f'\nA licença do aplicativo é separada do serviço Shelby Play. Avaliação do app: {str(a["trial_days"])+" dias" if a["trial_days"] else "confira no aplicativo"}. Ativação: {money(a["price"])} · {a["validity"]}.\n'
+            elif action=='magic_app':
+                message+='Para TV TCL com Google Play. Após gerar o teste, insira o usuário e a senha recebidos. A disponibilidade e eventual licença devem ser conferidas na loja.\n'
+            else:
+                message+='Para aparelhos Android compatíveis. Após receber os dados, siga a orientação de login enviada. No Fire TV, confirme a disponibilidade na loja do aparelho.\n'
+            message+='\nA duração do teste será indicada na modalidade escolhida e nos dados de acesso. A avaliação/licença do aplicativo é independente da assinatura Shelby Play.'
+            opts=[]
+            if url:
+                opts.append([url,'🛍 Abrir na loja'])
+            opts.extend([['app_ready','✅ Instalei, escolher teste' if state.get('installing') else '✅ Escolher teste'],['install_human','👤 Preciso de ajuda para instalar'],['install_app','↩️ Voltar aos aplicativos'],BACK])
+            send(message,opts)
+    elif action=='app_ready':
+        trial_menu()
+    elif action.startswith('trial_modes:'):
+        page=action.split(':',1)[1]
+        trial_menu(int(page) if page.isdigit() else 0)
+    elif action.startswith('test:'):
+        kind=action.split(':',1)[1]
+        if kind not in trial_kinds() or not trial_context_ready():
+            send('Esta modalidade não está disponível neste caminho. Selecione novamente seu aplicativo.',[['install_app','📲 Aplicativos'],PLANS_BACK,BACK])
+        elif identified(action,require_phone=True):
+            if not eligible() or state.get('purpose')=='renewal':
+                trial_unavailable()
+            elif master:
+                reserve_master(kind)
+            else:
+                state['trial_kind']=kind
+                profile('generate_trial')
+    elif action=='generate_trial':
+        kind=state.get('trial_kind')
+        if not master and customer and customer['phone'] and eligible() and state.get('purpose')!='renewal' and state.get('profile_ready') and trial_context_ready() and kind in trial_kinds():
+            context={k:state.get(k,'') for k in ['trial_device','brand','platform','app_name','trial_app_id']}
+            previous=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
+            if previous:
+                # Reutiliza apenas a solicitação comprovadamente não gerada; histórico permanece.
+                updated=c.execute('UPDATE trials SET kind=?,status="reserved",created=?,plan_id=?,context=?,response="",expires="",archived=0 WHERE id=? AND status="not_generated"',(kind,time.time(),state.get('plan_id'),json.dumps(context,ensure_ascii=False),previous['id']))
+                if updated.rowcount!=1:
+                    trial_unavailable()
+                    c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+                    return None
+                tid=previous['id']
+            else:
+                tid=c.execute('INSERT INTO trials(customer_id,kind,status,created,plan_id,context) VALUES(?,?,"reserved",?,?,?)',(customer['id'],kind,time.time(),state.get('plan_id'),json.dumps(context,ensure_ascii=False))).lastrowid
+            result=(tid,channel,peer)
+            state['pending_trial_id']=tid
+            send('⏳ Estamos preparando seu teste. Aguarde; não é necessário clicar novamente.')
+            audit(c,'bot','trial_reserved',tid)
+        else:
+            send('Não foi possível liberar este teste. Ele pode já ter sido solicitado ou a modalidade pode estar indisponível. Solicite ajuda para conferência.',[['contract','💳 Contratar'],['support:human','👤 Falar com atendente'],BACK])
+    elif action=='access_instructions' and customer:
+        t=c.execute('SELECT context FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
+        ctx=json.loads(t['context']) if t else {}
+        a=c.execute('SELECT * FROM apps WHERE id=?',(ctx.get('trial_app_id',-1),)).fetchone()
+        instructions=a['instructions'] if a else 'Abra o aplicativo escolhido e siga os campos de acesso recebidos. Use usuário, senha e endereço do servidor somente se o aplicativo solicitar. Se houver dúvida, peça ajuda.'
+        send('📲 Como acessar\nAplicativo: '+ctx.get('app_name','Confira os dados enviados')+'\n\n'+instructions,[['trial_contract','💳 Contratar meu plano'],['access_help','🆘 Preciso de ajuda'],BACK])
+    elif action=='trial_contract' and customer:
+        t=c.execute('SELECT plan_id FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
+        if t and t['plan_id']:
+            state['plan_id']=t['plan_id']
+            state['purpose']='purchase'
+            profile('payment')
+        else:
+            send('Escolha o plano que deseja contratar.',[PLANS_BACK,BACK])
+    elif action in ('apps','apps_list','apps_owned','apps_recommend'):
+        state.clear()
+        state['purpose']='activation'
+        apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
+        if apps:
+            send('📺 Ativar aplicativo\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Play.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
+        else:
+            send('Ainda não há aplicativos de ativação disponíveis no painel.',[['support:human','👤 Atendimento'],BACK])
+    elif action.startswith('app:'):
+        a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(action.split(':',1)[1],)).fetchone()
+        if a:
+            state.clear()
+            state.update(activation_app=a['id'],purpose='activation')
+            instructions=(a['instructions'] or '').strip()
+            msg=f'📺 {a["name"]}\n\n💳 Ativação: {money(a["price"])}\n⏰ Validade: {a["validity"]}\nTVs compatíveis: {a["brands"] or "Consulte a equipe"}'
+            if instructions:
+                msg+='\n\n'+instructions
+            msg+='\n\nNossa equipe confirmará a compatibilidade e orientará a ativação após a confirmação do pagamento.'
+            send(msg,[['app_contract','💳 Solicitar ativação'],['apps_list','📱 Ver outros aplicativos'],BACK])
+        else:
+            send('Este aplicativo não está disponível no momento.',[['apps_list','📱 Ver aplicativos'],BACK])
+    elif action=='app_contract' and state.get('activation_app'):
+        a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(state['activation_app'],)).fetchone()
+        if a:
+            state['await']='activation_data'
+            send('📋 Envie por texto os dados de identificação exigidos pelo aplicativo (por exemplo, MAC e chave do dispositivo).\n\n'+(a['instructions'] or 'Confira esses dados na tela de ativação do app.')+'\n\nNão envie senha da sua conta. Nossa equipe confere os dados antes da ativação.',[['apps','↩️ Aplicativos'],BACK])
+        else:
+            send('Selecione um aplicativo disponível.',[['apps_list','📱 Ver aplicativos'],BACK])
+    elif action=='support':
+        opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','👤 Falar com atendente']]
+        if customer and customer['ever_client'] and setting(c,'support_group_url'):
+            opts.append([setting(c,'support_group_url'),'🤝 Grupo de suporte'])
+        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(),opts+[BACK])
+    elif action in ['support:access','support:playback'] and identified(action):
+        t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
+        v=validity(customer['expires']) if customer['ever_client'] else validity(t['expires']) if t else None
+        if v is False:
+            send('Sua assinatura venceu. Você pode renovar para continuar.' if customer['ever_client'] else 'Seu teste terminou. Escolha um plano para continuar; não será liberado outro teste.',[['renew','🔄 Renovar acesso'] if customer['ever_client'] else ['plans','💳 Contratar um plano'],['support:human','👤 Falar com atendente'],BACK])
+        elif v is None:
+            humans('Conferir validade','Não foi possível confirmar a validade do acesso no cadastro.')
+        else:
+            state['await']='support_problem'
+            send('Seu acesso está dentro da validade. Descreva o problema por texto, incluindo dispositivo, aplicativo e mensagem de erro. Não envie senhas.',[['support:human','👤 Falar com atendente'],BACK])
+    elif action=='support:payment' and identified('support:payment'):
+        orders=c.execute('SELECT id,status,amount FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
+        statuses={'awaiting_payment':'Aguardando Pix','review':'Aguardando conferência','paid':'Pagamento confirmado','fulfilled':'Entregue','cancelled':'Cancelado'}
+        send('\n'.join(f'Pedido #{o["id"]} · {money(o["amount"])} · {statuses.get(o["status"],o["status"])}' for o in orders) if orders else 'Nenhum pedido encontrado no seu cadastro.',[['support:human','👤 Solicitar conferência'],BACK])
+    elif action in ['support:human','support:app','access_help']:
+        state['category']='Aplicativo' if action in ['support:app','access_help'] else 'Atendimento'
+        state['await']='human'
+        send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK])
+    elif action=='access_ok':
+        send('Ótimo! Aproveite seu acesso.',[['trial_contract','💳 Contratar meu plano'],BACK])
+    if action and not sent and result is None:
+        send('Essa etapa expirou. Escolha uma opção para continuar.',HOME)
+    c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+    return result
