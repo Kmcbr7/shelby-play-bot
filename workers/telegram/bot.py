@@ -1,0 +1,251 @@
+"""Worker separado. Usa Telegram Bot API por long polling, sem webhook público."""
+import json
+import hashlib
+import logging
+import os
+import time
+from pathlib import Path
+import httpx
+from dotenv import load_dotenv
+
+ROOT=Path(__file__).resolve().parents[2]
+load_dotenv(ROOT/'.env')
+CONNECTION_ID=int(os.getenv('CONNECTION_ID','0'))
+TOKEN=os.getenv('TELEGRAM_BOT_TOKEN','')
+BASE=os.getenv('BACKEND_URL','http://127.0.0.1:8000').rstrip('/')
+AUTH={'Authorization':'Bearer '+os.getenv('WORKER_TOKEN','')}
+logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
+logging.getLogger('httpx').setLevel(logging.WARNING)
+
+def main():
+    api='https://api.telegram.org/bot'+TOKEN+'/'
+    data=Path(os.getenv('WORKER_DATA',str(ROOT/'data/telegram')))
+    data.mkdir(parents=True,exist_ok=True)
+    offset_path=data/'offset.txt'
+    offset=int(offset_path.read_text()) if offset_path.exists() else 0
+    client=httpx.Client(timeout=40)
+
+    def telegram(method,body):
+        r=client.post(api+method,json=body)
+        r.raise_for_status()
+        j=r.json()
+        if not j.get('ok'):
+            raise RuntimeError('Telegram recusou a operação')
+        return j['result']
+
+    def backend(path,body=None):
+        if CONNECTION_ID:
+            prefix='/internal/accounts/'+str(CONNECTION_ID)
+            if path=='/internal/connection':path=prefix+'/heartbeat'
+            elif path=='/internal/channels/telegram':path=prefix+'/config'
+            elif path.startswith('/internal/commands/telegram'):path=path.replace('/internal/commands/telegram',prefix+'/commands')
+            elif path=='/internal/outbox/telegram':path=prefix+'/outbox'
+            elif path=='/internal/events':path=prefix+'/events'
+            elif path.startswith('/internal/media-allowed/telegram?peer='):path=path.replace('?peer=','?peer=conn:'+str(CONNECTION_ID)+':')
+        r=client.post(BASE+path,json=body,headers=AUTH) if body is not None else client.get(BASE+path,headers=AUTH)
+        r.raise_for_status()
+        return r.json()
+
+    def attachment(message):
+        file_id=message['photo'][-1]['file_id'] if message.get('photo') else message.get('document',{}).get('file_id')
+        if not file_id:
+            return ''
+        size=message.get('document',{}).get('file_size',message.get('photo',[{}])[-1].get('file_size',0))
+        if size>5*1024*1024:
+            raise ValueError('Arquivo maior que 5 MB')
+        f=telegram('getFile',{'file_id':file_id})
+        raw=client.get('https://api.telegram.org/file/bot'+current_token+'/'+f['file_path'])
+        raw.raise_for_status()
+        r=client.post(BASE+'/internal/proof',headers=AUTH,files={'file':('proof',raw.content,'application/octet-stream')})
+        r.raise_for_status()
+        return r.json()['filename']
+
+    def sync_group(peer):
+        chat=telegram('getChat',{'chat_id':peer})
+        me=telegram('getMe',{})
+        membership=telegram('getChatMember',{'chat_id':peer,'user_id':me['id']})
+        status=membership['status']
+        available=status in ['creator','administrator'] or (chat['type'] in ['group','supergroup'] and status=='member') or (status=='restricted' and membership.get('can_send_messages',False))
+        if status=='administrator' and chat['type']=='channel':available=membership.get('can_post_messages',False)
+        if chat.get('permissions',{}).get('can_send_messages') is False and status=='member':available=False
+        backend('/internal/accounts/'+str(CONNECTION_ID)+'/groups',{'items':[{'peer':str(chat['id']),'name':chat.get('title','Grupo'),'available':available}]})
+
+    current_token=''
+    ready=False
+    bot_identity=''
+    last_heartbeat=0
+    force=False
+    while True:
+        try:
+            config=backend('/internal/channels/telegram')
+            commands=backend('/internal/commands/telegram')
+            token=config.get('token','') or TOKEN
+            for cmd in commands:
+                if CONNECTION_ID and (cmd['action']=='groups' or cmd['action'].startswith('group:')):
+                    try:
+                        peers=[cmd['action'].split(':',1)[1]] if ':' in cmd['action'] else [x['peer'] for x in backend('/internal/accounts/'+str(CONNECTION_ID)+'/known-groups')]
+                        for peer in peers:sync_group(peer)
+                        backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':True,'message':'Grupos verificados.'})
+                    except Exception:backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':False,'message':'Confira o ID e se o bot foi adicionado ao grupo com permissão de postagem.'})
+                    continue
+                if cmd['action'] in ('pause','resume'):
+                    backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':True,'message':'Atendimento ativado.' if cmd['action']=='resume' else 'Atendimento pausado. Token preservado.'})
+                    continue
+                if cmd['action']=='reset':
+                    offset_path.unlink(missing_ok=True)
+                    (data/'bot-id.txt').unlink(missing_ok=True)
+                    offset=0
+                    bot_identity=''
+                if cmd['action'] in ('disconnect','reset'):
+                    ready=False
+                else:
+                    force=True
+                    ready=False
+                    last_heartbeat=0
+                success=True
+                message='Telegram desconectado.' if cmd['action'] in ('disconnect','reset') else 'Token validado. Atualizando a conexão.'
+                if cmd['action'] not in ('disconnect','reset'):
+                    try:
+                        if not token:
+                            raise ValueError('Token ausente')
+                        api='https://api.telegram.org/bot'+token+'/'
+                        telegram('getMe',{})
+                        if telegram('getWebhookInfo',{}).get('url'):
+                            raise ValueError('Webhook em uso')
+                    except Exception:
+                        success=False
+                        message='Não foi possível conectar. Confira o token, a rede e se o bot usa webhook em outro serviço.'
+                backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':success,'message':message})
+            if not config['enabled']:
+                backend('/internal/connection',{'channel':'telegram','status':'stopped','identity':bot_identity,'detail':'Atendimento desconectado pelo administrador.'})
+                ready=False
+                time.sleep(3)
+                continue
+            if not token:
+                backend('/internal/connection',{'channel':'telegram','status':'unconfigured','detail':'Adicione o token do BotFather para conectar.'})
+                time.sleep(3)
+                continue
+            if token!=current_token:
+                current_token=token
+                api='https://api.telegram.org/bot'+token+'/'
+                ready=False
+                bot_identity=''
+            if not ready or force:
+                force=False
+                me=telegram('getMe',{})
+                bot_identity='@'+me.get('username','')
+                previous=data/'bot-id.txt'
+                if not previous.exists() or previous.read_text()!=str(me['id']):
+                    offset=0
+                    offset_path.write_text('0')
+                    previous.write_text(str(me['id']))
+                webhook=telegram('getWebhookInfo',{})
+                if webhook.get('url'):
+                    backend('/internal/connection',{'channel':'telegram','status':'error','identity':bot_identity,'detail':'Este bot tem webhook em outro serviço. Use um bot exclusivo ou remova o webhook no serviço anterior.'})
+                    time.sleep(5)
+                    continue
+                telegram('setMyCommands',{'commands':[{'command':'start','description':'Menu principal'},{'command':'menu','description':'Abrir menu'}]})
+                ready=True
+            if time.time()-last_heartbeat>15:
+                backend('/internal/connection',{'channel':'telegram','status':'connected','identity':bot_identity,'detail':'Bot autenticado e atendimento disponível.'})
+                last_heartbeat=time.time()
+            updates=telegram('getUpdates',{'offset':offset,'timeout':2,'allowed_updates':['message','callback_query','my_chat_member']})
+            for update in updates:
+                cb=update.get('callback_query')
+                message=cb['message'] if cb else update.get('message',{})
+                sender=cb['from'] if cb else message.get('from',{})
+                membership=update.get('my_chat_member',{})
+                group_chat=membership.get('chat') or message.get('chat',{})
+                if CONNECTION_ID and group_chat.get('type') in ['group','supergroup','channel']:
+                    try:sync_group(str(group_chat['id']))
+                    except Exception:logging.warning('Grupo Telegram indisponível para verificação.')
+                if message.get('chat',{}).get('type')!='private' or sender.get('is_bot'):
+                    offset=update['update_id']+1
+                    offset_path.write_text(str(offset))
+                    continue
+                event={'channel':'telegram','peer':str(message['chat']['id']),'event_id':str(update['update_id']),'name':(' '.join(x for x in [sender.get('first_name',''),sender.get('last_name','')] if x) or 'Cliente')[:100],'username':sender.get('username',''),'text':message.get('text',message.get('caption','')),'action':cb.get('data','') if cb else ''}
+                contact=message.get('contact',{})
+                if contact and contact.get('user_id')==sender.get('id'):
+                    phone=''.join(ch for ch in contact['phone_number'] if ch.isdigit())
+                    if 10<=len(phone)<=15:
+                        event['verified_phone']=phone
+                if cb:
+                    telegram('answerCallbackQuery',{'callback_query_id':cb['id']})
+                try:
+                    event['attachment']=attachment(message) if not cb and backend('/internal/media-allowed/telegram?peer='+event['peer']).get('allowed') else ''
+                except (httpx.HTTPError,ValueError,RuntimeError):
+                    telegram('sendMessage',{'chat_id':event['peer'],'text':'Não consegui receber esse comprovante. Envie uma imagem ou PDF de até 5 MB.'})
+                    event['attachment']=''
+                if not cb and event['text'].strip()=='/me':
+                    telegram('sendMessage',{'chat_id':event['peer'],'text':'Seu ID para notificações: '+event['peer']})
+                else:
+                    backend('/internal/events',event)
+                offset=update['update_id']+1
+                offset_path.write_text(str(offset))
+            for row in backend('/internal/outbox/telegram'):
+                try:
+                    p=row['payload']
+                    if p.get('media')=='welcome':
+                        try:
+                            key=hashlib.sha256((str(p.get('media_id',row['id']))+':'+str(row['peer'])).encode()).hexdigest()
+                            receipt=data/('welcome-'+key)
+                            if receipt.exists():
+                                sent_before=receipt.read_text()=='sent'
+                                if not sent_before:logging.warning('Saudação animada: tentativa anterior sem entrega confirmada; aguarde nova abertura após 10 minutos de inatividade.')
+                                backend(f'/internal/outbox/{row["id"]}/ack',{'success':sent_before,'skipped':not sent_before})
+                                continue
+                            with receipt.open('x') as mark:mark.write('attempted')
+                            with (Path(__file__).resolve().parents[1]/'assets'/'shelby-welcome.mp4').open('rb') as animation:
+                                reply=client.post(api+'sendAnimation',data={'chat_id':row['peer']},files={'animation':('shelby-welcome.mp4',animation,'video/mp4')})
+                            reply.raise_for_status()
+                            if not reply.json().get('ok'):raise RuntimeError('Animação recusada')
+                            receipt.write_text('sent')
+                            logging.info('Saudação animada enviada ao Telegram; confirmação recebida.')
+                            delivered=True
+                        except FileNotFoundError:
+                            logging.warning('Saudação animada: arquivo ausente. Atualize o serviço Telegram com este ZIP e Dockerfile.telegram, incluindo workers/assets. O menu segue normalmente.')
+                            delivered=False
+                        except httpx.HTTPStatusError as error:
+                            logging.warning('Saudação animada recusada pelo Telegram: HTTP %s. Token e corpo da resposta omitidos; o menu segue normalmente.',error.response.status_code)
+                            delivered=False
+                        except httpx.RequestError:
+                            logging.warning('Saudação animada: falha de rede ou tempo de envio excedido. O menu segue normalmente.')
+                            delivered=False
+                        except Exception:
+                            logging.warning('Saudação animada: envio não confirmado. Confira a atualização do worker e o arquivo de mídia. O menu segue normalmente.')
+                            delivered=False
+                        backend(f'/internal/outbox/{row["id"]}/ack',{'success':delivered,'skipped':not delivered})
+                        continue
+                    body={'chat_id':row['peer'],'text':p['text'][:4000]}
+                    if p.get('request_contact'):
+                        body['reply_markup']={'keyboard':[[{'text':'📱 Compartilhar meu contato','request_contact':True}]],'resize_keyboard':True,'one_time_keyboard':True}
+                    elif p['options']:
+                        body['reply_markup']={'inline_keyboard':[[({'text':label,'url':action} if action.startswith('https://') else {'text':label,'callback_data':action})] for action,label in p['options']]}
+                    else:
+                        body['reply_markup']={'remove_keyboard':True}
+                    telegram('sendMessage',body)
+                    # Mensagens extensas são divididas sem perder instruções.
+                    for start in range(4000,len(p['text']),4000):
+                        telegram('sendMessage',{'chat_id':row['peer'],'text':p['text'][start:start+4000]})
+                    backend(f'/internal/outbox/{row["id"]}/ack',{'success':True})
+                except Exception:
+                    logging.warning('Falha de entrega Telegram; mensagem %s.',row['id'])
+                    backend(f'/internal/outbox/{row["id"]}/ack',{'success':False})
+            if CONNECTION_ID and config.get('marketing'):
+                for row in backend('/internal/accounts/'+str(CONNECTION_ID)+'/marketing/next'):
+                    try:
+                        telegram('sendMessage',{'chat_id':row['peer'],'text':row['payload']['text']})
+                        backend('/internal/accounts/'+str(CONNECTION_ID)+'/marketing/'+str(row['id'])+'/ack',{'success':True})
+                    except Exception:
+                        backend('/internal/accounts/'+str(CONNECTION_ID)+'/marketing/'+str(row['id'])+'/ack',{'success':False,'error':'Telegram recusou o envio. Confira acesso ao chat, permissões e limites da plataforma.'})
+        except Exception:
+            ready=False
+            try:
+                backend('/internal/connection',{'channel':'telegram','status':'error','identity':bot_identity,'detail':'Falha de conexão. Confira o token, a internet e se o bot está ativo em outro serviço.'})
+            except Exception:
+                pass
+            logging.warning('Conexão Telegram/backend indisponível; nova tentativa em 5 segundos.')
+            time.sleep(5)
+
+if __name__=='__main__':
+    main()
