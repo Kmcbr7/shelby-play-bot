@@ -37,9 +37,21 @@ def require_admin(request: Request):
         raise HTTPException(403,'Token de segurança inválido')
     return dict(s)
 
+async def essentials(cycle):
+    from .payments import poll_pending
+    from .maintenance import tick
+    try:await asyncio.to_thread(poll_pending)
+    except Exception:pass
+    if cycle%15==0:
+        try:await asyncio.to_thread(tick)
+        except Exception:pass
+
 async def housekeeping():
+    cycle=0
     while True:
         await asyncio.sleep(20)
+        cycle+=1
+        await essentials(cycle)
         with db() as c:
             # Expiração só muda o estado, não dispara mensagem invasiva.
             c.execute('UPDATE conversations SET state="{}" WHERE last_seen<? AND state!="{}"',(time.time()-600,))
@@ -92,7 +104,7 @@ templates=Jinja2Templates(directory=ROOT/'app/templates')
 @app.middleware('http')
 async def secure_headers(request, call_next):
     # Origin obrigatório nos formulários do navegador; API dos workers usa Bearer.
-    if request.method not in ['GET','HEAD','OPTIONS'] and not request.url.path.startswith('/internal/'):
+    if request.method not in ['GET','HEAD','OPTIONS'] and not request.url.path.startswith(('/internal/','/api/payments/webhook/')):
         origin=request.headers.get('origin','')
         if origin != BASE_URL:
             return JSONResponse({'detail':'Origem não autorizada'},status_code=403)
@@ -179,6 +191,10 @@ def dashboard(s=Depends(require_admin)):
 from .marketing import register as register_marketing, handle_optout
 from .panel_api import register
 register(app, require_admin)
+from .payments import register as register_payments
+register_payments(app, require_admin)
+from .maintenance import register as register_maintenance
+register_maintenance(app, require_admin)
 register_marketing(app, require_admin)
 from .instances import register as register_instances
 register_instances(app,require_admin,require_worker)
