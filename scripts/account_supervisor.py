@@ -1,0 +1,41 @@
+"""Supervisor de contas adicionais. Sessões por ID; falhas isoladas do serviço principal."""
+import os,signal,subprocess,sys,time
+from pathlib import Path
+import httpx
+ROOT=Path(__file__).resolve().parents[1]
+BASE=os.getenv('BACKEND_URL','http://127.0.0.1:8000').rstrip('/')
+AUTH={'Authorization':'Bearer '+os.environ['WORKER_TOKEN']}
+def main():
+ children={};versions={};retry={};stopping=False
+ def stop(*_):
+  nonlocal stopping
+  stopping=True
+ signal.signal(signal.SIGTERM,stop);signal.signal(signal.SIGINT,stop)
+ try:
+  with httpx.Client(timeout=10) as client:
+   while not stopping:
+    try:
+     response=client.get(BASE+'/internal/accounts',headers=AUTH);response.raise_for_status()
+     for r in response.json():
+      id=r['id'];p=children.get(id)
+      if p and p.poll() is None and versions.get(id)!=r['worker_epoch']:
+       p.terminate()
+       try:p.wait(timeout=8)
+       except subprocess.TimeoutExpired:p.kill();p.wait()
+       retry[id]=0
+      if p and p.poll() is None:continue
+      if time.time()<retry.get(id,0):continue
+      retry[id]=time.time()+15;versions[id]=r['worker_epoch']
+      data=Path(os.environ.get('DATA_DIR',str(ROOT/'data')))/'accounts'/str(id);data.mkdir(parents=True,exist_ok=True)
+      env=dict(os.environ,CONNECTION_ID=str(id),WORKER_DATA=str(data),WA_SESSION='shelby-account-'+str(id),TELEGRAM_BOT_TOKEN='')
+      cmd=['node','workers/whatsapp/index.js'] if r['channel']=='whatsapp' else [sys.executable,'workers/telegram/bot.py']
+      children[id]=subprocess.Popen(cmd,cwd=ROOT,env=env)
+    except Exception:print('Supervisor de contas: backend indisponível; nova tentativa.',flush=True)
+    time.sleep(3)
+ finally:
+  for p in children.values():
+   if p.poll() is None:p.terminate()
+  for p in children.values():
+   try:p.wait(timeout=8)
+   except subprocess.TimeoutExpired:p.kill();p.wait()
+if __name__=='__main__':main()
