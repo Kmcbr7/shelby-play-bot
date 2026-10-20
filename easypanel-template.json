@@ -1,0 +1,28 @@
+{
+  "services": [
+    {
+      "type": "app",
+      "data": {
+        "serviceName": "shelby-play",
+        "env": "ENVIRONMENT=production\nCOOKIE_SECURE=true\nBASE_URL=https://$(PRIMARY_DOMAIN)\nDATA_DIR=/app/data\nADMIN_EMAIL=PREENCHA-SEU-EMAIL\nADMIN_PASSWORD=PREENCHA-SENHA-SEGURA\nWA_SESSION=shelby-play\nWA_HEADLESS=true",
+        "domains": [
+          {
+            "host": "$(EASYPANEL_DOMAIN)",
+            "port": 8000
+          }
+        ],
+        "mounts": [
+          {
+            "type": "volume",
+            "name": "data",
+            "mountPath": "/app/data"
+          }
+        ],
+        "deploy": {
+          "replicas": 1,
+          "zeroDowntime": false
+        }
+      }
+    }
+  ]
+}
