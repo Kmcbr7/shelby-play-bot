@@ -1,0 +1,107 @@
+import sqlite3
+import secrets
+import json
+import time
+from contextlib import contextmanager
+from .config import DB_PATH
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute('PRAGMA foreign_keys=ON')
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+def init_db():
+    with db() as c:
+        c.execute('PRAGMA journal_mode=WAL')
+        c.executescript('''
+        CREATE TABLE IF NOT EXISTS admins(id INTEGER PRIMARY KEY, email TEXT UNIQUE, password TEXT, totp TEXT, last_totp INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, csrf TEXT, admin_id INTEGER, expires REAL);
+        CREATE TABLE IF NOT EXISTS attempts(key TEXT PRIMARY KEY, failures INTEGER DEFAULT 0, until REAL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS customers(id INTEGER PRIMARY KEY, phone TEXT UNIQUE, name TEXT NOT NULL, ever_client INTEGER DEFAULT 0, plan TEXT DEFAULT '', expires TEXT DEFAULT '', access TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS identities(channel TEXT, peer TEXT, customer_id INTEGER REFERENCES customers(id), PRIMARY KEY(channel,peer));
+        CREATE TABLE IF NOT EXISTS conversations(channel TEXT, peer TEXT, state TEXT DEFAULT '{}', last_seen REAL, paused INTEGER DEFAULT 0, PRIMARY KEY(channel,peer));
+        CREATE TABLE IF NOT EXISTS events(channel TEXT, event_id TEXT, PRIMARY KEY(channel,event_id));
+        CREATE TABLE IF NOT EXISTS trials(id INTEGER PRIMARY KEY, customer_id INTEGER UNIQUE REFERENCES customers(id), kind TEXT, status TEXT, response TEXT DEFAULT '', expires TEXT DEFAULT '', created REAL);
+        CREATE TABLE IF NOT EXISTS trial_attempts(id INTEGER PRIMARY KEY, trial_id INTEGER REFERENCES trials(id), kind TEXT, status TEXT, created REAL, finished REAL DEFAULT 0, detail TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS master_trials(id INTEGER PRIMARY KEY, channel TEXT, peer TEXT, verified_phone TEXT DEFAULT '', kind TEXT, status TEXT, response TEXT DEFAULT '', expires TEXT DEFAULT '', context TEXT DEFAULT '{}', created REAL, finished REAL DEFAULT 0, detail TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS plans(id INTEGER PRIMARY KEY, service TEXT, devices INTEGER, days INTEGER, price INTEGER, active INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS orders(id INTEGER PRIMARY KEY, customer_id INTEGER REFERENCES customers(id), channel TEXT, peer TEXT, plan_id INTEGER REFERENCES plans(id), adult INTEGER DEFAULT 0, purpose TEXT, amount INTEGER, status TEXT DEFAULT 'awaiting_payment', proof TEXT DEFAULT '', created REAL);
+        CREATE TABLE IF NOT EXISTS tickets(id INTEGER PRIMARY KEY, customer_id INTEGER, channel TEXT, peer TEXT, category TEXT, summary TEXT, status TEXT DEFAULT 'open', created REAL);
+        CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY, name TEXT, price INTEGER, validity TEXT, brands TEXT, instructions TEXT, active INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY, channel TEXT, peer TEXT, payload TEXT, status TEXT DEFAULT 'pending', available REAL DEFAULT 0, attempts INTEGER DEFAULT 0, created REAL);
+        CREATE TABLE IF NOT EXISTS connections(channel TEXT PRIMARY KEY, status TEXT, qr TEXT DEFAULT '', updated REAL);
+        CREATE TABLE IF NOT EXISTS channel_controls(channel TEXT PRIMARY KEY, enabled INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS connection_commands(id INTEGER PRIMARY KEY, channel TEXT, action TEXT, status TEXT DEFAULT 'pending', created REAL, claimed REAL DEFAULT 0, message TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT, action TEXT, target TEXT, created REAL);
+        ''')
+        c.executescript('''CREATE TABLE IF NOT EXISTS notification_reads(admin_id INTEGER, item_key TEXT, PRIMARY KEY(admin_id,item_key)); CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY, ticket_id INTEGER REFERENCES tickets(id) ON DELETE CASCADE, direction TEXT, text TEXT, created REAL);''')
+        from .provider_returns import SCHEMA as RETURN_SCHEMA
+        c.executescript(RETURN_SCHEMA)
+        from .marketing import SCHEMA
+        c.executescript(SCHEMA)
+        from .instances import SCHEMA as INSTANCE_SCHEMA
+        c.executescript(INSTANCE_SCHEMA)
+        from .campaign_delivery import SCHEMA as DELIVERY_SCHEMA
+        c.executescript(DELIVERY_SCHEMA)
+        if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
+        if "kind" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")}:c.execute("ALTER TABLE outbox ADD COLUMN kind TEXT DEFAULT 'attendance'")
+        if "connection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")} :c.execute("ALTER TABLE outbox ADD COLUMN connection_id INTEGER DEFAULT 0")
+        columns={r['name'] for r in c.execute('PRAGMA table_info(connections)')}
+        for name,definition in [('qr_created','REAL DEFAULT 0'),('identity',"TEXT DEFAULT ''"),('detail',"TEXT DEFAULT ''")]:
+            if name not in columns:
+                c.execute(f'ALTER TABLE connections ADD COLUMN {name} {definition}')
+        if 'attendance' not in {row['name'] for row in c.execute('PRAGMA table_info(channel_controls)')}:
+            c.execute('ALTER TABLE channel_controls ADD COLUMN attendance INTEGER DEFAULT 1')
+        for channel in ['whatsapp','telegram']:
+            c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
+        upgrades = {
+            'admins': [('display_name', "TEXT DEFAULT 'Administrador'")],
+            'customers': [('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
+            'plans': [('tier', "TEXT DEFAULT ''")],
+            'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
+            'orders': [('archived', 'INTEGER DEFAULT 0'), ('app_id', 'INTEGER REFERENCES apps(id)'), ('activation_data', "TEXT DEFAULT ''")],
+            'trials': [('plan_id', 'INTEGER'), ('context', "TEXT DEFAULT '{}'" ), ('archived', 'INTEGER DEFAULT 0')]
+        }
+        for table, fields in upgrades.items():
+            existing = {r['name'] for r in c.execute(f'PRAGMA table_info({table})')}
+            for name, definition in fields:
+                if name not in existing:
+                    c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        if not setting(c, 'flow_v2_migrated'):
+            c.execute("UPDATE plans SET tier=CASE WHEN devices=1 THEN 'Start' ELSE 'Premium' END WHERE service='Completo' AND tier='' ")
+            for tier, devices in [('Start',1), ('Premium',1), ('Premium',2), ('Family',3), ('Family',4)]:
+                for days in [30,90,180,365]:
+                    if not c.execute('SELECT 1 FROM plans WHERE tier=? AND devices=? AND days=?',(tier,devices,days)).fetchone():
+                        price = 3500 if (tier,devices,days)==('Start',1,30) else 0
+                        c.execute('INSERT INTO plans(service,tier,devices,days,price,active) VALUES(?,?,?,?,?,?)',('Completo',tier,devices,days,price,int(price>0)))
+            c.execute("INSERT INTO settings VALUES('flow_v2_migrated','true')")
+        defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','magic_store_url':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
+        for key, value in defaults.items():
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids','')]:
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+
+def setting(c, key, default=''):
+    row = c.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
+    return row['value'] if row else default
+
+def audit(c, actor, action, target=''):
+    c.execute('INSERT INTO audit(actor,action,target,created) VALUES(?,?,?,?)',(actor,action,str(target),time.time()))
+
+def queue(c, channel, peer, text, options=None, contact=False, media=None):
+    connection_id=0
+    if peer.startswith('conn:'):
+        _,value,peer=peer.split(':',2);connection_id=int(value)
+    payload = {'text':text, 'options': options or [], 'request_contact':contact}
+    if media is not None:payload.update(media=media,media_id=secrets.token_hex(16))
+    c.execute('INSERT INTO outbox(channel,peer,payload,created,connection_id) VALUES(?,?,?,?,?)',(channel,peer,json.dumps(payload,ensure_ascii=False),time.time(),connection_id))
