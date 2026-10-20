@@ -1,0 +1,11 @@
+FROM python:3.12-slim
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 WORKER_DATA=/app/telegram-data
+WORKDIR /app
+COPY requirements.txt ./
+RUN pip install --no-cache-dir -r requirements.txt && useradd -u 1000 -m shelby
+COPY --chown=shelby:shelby workers/telegram ./workers/telegram
+COPY --chown=shelby:shelby workers/assets ./workers/assets
+COPY --chown=shelby:shelby .env.example ./
+RUN mkdir -p /app/telegram-data && chown -R shelby:shelby /app/telegram-data
+USER shelby
+CMD ["python", "workers/telegram/bot.py"]
