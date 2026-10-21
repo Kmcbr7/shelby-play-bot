@@ -74,7 +74,7 @@ def test_free_text_goes_to_ai_with_real_knowledge_and_gemini():
         ev(c,action='home')
         result=ev(c,'Quanto custa o plano para uma TV?')
         assert result['support_ai'] and state(c)['await']=='ai_pending'
-        assert 'Assistente IA Shelby' in texts(c)[-1]
+        assert 'Sou o *Shelby*' in texts(c)[-1]  # v2.5.4: apresentação como Shelby
     run(result)
     call=FakeAI.calls[-1]
     assert call['url']=='https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
@@ -126,7 +126,7 @@ def test_ai_handoff_token_escalates_with_summary_and_notifies_whatsapp_master():
         assert f'#{t["id"]}' in texts(c)[-1] and 'encaminhada' in texts(c)[-1]
         master=texts(c,PHONE+'@c.us')[-1]
         assert f'Atendimento humano #{t["id"]}' in master and f'#resolver {t["id"]}' in master
-        assert 'Carla Lima' in master and CLIENT_PHONE in master and 'WhatsApp' in master and 'O que a IA já tentou' in master
+        assert 'Carla Lima' in master and '+55 (62) 93333-4444' in master and 'WhatsApp' in master and '📝 Resumo:' in master  # v2.5.4: resumo curto e telefone legível
         assert texts(c,BOT_NUMBER+'@c.us')[-1]==master
         assert 'Atendimento humano' in texts(c,'123456')[-1]
 
@@ -154,6 +154,12 @@ def test_human_request_ai_first_then_insistence_escalates():
     run(r)
     with db() as c:
         assert texts(c)[-1].startswith('Para assistir')
+        # v2.5.4: só depois de 2 tentativas reais da IA o pedido insistente vai para a equipe.
+        ev(c,action='support:human')
+        assert not tickets(c) and 'Antes de chamar um especialista' in texts(c)[-1]
+        r=ev(c,'Segui o passo e o app continua fechando sozinho')
+    run(r)
+    with db() as c:
         ev(c,action='support:human')
         t=tickets(c)
         assert len(t)==1 and 'IA' in t[0]['summary']
@@ -164,6 +170,12 @@ def test_typed_insistence_after_ai_and_max_rounds():
         ai_on(c,support_ai_max_rounds='2')
         ev(c,action='home')
         r=ev(c,'Como instalo o aplicativo na minha TV LG?')
+    run(r)
+    with db() as c:
+        # v2.5.4: insistência sem detalhes após 1 tentativa → resposta educada, sem chamado.
+        assert ev(c,'quero falar com um atendente') is None
+        assert not tickets(c)
+        r=ev(c,'A loja da LG não mostra o aplicativo na busca')
     run(r)
     with db() as c:
         assert ev(c,'quero falar com um atendente') is None
@@ -297,7 +309,7 @@ def test_provider_defaults_for_existing_and_new_installs():
     init_db()
     with db() as c:
         assert setting(c,'support_ai_provider')=='openai'
-        assert 'atendente virtual oficial da Shelby Play' in setting(c,'support_ai_instructions')
+        assert 'assistente virtual oficial da Shelby Play' in setting(c,'support_ai_instructions')
         assert setting(c,'support_ai_max_rounds')=='6' and setting(c,'notify_connected_number')=='true'
 
 def test_settings_validation_and_public_fields():
@@ -321,7 +333,7 @@ def test_panel_take_silences_ai_and_health_version():
         tid=tickets(c)[0]['id']
     with admin() as client:
         assert client.post(f'/api/tickets/{tid}/action',json={'action':'take'}).status_code==200
-        assert client.get('/health').json()['version']=='2.5.3'
+        assert client.get('/health').json()['version']=='2.5.4'
     with db() as c:
         assert c.execute('SELECT assumed FROM tickets WHERE id=?',(tid,)).fetchone()[0]==1
         assert ev(c,'E agora, alguma novidade?') is None
