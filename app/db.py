@@ -55,6 +55,11 @@ def init_db():
         c.executescript(DELIVERY_SCHEMA)
         from .payments import SCHEMA as PAYMENT_SCHEMA
         c.executescript(PAYMENT_SCHEMA)
+        from .studio import SCHEMA as STUDIO_SCHEMA
+        c.executescript(STUDIO_SCHEMA)
+        from .client_area import SCHEMA as CLIENT_SCHEMA, upgrade as client_upgrade
+        c.executescript(CLIENT_SCHEMA)
+        client_upgrade(c)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
         for _col in ("humanize","warmup","optout_guard"):
