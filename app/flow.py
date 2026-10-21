@@ -12,6 +12,9 @@ from .master import is_master
 from .resolve import is_command, run_command
 from .payments import automatic_enabled, charge_for_order, public_link, expiration_minutes
 from . import support_ai as sai
+from . import hours
+from .textsafe import ignored_peer, clean, media_label
+from .notifications import add_recado
 
 # Assuntos que sempre exigem uma pessoa da equipe (a IA não resolve).
 HUMAN_ONLY = {'Troca de plano','Conferência de pagamento'}
@@ -22,7 +25,9 @@ def greeting_parts(hour):
     if 12<=hour<18: return '🌤️','Boa tarde'
     return '🌙','Boa noite'
 
-HOME = [['about','✨ Conhecer a Shelby Play'],['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['apps','📺 Ativar aplicativo'],['renew','🔄 Renovar acesso'],['support','🛠 Suporte']]
+# v2.5.4: "Conhecer a Shelby Play" saiu do menu (a ação 'about' continua funcionando) e entrou a Área do Cliente.
+HOME = [['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['client_area','👤 Área do Cliente'],['renew','🔄 Renovar acesso'],['apps','📲 Apps premium'],['support','🛠 Suporte']]
+PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
 BACK = ['home','↩️ Menu principal']
 PLANS_BACK = ['plans','↩️ Voltar aos planos']
 BRANDS = ['Samsung','LG','TCL','Philips','AOC','Sony','Hisense','Outra marca']
@@ -43,12 +48,11 @@ def trial_status_message(trial):
 def money(cents):
     return f'R$ {cents / 100:.2f}'.replace('.',',')
 
-def support_hours(now=None):
-    now = now or datetime.now(ZoneInfo('America/Sao_Paulo'))
-    if now.weekday()==6:
-        return 'Domingo é nosso dia de descanso. Deixe um resumo; se houver disponibilidade, ajudamos hoje. Caso contrário, retornamos segunda-feira a partir das 08h.'
-    start,end=(8,20) if now.weekday()<5 else (9,18)
-    return 'Nossa equipe atende agora.' if start<=now.hour<end else 'Sua solicitação fica registrada para o próximo horário útil. Seg–sex: 08h–20h; sábado: 09h–18h (Brasília).'
+def support_hours(c=None, now=None):
+    """Aviso de horário da equipe humana, derivado de support_hours_json (v2.5.4)."""
+    if isinstance(c, datetime):
+        c, now = None, c
+    return hours.status_message(c, now)
 
 def validity(value):
     if not value:
@@ -73,12 +77,21 @@ def looks_like_question(text,first_contact=True):
     t=(text or '').strip()
     if not t or t.isdigit() or t.casefold().strip('!?.') in GREETINGS or len(re.findall(r'[A-Za-zÀ-ÿ]',t))<3:
         return False
+    # v2.5.4: saudação seguida de poucas palavras ("boa noite pessoal") continua indo ao menu.
+    rest=t.casefold()
+    for _ in range(3):
+        rest=re.sub(r'^(oi+e?|ol[aá]|opa|e a[ií]|bom dia|boa tarde|boa noite|tudo bem|tudo bom|tudo certo)[\s,!.?]*','',rest).strip()
+    if rest!=t.casefold() and '?' not in t and len(re.findall(r'[a-zà-ÿ]{3,}',rest))<2:
+        return False
     if first_contact:
-        return '?' in t or len(t)>=20
+        return '?' in t or (len(t.split())>=2 and len(t)>=8)
     return '?' in t or len(t.split())>=2 or len(t)>=12
 
 def handle(c,event):
     channel,peer,eid=event['channel'],event['peer'],event['event_id']
+    if ignored_peer(peer):
+        # v2.5.4: canais (newsletter), listas de transmissão, status e grupos nunca viram atendimento.
+        return None
     master=is_master(c,event)
     if c.execute('SELECT 1 FROM events WHERE channel=? AND event_id=?',(channel,eid)).fetchone():
         return None
@@ -130,8 +143,16 @@ def handle(c,event):
         # O carrinho permanece; só a etapa interativa é reiniciada.
         state={k:v for k,v in state.items() if k in ['plan_id','tier','devices','purpose']}
     c.execute('UPDATE conversations SET last_seen=? WHERE channel=? AND peer=?',(time.time(),channel,peer))
-    text=event.get('text','').strip()
+    text=clean(event.get('text','')).strip()
     action=event.get('action','')
+    media=event.get('media') or ''
+    if customer and not master and customer['blocked']:
+        # v2.5.4: cliente bloqueado pela equipe recebe um único aviso educado e depois é ignorado.
+        key=f'blocked_notice:{customer["id"]}'
+        if not setting(c,key):
+            c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(key,str(time.time())))
+            queue(c,channel,peer,'Olá! No momento o atendimento automático não está disponível para este contato. Se precisar, nossa equipe entrará em contato. Obrigado pela compreensão. 🙏')
+        return None
     if master and not action and is_command(text):
         # Comando interno da equipe: responde só ao Master, nunca ao cliente.
         queue(c,channel,peer,run_command(c,text,'master'))
@@ -141,11 +162,22 @@ def handle(c,event):
         c.execute('UPDATE conversations SET paused=0 WHERE channel=? AND peer=?',(channel,peer))
         audit(c,'master','master_resume_self',channel+':'+peer)
     if conv['paused'] and not master_resume:
-        if text:
+        content=text or (media_label(media) if media else ('[arquivo]' if event.get('attachment') else ''))
+        if content:
             # Complementos ficam na solicitação existente, sem novos alertas por mensagem.
-            ticket=c.execute('SELECT id,summary FROM tickets WHERE channel=? AND peer=? AND status="open" ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
-            if ticket:
-                c.execute('UPDATE tickets SET summary=? WHERE id=?',((ticket['summary']+'\nCliente: '+text)[:4000],ticket['id']))
+            ticket=c.execute('SELECT * FROM tickets WHERE channel=? AND peer=? AND status="open" ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
+            team_replied=bool(ticket and c.execute('SELECT 1 FROM support_messages WHERE ticket_id=? AND direction="outgoing" LIMIT 1',(ticket['id'],)).fetchone())
+            if ticket and ticket['offline'] and not ticket['assumed'] and not team_replied and not master:
+                # v2.5.4: fora do horário, tudo que o cliente manda vira recado do chamado.
+                first=add_recado(c,ticket,content)
+                if first:
+                    state.pop('await',None)
+                    c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+                    queue(c,channel,peer,sai.recado_confirmation(c,ticket['id']))
+                    return None
+            elif ticket:
+                c.execute('UPDATE tickets SET summary=? WHERE id=?',((ticket['summary']+'\nCliente: '+content)[:4000],ticket['id']))
+            if ticket and text:
                 # v2.5.3: IA opcional durante a espera, até a equipe responder ou assumir (#assumir N).
                 full=c.execute('SELECT * FROM tickets WHERE id=?',(ticket['id'],)).fetchone()
                 rounds=int(state.get('ai_wait_rounds',0))
@@ -173,7 +205,7 @@ def handle(c,event):
                 action=oid
                 break
     ai_on=sai.enabled(c) and not master
-    if expired and not (ai_on and not event.get('action') and not action and looks_like_question(text)):
+    if expired and not (ai_on and not event.get('action') and not action and (looks_like_question(text) or (sai.wants_human(text) and text.casefold().strip('!?. ') not in GREETINGS))):
         action='home'
     result=None
     sent=False
@@ -349,6 +381,44 @@ def handle(c,event):
         send(f'📋 Confira seus dados:\n👤 {customer["name"]}\n📱 {contact}\n✉️ {customer["email"]}'+target,[['profile_confirm','✅ Confirmar dados'],['profile_edit','✏️ Corrigir dados'],PLANS_BACK,BACK])
         return False
 
+    def client_area(step):
+        """v2.5.4 · Área do Cliente no próprio chat. Identidade = número verificado do WhatsApp / ID do Telegram."""
+        menu=[['ca_plan','📅 Meu plano e validade'],['ca_access','🔑 Reenviar meus acessos'],['renew','🔄 Renovar'],['ca_payments','🧾 Meus pagamentos'],['support','🛠 Suporte'],BACK]
+        if not customer or not customer['ever_client']:
+            opts=([['trial_start','🎁 Experimentar']] if not customer or eligible() else [])+[['plans','💳 Planos e contratação'],BACK]
+            send('👤 Área do Cliente\n\nVocê ainda não tem plano ativo com a gente. 😊\nQue tal experimentar ou conhecer nossos planos?',opts)
+            return
+        v=validity(customer['expires'])
+        situation='✅ Ativo' if v is True else '⚠️ Vencido' if v is False else '🔎 A confirmar'
+        name=first_name()
+        if step=='client_area':
+            send(f'👤 Área do Cliente{" · "+name if name else ""}\n\n📦 Plano: {customer["plan"] or "A confirmar"} · {situation}\nEscolha uma opção:',menu)
+        elif step=='ca_plan':
+            left=''
+            from .client_area import parse_expiry
+            exp=parse_expiry(customer['expires'] or '')
+            if exp and v:
+                days=max(0,int((exp-time.time())//86400))
+                left=f'\n⏳ Faltam {days} dia(s).' if days else '\n⏳ Vence hoje.'
+            send(f'📅 Meu plano e validade\n\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"] or 1}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {situation}{left}',
+                 [['renew','🔄 Renovar'],['client_area','↩️ Área do Cliente'],BACK])
+        elif step=='ca_access':
+            data=decrypt(customer['access']) if customer['access'] else ''
+            if v is False:
+                send('⚠️ Seu plano está vencido. Renove para voltar a usar seus acessos.',[['renew','🔄 Renovar'],['client_area','↩️ Área do Cliente'],BACK])
+            elif not data.strip():
+                send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support:human','👤 Falar com atendente'],['client_area','↩️ Área do Cliente'],BACK])
+            else:
+                audit(c,'bot','client_access_resent',customer['id'])
+                send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['client_area','↩️ Área do Cliente'],BACK])
+        elif step=='ca_payments':
+            statuses={'awaiting_payment':'⏳ Aguardando Pix','review':'🔎 Em conferência','paid':'✅ Pago','fulfilled':'✅ Entregue','cancelled':'❌ Cancelado'}
+            rows=c.execute('SELECT id,amount,status,created FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
+            lines=[f'#{o["id"]} · {datetime.fromtimestamp(o["created"] or 0,ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")} · {money(o["amount"] or 0)} · {statuses.get(o["status"],o["status"])}' for o in rows]
+            send('🧾 Meus pagamentos\n\n'+('\n'.join(lines) if lines else 'Nenhum pagamento encontrado no seu cadastro.'),[['support:payment','💳 Ajuda com pagamento'],['client_area','↩️ Área do Cliente'],BACK])
+        else:
+            send('👤 Área do Cliente\nEscolha uma opção:',menu)
+
     # Botões críticos antigos não podem mudar o ramo em andamento.
     guarded=action in ['understood','contract','trial','profile_confirm','profile_edit','profile_use_phone','app_ready','have_app','install_app','app_contract','magic_app','android_app','payment','generate_trial'] or action.startswith(('test:','trialdevice:','brand:','platform:','trialapp:','trial_modes:','menu_page:','master_test:'))
     offered={o[0] for o in state.get('options',[])}
@@ -365,14 +435,58 @@ def handle(c,event):
         c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
         return None
 
-    def humans(category,description):
+    def humans(category,description,recado=None):
         state.pop('await',None)
         ai_summary=sai.transcript(state)
-        for key in ('ai_job','ai_history','ai_rounds','ai_category','human_direct'):
+        history=list(state.get('ai_history') or [])
+        if recado and not history:
+            history=[{'role':'user','content':recado}]
+        for key in ('ai_job','ai_history','ai_rounds','ai_category','human_direct','ai_attempts','human_requested','insist'):
             state.pop(key,None)
-        context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+description
-        tid=handoff(c,channel,peer,customer,category,context,ai_summary=ai_summary)
-        send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(),key='humans',extra={'pedido':tid})
+        context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+clean(description)
+        tid=handoff(c,channel,peer,customer,category,context,ai_summary=ai_summary,history=history)
+        ticket=c.execute('SELECT offline FROM tickets WHERE id=?',(tid,)).fetchone()
+        if ticket and ticket['offline']:
+            # v2.5.4: fora do horário a equipe está offline; o cliente deixa (ou já deixou) o recado.
+            send(sai.handoff_reply(c,tid,state,recado=recado))
+        else:
+            send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(c),key='humans',extra={'pedido':tid})
+
+    def first_name():
+        name=re.sub(r'\s+',' ',str((customer['name'] if customer else '') or event.get('name') or '')).strip()
+        return name.split(' ')[0][:30] if name and name!='Cliente' else ''
+
+    def human_intro():
+        """Pedido de atendente: o Shelby se apresenta e pede os detalhes antes de chamar a equipe (v2.5.4)."""
+        emoji,greet=greeting_parts(datetime.now(ZoneInfo('America/Sao_Paulo')).hour)
+        name=first_name()
+        state['await']='human'
+        state['human_requested']=True
+        state['category']=state.get('category') or 'Atendimento'
+        send(f'{emoji} {greet}{", "+name if name else ""}! Que bom ter você por aqui. 😊\n'
+             'Eu sou o *Shelby*, assistente virtual da Shelby Play. Vou me dedicar pessoalmente para resolver sua solicitação '
+             '— e, se eu não conseguir, chamo na hora um dos nossos especialistas.\n\n'
+             '✍️ Me conte com detalhes o que está acontecendo: aparelho, aplicativo e o que aparece na tela.\n'+support_hours(c),[BACK])
+
+    def polite_insist():
+        """Cliente insiste sem descrever o problema: educado, sem encaminhar ainda."""
+        n=int(state.get('insist',0))+1
+        state['insist']=n
+        state['await']='human'
+        state['human_requested']=True
+        if ai_tried():
+            msg=('Entendo, e quero muito resolver isso para você! 🙏 Antes de chamar um especialista, me ajude com mais um detalhe: '
+                 'o que aconteceu quando você seguiu a orientação? (mensagem de erro, em qual etapa parou, aparelho e aplicativo)')
+        elif n%2:
+            msg=('Entendo perfeitamente, e vou garantir que você seja atendido por um especialista se for preciso. 🙂 '
+                 'Para isso, preciso entender o que está acontecendo: pode me contar com detalhes? (aparelho, aplicativo e mensagem que aparece)')
+        else:
+            msg=('Fique tranquilo, estou aqui para ajudar! Assim que eu entender o problema, tento resolver na hora — e, se não der, '
+                 'encaminho para nossa equipe com tudo explicado. O que está acontecendo?')
+        send(msg+'\n'+support_hours(c),[BACK])
+
+    def attempts():
+        return int(state.get('ai_attempts',0))
 
     def ai_tried():
         return any(i.get('role')=='assistant' for i in state.get('ai_history') or [])
@@ -381,12 +495,17 @@ def handle(c,event):
         """IA primeiro: só encaminha ao humano quando ela não resolve."""
         nonlocal result
         if not ai_on or category in HUMAN_ONLY:
-            humans(category,fallback or question)
+            humans(category,fallback or question,recado=text or None)
             return
-        if ai_tried() and sai.wants_human(question):
-            sai.remember(state,'user',question)
-            humans(category,'Cliente insistiu em falar com um atendente após a IA tentar ajudar.\nÚltima mensagem: '+question[:800])
-            return
+        if sai.wants_human(question):
+            if attempts()>=sai.min_attempts(c):
+                # Só atende a insistência depois de a IA tentar de verdade (support_ai_min_attempts, padrão 2).
+                sai.remember(state,'user',question)
+                humans(category,'Cliente insistiu em falar com um atendente após a IA tentar ajudar.\nÚltima mensagem: '+question[:800])
+                return
+            if sai.pure_insistence(question):
+                human_intro() if not state.get('human_requested') else polite_insist()
+                return
         rounds=int(state.get('ai_rounds',0))
         if rounds>=sai.max_rounds(c):
             sai.remember(state,'user',question)
@@ -404,7 +523,7 @@ def handle(c,event):
 
     if customer and phone and state.get('pending') and not action:
         action=state.pop('pending')
-    if action in ['home','plans','renew','apps','support','about']:
+    if action in ['home','plans','renew','apps','support','about','client_area'] or action.startswith('ca_'):
         state.pop('await',None)
         state.pop('pending',None)
     awaiting=state.get('await')
@@ -474,7 +593,10 @@ def handle(c,event):
             send('Aguarde a orientação ou solicite um atendente.',[['support:human','👤 Falar com atendente']])
     elif not action:
         # Texto livre que o menu não entende: a IA responde (se ligada); senão, menu principal.
-        if ai_on and looks_like_question(text,first_contact=not state.get('options')):
+        if ai_on and sai.wants_human(text) and text.casefold().strip('!?. ') not in GREETINGS:
+            state['ai_category']='Atendimento'
+            start_ai(text,'Atendimento')
+        elif ai_on and looks_like_question(text,first_contact=not state.get('options')):
             state['ai_category']='Dúvida geral'
             start_ai(text,'Dúvida geral')
         else:
@@ -489,7 +611,7 @@ def handle(c,event):
         h=datetime.now(ZoneInfo('America/Sao_Paulo')).hour
         greeting_emoji,greeting=greeting_parts(h)
         display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
-        send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
+        send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n{PITCH}\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
@@ -522,7 +644,7 @@ def handle(c,event):
             info='\n'.join(('📱 WhatsApp' if r['channel']=='whatsapp' else '✈️ Telegram')+': '+(r['status'] if time.time()-r['updated']<90 else 'sem atualização recente') for r in rows)
             send('👑 Diagnóstico\n\n'+(info or 'Nenhuma conexão registrada.')+'\n🎁 Modalidades disponíveis: '+str(len(available_trials(c,include_disabled=master)))+'\n🔒 Segredos e links internos permanecem no painel.',[['master_home','↩️ Área Master'],BACK])
     elif action=='about':
-        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',[BACK],key='about')
+        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕘 Equipe humana: '+hours.summary(c)+' (Brasília). Fora do horário, deixe seu recado que retornamos.',[BACK],key='about')
     elif action=='plans':
         state.clear()
         state['purpose']='purchase'
@@ -585,7 +707,7 @@ def handle(c,event):
         if not customer or not state.get('profile_ready'):
             profile('payment')
         elif (state.get('purpose')=='activation' and not app) or (state.get('purpose')!='activation' and not p):
-            send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📺 Ativar aplicativo'],BACK])
+            send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📲 Apps premium'],BACK])
         elif not automatic_enabled(c) and (not setting(c,'pix_key') or not setting(c,'pix_name')):
             send('O pagamento está sendo configurado. Nossa equipe pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
         else:
@@ -691,7 +813,8 @@ def handle(c,event):
         send('📺 Vamos preparar sua TV '+state['brand']+'\nVocê já tem um aplicativo instalado?', [['have_app','✅ Já tenho aplicativo'],['install_app','📥 Preciso instalar'],['trialdevice:tv','↩️ Voltar às marcas'],BACK])
     elif action in ['have_app','install_app']:
         state['installing']=action=='install_app'
-        apps=[a for a in c.execute('SELECT * FROM apps WHERE active=1 ORDER BY name') if app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))]
+        # v2.5.4: no teste grátis só aparecem aplicativos gratuitos; pagos ficam em 📲 Apps premium.
+        apps=[a for a in c.execute('SELECT * FROM apps WHERE active=1 AND coalesce(license_type,"paid")!="paid" ORDER BY name') if app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))]
         opts=[[f'trialapp:{a["id"]}','📲 '+a['name']] for a in apps]
         if state.get('trial_device')=='tv' and state.get('brand')=='TCL':
             opts.insert(0,['magic_app','MagicTV Player · TV com Google Play'])
@@ -731,7 +854,8 @@ def handle(c,event):
             if a:
                 message+=a['instructions']+'\n'
                 if a['license_type']=='paid':
-                    message+=f'\nA licença do aplicativo é separada do serviço Shelby Play. Avaliação do app: {str(a["trial_days"])+" dias" if a["trial_days"] else "confira no aplicativo"}. Ativação: {money(a["price"])} · {a["validity"]}.\n'
+                    # Sem preço de licença no fluxo de teste (v2.5.4); a ativação paga fica em 📲 Apps premium.
+                    message+='\nEste aplicativo tem licença própria, separada do serviço Shelby Play. Confira a avaliação gratuita no próprio app.\n'
             elif action=='magic_app':
                 message+='Para TV TCL com Google Play. Após gerar o teste, insira o usuário e a senha recebidos. A disponibilidade e eventual licença devem ser conferidas na loja.\n'
             else:
@@ -799,9 +923,9 @@ def handle(c,event):
         state['purpose']='activation'
         apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
         if apps:
-            send('📺 Ativar aplicativo\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Play.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
+            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Play.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
         else:
-            send('Ainda não há aplicativos de ativação disponíveis no painel.',[['support:human','👤 Atendimento'],BACK])
+            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[['support:human','👤 Atendimento'],BACK])
     elif action.startswith('app:'):
         a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(action.split(':',1)[1],)).fetchone()
         if a:
@@ -822,11 +946,13 @@ def handle(c,event):
             send('📋 Envie por texto os dados de identificação exigidos pelo aplicativo (por exemplo, MAC e chave do dispositivo).\n\n'+(a['instructions'] or 'Confira esses dados na tela de ativação do app.')+'\n\nNão envie senha da sua conta. Nossa equipe confere os dados antes da ativação.',[['apps','↩️ Aplicativos'],BACK])
         else:
             send('Selecione um aplicativo disponível.',[['apps_list','📱 Ver aplicativos'],BACK])
+    elif action=='client_area' or action.startswith('ca_'):
+        client_area(action)
     elif action=='support':
         opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','👤 Falar com atendente']]
         if customer and customer['ever_client'] and setting(c,'support_group_url'):
             opts.append([setting(c,'support_group_url'),'🤝 Grupo de suporte'])
-        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(),opts+[BACK],key='support')
+        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(c),opts+[BACK],key='support')
     elif action in ['support:access','support:playback'] and identified(action):
         t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         v=validity(customer['expires']) if customer['ever_client'] else validity(t['expires']) if t else None
@@ -843,18 +969,23 @@ def handle(c,event):
         send('\n'.join(f'Pedido #{o["id"]} · {money(o["amount"])} · {statuses.get(o["status"],o["status"])}' for o in orders) if orders else 'Nenhum pedido encontrado no seu cadastro.',[['support:human','👤 Solicitar conferência'],BACK])
         # Conferência de pagamento sempre vai para a equipe (a IA nunca confirma pagamentos).
         state['human_direct']='Conferência de pagamento'
-    elif action=='support:human' and ai_tried():
-        # O cliente insistiu no atendente depois de a IA tentar: encaminha com o resumo.
-        humans(state.get('ai_category') or 'Suporte após IA','Cliente pediu um atendente após a orientação da IA.')
+    elif action=='support:human' and ai_on and state.get('human_direct')!='Conferência de pagamento':
+        # v2.5.4: o Shelby se apresenta, pede detalhes e só chama a equipe após tentar (ou se a IA decidir).
+        if attempts()>=sai.min_attempts(c):
+            humans(state.get('ai_category') or 'Suporte após IA','Cliente pediu um atendente após a orientação da IA.')
+        elif not state.get('human_requested'):
+            human_intro()
+        else:
+            polite_insist()
     elif action in ['support:human','support:app','access_help']:
         if action!='support:human' or not any(o[0]=='support:human' and 'conferência' in o[1].lower() for o in state.get('options',[])):
             state.pop('human_direct',None)
         state['category']='Aplicativo' if action in ['support:app','access_help'] else 'Atendimento'
         state['await']='human'
         if ai_on and state.get('human_direct')!='Conferência de pagamento':
-            send('✍️ Descreva brevemente o que precisa por texto. O Assistente IA Shelby tenta resolver na hora e, se precisar, chama nossa equipe.\n'+support_hours(),[BACK],key='support_human')
+            send('✍️ Descreva brevemente o que precisa por texto. Eu, o Shelby, tento resolver na hora e, se precisar, chamo um especialista da nossa equipe.\n'+support_hours(c),[BACK],key='support_human')
         else:
-            send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK],key='support_human')
+            send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(c),[BACK],key='support_human')
     elif action=='ai_ok':
         for key in ('ai_history','ai_rounds','ai_category','ai_job'):
             state.pop(key,None)
