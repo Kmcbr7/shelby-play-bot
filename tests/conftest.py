@@ -22,4 +22,10 @@ def clean():
             c.execute('INSERT INTO channel_controls(channel) VALUES(?)',(channel,))
         c.execute('UPDATE settings SET value="false" WHERE key IN ("trials_enabled","master_enabled","client_area_enabled")')
         c.execute('UPDATE settings SET value="" WHERE key IN ("master_whatsapp_phones","master_telegram_ids")')
+        # v2.5.3: cada teste começa com a IA desligada e sem chave.
+        c.execute("DELETE FROM settings WHERE key IN ('support_ai_key','support_ai_provider') OR key LIKE 'ai_usage:%'")
+        c.execute('UPDATE settings SET value="false" WHERE key IN ("support_ai_enabled","support_ai_while_waiting")')
+        c.execute('UPDATE settings SET value="6" WHERE key="support_ai_max_rounds"')
+        c.execute('UPDATE settings SET value="true" WHERE key="notify_connected_number"')
+        c.execute('UPDATE settings SET value="" WHERE key IN ("support_ai_knowledge","admin_telegram_peer","support_ai_model")')
     yield
