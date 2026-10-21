@@ -196,6 +196,8 @@ def register(app,admin,worker):
   with db() as c:
    r=account(c,id)
    raw=BotEvent.model_validate({**b,'channel':r['channel']})
+   from .textsafe import ignored_peer
+   if ignored_peer(raw.peer):return {'ok':True,'ignored':True}
    peer='conn:'+str(id)+':'+raw.peer
    # Uma identidade de Telegram só é vinculada se já reconhecida ou contato verificado.
    customer=c.execute('SELECT customer_id FROM identities WHERE channel=? AND peer=?',(r['channel'],raw.peer)).fetchone()
