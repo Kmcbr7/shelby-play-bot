@@ -164,7 +164,7 @@ def test_animated_welcome_only_on_opening_and_keeps_menu_and_trial_rules():
         payloads=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox ORDER BY id')]
         assert payloads[0]['media']=='welcome' and payloads[1]['options'][0][0]=='about'
         lines=payloads[1]['text'].splitlines()
-        assert lines[0].startswith('👋 ') and lines[0].endswith('Teste!')
+        assert lines[0].split(' ')[0] in ('☀️','🌤️','🌙') and lines[0].endswith('Teste!')
         assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Play.'
         assert lines[2]=='' and lines[3]=='Como posso ajudar?'
         assert len(payloads[0]['media_id'])==32
