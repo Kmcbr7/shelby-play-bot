@@ -339,6 +339,7 @@ def order_action(order_id:int,body:OrderAction,s=Depends(require_admin)):
 class TicketAction(BaseModel):
     action: Literal['take','reply','close','resume']
     text: str = Field(default='',max_length=4000)
+    notify: bool = True
 
 @app.post('/api/tickets/{ticket_id}/action')
 def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
@@ -346,18 +347,20 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
         ticket=c.execute('SELECT * FROM tickets WHERE id=?',(ticket_id,)).fetchone()
         if not ticket:
             raise HTTPException(404)
-        if body.action in ['take','resume','close']:
+        if body.action in ['take','resume']:
             paused=1 if body.action=='take' else 0
             c.execute('UPDATE conversations SET paused=? WHERE channel=? AND peer=?',(paused,ticket['channel'],ticket['peer']))
         if body.action=='close':
-            c.execute('UPDATE tickets SET status="closed" WHERE id=?',(ticket_id,))
+            from .resolve import close_ticket
+            close_ticket(c,ticket,str(s['admin_id']),notify_client=body.notify)
+            return {'ok':True}
         if body.action=='reply' and body.text.strip():
             c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"outgoing",?,?)',(ticket_id,body.text,time.time()))
             if ticket['channel']!='cliente':queue(c,ticket['channel'],ticket['peer'],body.text)
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
-PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions']
+PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message']
 @app.get('/api/config/settings')
 def config_get(s=Depends(require_admin)):
     with db() as c:
