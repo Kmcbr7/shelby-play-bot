@@ -1,3 +1,7 @@
+## Atualização 2.5.3 — Assistente IA Shelby
+
+A IA responde primeiro em qualquer pedido de ajuda (planos, preços, Pix, instalação, aparelhos, renovação, texto livre e pedido de atendente), usando os dados reais do sistema e a nova Base de conhecimento. Encaminha à equipe só quando não resolve, quando o cliente insiste, no limite de rodadas ou em pagamento/troca de plano. Avisos de atendimento também no WhatsApp dos Contatos Master e no número do bot, comando `#assumir N`, IA opcional durante a espera e provedor configurável (Gemini grátis, OpenAI ou Groq). Veja [o guia da versão](docs/ATUALIZACAO_V2_5_3.md). Atualize somente o serviço API, preservando os volumes.
+
 ## Atualização 2.2.12 — contatos e pedidos em lote
 
 Selecione cadastros individualmente ou todos os até 25 exibidos na página. Exclua da lista com confirmação e restaure pelo filtro “Excluídos da lista”. Pedidos cancelados e entregues também podem ser excluídos da lista individualmente ou em lote, com restauração. Histórico, faturamento e regra de teste único permanecem preservados. Veja [o guia da versão](docs/ATUALIZACAO_V2_2_12.md). Atualize somente o serviço API, preservando os volumes.
