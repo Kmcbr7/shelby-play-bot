@@ -18,7 +18,9 @@ from zoneinfo import ZoneInfo
 import httpx
 from .db import db, setting, queue
 from .security import decrypt
-from .notifications import handoff
+from .notifications import handoff, add_recado
+from .textsafe import clean, cut
+from . import hours
 
 HANDOFF_TOKEN='ENCAMINHAR_HUMANO'
 
@@ -34,7 +36,7 @@ RETIRED_MODELS={'llama-3.3-70b-versatile','llama-3.1-8b-instant','llama3-70b-819
 
 OLD_DEFAULT_INSTRUCTIONS='Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.'
 
-DEFAULT_INSTRUCTIONS=(
+V253_DEFAULT_INSTRUCTIONS=(
     'Você é o Shelby, atendente virtual oficial da Shelby Play. Atenda com simpatia, educação e profissionalismo, '
     'como um ótimo atendente humano: cumprimente pelo primeiro nome quando souber, seja claro, objetivo e acolhedor.\n'
     'Ajude em todos os assuntos: dúvidas sobre planos, valores, dispositivos compatíveis, aplicativos, instalação, '
@@ -51,7 +53,27 @@ DEFAULT_INSTRUCTIONS=(
     'responda somente ENCAMINHAR_HUMANO.'
 )
 
-INTRO='🤖 Olá! Sou o *Assistente IA Shelby*. Vou te ajudar agora mesmo — se precisar, encaminho para nossa equipe.'
+DEFAULT_INSTRUCTIONS=(
+    'Você é o Shelby, assistente virtual oficial da Shelby Play. Atenda com simpatia, carisma, educação e profissionalismo, '
+    'como o melhor atendente humano: cumprimente pelo primeiro nome quando souber, seja claro, objetivo e acolhedor.\n'
+    'Você responde com excelência TODO tipo de pergunta, não só suporte técnico: o que a Shelby Play oferece, planos e valores, '
+    'como funciona o teste grátis, dispositivos e aplicativos compatíveis, formas de pagamento e como funciona o Pix, renovação, '
+    'validade, Área do Cliente, horário da equipe, instalação, travamentos e acesso. Use sempre os dados reais da base de conhecimento.\n'
+    'Explique passo a passo, em frases curtas e numeradas quando for um procedimento. Use poucos emojis.\n'
+    'Para contratar, testar, renovar ou pagar, indique o botão certo do menu (🎁 Experimentar, 💳 Planos e contratação, '
+    '👤 Área do Cliente, 🔄 Renovar acesso, 📲 Apps premium), que gera o Pix ligado ao pedido.\n'
+    'Problemas de reprodução: peça para conferir internet (cabo ou Wi‑Fi 5 GHz), reiniciar o aparelho e o roteador, '
+    'atualizar ou reinstalar o aplicativo e testar outro conteúdo.\n'
+    'Nunca invente preços, prazos, compatibilidade ou validade: use somente a base de conhecimento. Nunca peça senhas ou códigos. '
+    'Nunca confirme pagamentos nem libere acessos ou testes.\n'
+    'Se o cliente pedir um atendente, seja cordial: diga que você mesmo vai se dedicar a resolver e que, se não conseguir, '
+    'chama um especialista; peça os detalhes do problema. Não encaminhe só porque o cliente insiste — primeiro entenda e tente resolver. '
+    'Quando falar de atendimento humano, informe com cordialidade o horário da equipe e, se ela estiver offline, quando um especialista responderá.\n'
+    'Responda somente ENCAMINHAR_HUMANO quando for realmente necessária uma ação da equipe: conferir pagamento, trocar plano, '
+    'liberar ou corrigir acesso na conta, ativar aplicativo, conferir teste ou problema no fornecedor.'
+)
+
+INTRO='🤖 Olá! Sou o *Shelby*, assistente virtual da Shelby Play. Vou te ajudar agora mesmo — se precisar, chamo um especialista da nossa equipe.'
 
 HUMAN_WORDS=re.compile(r'\b(atendente|humano|humana|pessoa real|algu[eé]m de verdade|falar com (um|uma|o|a)?\s*(atendente|pessoa|humano|suporte|equipe|dono|respons[aá]vel))\b',re.I)
 _BAD_PAYMENT=re.compile(r'\b(seu|o) pagamento (j[aá] )?(foi |est[aá] )?(confirmado|aprovado|recebido|identificado|compensado)\b',re.I)
@@ -77,12 +99,26 @@ def max_rounds(c):
     value=setting(c,'support_ai_max_rounds','6')
     return max(1,min(int(value),20)) if str(value).isdigit() else 6
 
+def min_attempts(c):
+    value=setting(c,'support_ai_min_attempts','2')
+    return max(1,min(int(value),10)) if str(value).isdigit() else 2
+
 def wants_human(text):
     return bool(HUMAN_WORDS.search(text or ''))
 
+_FILLER=set('''quero queria gostaria falar fala com um uma uns o a os as por favor pfv pf pfvr agora ja já logo eu me de do da
+verdade ser atendido atendida atendimento so só nao não robo robô bot pode poderia chama chamar chame passa passar manda mandar
+preciso urgente sim aí ai alguem alguém pessoa real humano humana atendente suporte equipe dono responsavel responsável
+vc você voce cadê cade tem algum alguma aqui isso ok oi olá ola bom boa dia tarde noite tá ta to tô estou e é'''.split())
+
+def pure_insistence(text):
+    """Pedido de atendente sem descrever o problema (ex.: "quero falar com um atendente agora")."""
+    words=[w for w in re.findall(r'[A-Za-zÀ-ÿ0-9]+',(text or '').casefold()) if w not in _FILLER and len(w)>=3]
+    return len(words)<3
+
 def remember(state,role,content):
     history=state.get('ai_history') or []
-    history.append({'role':role,'content':str(content)[:1200]})
+    history.append({'role':role,'content':cut(clean(content),1200)})
     state['ai_history']=history[-12:]
 
 def transcript(state,limit=8):
@@ -90,7 +126,7 @@ def transcript(state,limit=8):
     lines=[]
     for item in (state.get('ai_history') or [])[-limit:]:
         who='Cliente' if item.get('role')=='user' else 'IA'
-        lines.append(who+': '+re.sub(r'\s+',' ',item.get('content',''))[:300])
+        lines.append(who+': '+cut(re.sub(r'\s+',' ',clean(item.get('content',''))),300))
     return '\n'.join(lines)
 
 def _money(cents):
@@ -103,9 +139,14 @@ def _validity_label(value):
 
 def knowledge(c,customer,channel):
     """Base de conhecimento com dados reais; nada aqui é inventado pela IA."""
-    from .flow import support_hours, PERIODS, BRANDS
+    from .flow import PERIODS, BRANDS, PITCH
     from .trial_flow import PLATFORMS, available_trials
-    parts=[]
+    parts=['SOBRE A SHELBY PLAY: '+PITCH+' Serviço online de entretenimento para TV: canais ao vivo, esportes, filmes, séries, infantil e documentários, '
+           'em Smart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.',
+           'MENU DO BOT (o cliente toca no botão): 🎁 Experimentar (teste grátis) · 💳 Planos e contratação (escolhe plano e gera o Pix) · '
+           '👤 Área do Cliente (meu plano e validade, reenviar meus acessos, renovar, meus pagamentos, suporte; identifica o cliente pelo próprio número, sem senha) · '
+           '🔄 Renovar acesso · 📲 Apps premium (ativação de aplicativos pagos, licença separada da assinatura) · 🛠 Suporte. '
+           'O cliente pode digitar "menu" a qualquer momento.']
     plans=c.execute('SELECT tier,devices,days,price FROM plans WHERE active=1 AND price>0 AND tier!="" ORDER BY tier,devices,days').fetchall()
     if plans:
         parts.append('PLANOS ATIVOS (preços oficiais):\n'+'\n'.join(f'- {p["tier"]} · {p["devices"]} dispositivo(s) · {PERIODS.get(p["days"],str(p["days"])+" dias")} · {_money(p["price"])}' for p in plans))
@@ -127,13 +168,16 @@ def knowledge(c,customer,channel):
     if setting(c,'pix_name'):pay+=f' Recebedor: {setting(c,"pix_name")}.'
     if setting(c,'pix_bank'):pay+=f' Banco: {setting(c,"pix_bank")}.'
     parts.append('PAGAMENTO: '+pay+' Não informe chave Pix avulsa; oriente a usar o menu para gerar o Pix do pedido.')
-    parts.append('TESTE GRATUITO: '+('disponível pelo botão 🎁 Experimentar, um único teste por novo cliente com telefone verificado.' if available_trials(c) else 'no momento é liberado somente pela equipe.'))
+    parts.append('TESTE GRATUITO: '+('disponível pelo botão 🎁 Experimentar: o cliente escolhe o aparelho, o aplicativo gratuito e a modalidade; os dados de acesso chegam no chat. '
+                 'Um único teste por novo cliente com telefone verificado; quem já é ou foi cliente não tem novo teste. A duração aparece na modalidade escolhida.' if available_trials(c) else 'no momento é liberado somente pela equipe.'))
+    parts.append('RENOVAÇÃO E VALIDADE: o cliente renova pelo botão 🔄 Renovar acesso ou pela 👤 Área do Cliente, escolhe o período e paga o Pix do pedido. '
+                 'A validade atual do cliente aparece em 👤 Área do Cliente → Meu plano e validade.')
     links=[]
     if setting(c,'support_group_url'):links.append('Grupo de suporte para clientes: '+setting(c,'support_group_url'))
     if setting(c,'magic_store_url'):links.append('MagicTV Player na Google Play: '+setting(c,'magic_store_url'))
     if setting(c,'support_phone'):links.append('Contato de suporte: '+setting(c,'support_phone'))
     if links:parts.append('LINKS:\n'+'\n'.join(links))
-    parts.append('HORÁRIO DA EQUIPE: seg–sex 08h–20h, sábado 09h–18h, domingo descanso (Brasília). Agora: '+support_hours())
+    parts.append(hours.ai_context(c))
     if customer:
         info=[f'Nome: {customer["name"]}']
         if customer['ever_client']:
@@ -255,28 +299,69 @@ def assist(channel,peer,job,question,waiting=False):
             escalate(c,channel,peer,customer,state,question,'IA encaminhou para a equipe')
         else:
             remember(state,'assistant',answer)
+            state['ai_attempts']=int(state.get('ai_attempts',0))+1
             state['await']='support_problem'
             rounds,limit=int(state.get('ai_rounds',0)),max_rounds(c)
-            options=[['ai_ok','✅ Resolvido, obrigado'],['support:human','👤 Falar com atendente'],['home','↩️ Menu principal']]
-            footer='Ficou alguma dúvida? É só responder aqui. Se preferir, toque em 👤 Falar com atendente.' if rounds<limit else 'Se ainda não resolveu, toque em 👤 Falar com atendente que nossa equipe continua daqui.'
+            options=suggestions(c,customer,question+' '+answer)+[['ai_ok','✅ Resolvido, obrigado'],['support:human','👤 Falar com atendente'],['home','↩️ Menu principal']]
+            footer='Ficou alguma dúvida? É só responder aqui.' if rounds<limit else 'Se ainda não resolveu, toque em 👤 Falar com atendente que um especialista continua daqui.'
             text=answer+'\n\n'+footer
             state['options']=options
             c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
             queue(c,channel,peer,text,options)
 
+_SUGGEST=[
+    (re.compile(r'\b(teste|testar|experimentar|gr[aá]tis|degusta)',re.I),'trial_start','🎁 Experimentar'),
+    (re.compile(r'\b(plano|planos|pre[cç]o|valor|valores|custa|contratar|assinar|assinatura|pacote|mensalidade)',re.I),'plans','💳 Ver planos'),
+    (re.compile(r'(minha conta|meu plano|validade|vencimento|venc[ei]|meus acessos|reenviar|[aá]rea do cliente|meus pagamentos)',re.I),'client_area','👤 Área do Cliente'),
+    (re.compile(r'\b(renov)',re.I),'renew','🔄 Renovar acesso'),
+    (re.compile(r'(apps? premium|ativa[cç][aã]o do (app|aplicativo)|licen[cç]a do (app|aplicativo)|aplicativo pago)',re.I),'apps','📲 Apps premium'),
+]
+
+def suggestions(c,customer,text):
+    """Até 2 botões do menu ligados ao assunto da conversa, para o cliente seguir sem digitar."""
+    from .trial_flow import available_trials
+    out=[]
+    client=bool(customer and customer['ever_client'])
+    for pattern,action,label in _SUGGEST:
+        if len(out)>=2 or not pattern.search(text or ''):continue
+        if action=='trial_start' and (client or not available_trials(c)):continue
+        if action in ('client_area','renew') and not client:continue
+        if action=='plans' and client and any(a=='renew' for a,_ in out):continue
+        if [action,label] not in out:out.append([action,label])
+    return out
+
 def escalate(c,channel,peer,customer,state,question,reason):
     """Encaminha ao humano levando o resumo do que a IA tentou."""
     category=state.get('ai_category') or 'Suporte após IA'
     summary=transcript(state)
+    history=list(state.get('ai_history') or [])
     state.pop('await',None)
-    for key in ('ai_job','ai_history','ai_rounds','ai_category'):
+    for key in ('ai_job','ai_history','ai_rounds','ai_category','ai_attempts','human_requested','insist'):
         state.pop(key,None)
-    tid=handoff(c,channel,peer,customer,category,f'Motivo do encaminhamento: {reason}\nÚltima mensagem: {question[:800]}',ai_summary=summary)
-    extra=' Enquanto isso, posso continuar tirando dúvidas por aqui.' if setting(c,'support_ai_while_waiting')=='true' and enabled(c) else ''
-    text=f'✅ Solicitação #{tid} encaminhada à nossa equipe, com o resumo da nossa conversa. Um atendente continuará por aqui.{extra}'
-    from .flow import support_hours
-    text+='\n'+support_hours()
+    tid=handoff(c,channel,peer,customer,category,f'Motivo do encaminhamento: {reason}\nÚltima mensagem: {cut(clean(question),800)}',ai_summary=summary,history=history)
+    text=handoff_reply(c,tid,state,intro=f'✅ Solicitação #{tid} encaminhada a um especialista da nossa equipe, com o resumo da nossa conversa.')
     state['options']=[]
     c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
     queue(c,channel,peer,text,[])
     return tid
+
+def recado_confirmation(c,tid):
+    return (f'📝 *Recado registrado!* Seu atendimento é o #{tid}.\n'
+            f'Nosso especialista retorna {hours.return_label(c)} e continua por aqui, com tudo que você explicou. '
+            'Se quiser, pode complementar com mais detalhes. Obrigado pela paciência! 💙')
+
+def handoff_reply(c,tid,state,intro='',recado=None):
+    """Mensagem ao cliente após abrir o chamado. Fora do horário, pede (ou registra) o recado."""
+    ticket=c.execute('SELECT * FROM tickets WHERE id=?',(tid,)).fetchone()
+    if not ticket or not ticket['offline']:
+        extra=' Enquanto isso, posso continuar tirando dúvidas por aqui.' if setting(c,'support_ai_while_waiting')=='true' and enabled(c) else ''
+        return (intro or f'✅ Solicitação #{tid} registrada.')+' Um atendente continuará por aqui.'+extra+'\n'+hours.status_message(c)
+    if recado and clean(recado).strip():
+        add_recado(c,ticket,recado)
+        state.pop('await',None)
+        return recado_confirmation(c,tid)
+    state['await']='recado'
+    return (f'🌙 Neste momento nossa equipe humana está offline. Retornamos {hours.return_label(c)}.\n\n'
+            f'✍️ *Deixe seu recado* aqui, com o máximo de detalhes (texto, foto ou áudio). Ele fica registrado no atendimento #{tid} '
+            'e nosso especialista continua a conversa assim que voltarmos.\n'
+            f'🕘 Horário de atendimento: {hours.summary(c)} (Brasília).')
