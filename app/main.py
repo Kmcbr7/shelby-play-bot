@@ -121,9 +121,11 @@ async def secure_headers(request, call_next):
         response.headers['Strict-Transport-Security']='max-age=31536000'
     return response
 
+APP_VERSION='2.5.3'
+
 @app.get('/health')
 def health():
-    return {'status':'ok'}
+    return {'status':'ok','version':APP_VERSION}
 
 @app.get('/',response_class=HTMLResponse)
 def root(request: Request):
@@ -337,7 +339,7 @@ def order_action(order_id:int,body:OrderAction,s=Depends(require_admin)):
     return {'ok':True}
 
 class TicketAction(BaseModel):
-    action: Literal['take','reply','close','resume']
+    action: Literal['take','reply','close','resume','assume']
     text: str = Field(default='',max_length=4000)
     notify: bool = True
 
@@ -347,9 +349,12 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
         ticket=c.execute('SELECT * FROM tickets WHERE id=?',(ticket_id,)).fetchone()
         if not ticket:
             raise HTTPException(404)
-        if body.action in ['take','resume']:
-            paused=1 if body.action=='take' else 0
-            c.execute('UPDATE conversations SET paused=? WHERE channel=? AND peer=?',(paused,ticket['channel'],ticket['peer']))
+        if body.action in ['take','assume']:
+            # Assumir no painel também silencia o Assistente IA neste chamado (v2.5.3).
+            from .resolve import assume_ticket
+            assume_ticket(c,ticket,str(s['admin_id']))
+        if body.action=='resume':
+            c.execute('UPDATE conversations SET paused=0 WHERE channel=? AND peer=?',(ticket['channel'],ticket['peer']))
         if body.action=='close':
             from .resolve import close_ticket
             close_ticket(c,ticket,str(s['admin_id']),notify_client=body.notify)
@@ -360,12 +365,17 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
-PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message']
+PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message','support_ai_provider','support_ai_knowledge','support_ai_max_rounds','support_ai_while_waiting','notify_connected_number']
+# Textos longos permitidos (demais configurações: até 1.000 caracteres).
+LONG_SETTINGS={'support_ai_knowledge':8000,'support_ai_instructions':4000}
 @app.get('/api/config/settings')
 def config_get(s=Depends(require_admin)):
     with db() as c:
         result={key:setting(c,key) for key in PUBLIC_SETTINGS}
         result['support_ai_key_configured']=bool(setting(c,'support_ai_key'))
+        from .support_ai import PROVIDERS, provider as ai_provider
+        result['support_ai_provider']=ai_provider(c)
+        result['support_ai_providers']=[{'id':k,'label':v['label'],'model':v['model']} for k,v in PROVIDERS.items()]
         result['urls_configured']={k:bool(setting(c,'trial_url_'+k)) for k in KINDS}
         result['trial_catalog']=TRIAL_CATALOG
         result['legacy_trial_catalog']=LEGACY_TRIAL_CATALOG
@@ -459,9 +469,9 @@ def config_put(body:dict,s=Depends(require_admin)):
     with db() as c:
         for key,value in body.items():
             if key in PUBLIC_SETTINGS:
-                if len(str(value))>1000:
-                    raise HTTPException(400,'Valor excessivo')
-                if key in ['trials_enabled','support_ai_enabled','external_bridge_enabled','master_enabled','client_area_enabled'] and value not in ['true','false']:
+                if len(str(value))>LONG_SETTINGS.get(key,1000):
+                    raise HTTPException(400,'Valor excessivo' if key not in LONG_SETTINGS else f'Texto muito longo: máximo de {LONG_SETTINGS[key]} caracteres')
+                if key in ['trials_enabled','support_ai_enabled','external_bridge_enabled','master_enabled','client_area_enabled','support_ai_while_waiting','notify_connected_number'] and value not in ['true','false']:
                     raise HTTPException(400,'Use true ou false')
                 if key in ['master_whatsapp_phones','master_telegram_ids']:
                     from .master import canonical_contacts
@@ -471,6 +481,12 @@ def config_put(body:dict,s=Depends(require_admin)):
                     raise HTTPException(400,'ID Telegram inválido')
                 if key=='support_ai_daily_limit' and (not str(value).isdigit() or not 1<=int(value)<=100):
                     raise HTTPException(400,'Limite diário: 1 a 100')
+                if key=='support_ai_max_rounds' and (not str(value).isdigit() or not 1<=int(value)<=20):
+                    raise HTTPException(400,'Rodadas da IA: 1 a 20')
+                if key=='support_ai_provider' and value not in ['gemini','openai','groq']:
+                    raise HTTPException(400,'Provedor de IA inválido: use gemini, openai ou groq')
+                if key=='support_ai_model' and value and not re.fullmatch(r'[A-Za-z0-9._:/-]{2,80}',str(value)):
+                    raise HTTPException(400,'Nome de modelo inválido')
                 if key in ['magic_store_url','support_group_url'] and value:
                     u=urlparse(str(value))
                     allowed=['play.google.com'] if key=='magic_store_url' else ['t.me','chat.whatsapp.com']
@@ -487,7 +503,9 @@ def config_put(body:dict,s=Depends(require_admin)):
                         raise HTTPException(400,'Expressão inválida')
                 c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(key,str(value)))
             elif key=='support_ai_key' and value:
-                c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(key,encrypt(str(value))))
+                if len(str(value))>300 or not re.fullmatch(r'\S{10,300}',str(value).strip()):
+                    raise HTTPException(400,'Chave de IA inválida')
+                c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(key,encrypt(str(value).strip())))
             elif key.startswith('trial_url_') and key[10:] in KINDS and value:
                 p=urlparse(str(value))
                 if p.scheme!='https' or p.hostname!='prpainel.online' or not p.path.startswith('/api/chatbot/'):
