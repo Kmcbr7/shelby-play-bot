@@ -73,7 +73,7 @@ def test_flow_byte_identical_without_publication():
 def test_publish_segments_priority_and_rollback():
     customer()
     cfg = {'steps': {'welcome': {
-        'todos': {'text': 'Oi {primeiro_nome}! Portal: {link_area_cliente}', 'buttons': {'about': {'label': 'Sobre nós'}}},
+        'todos': {'text': 'Oi {primeiro_nome}! Portal: {link_area_cliente}', 'buttons': {'plans': {'label': 'Nossos planos'}}},
         'whatsapp': {'text': 'Canal WA {nome}'},
         'ativo': {'text': '{saudacao}, cliente ativo {primeiro_nome}', 'buttons': {'apps': {'hidden': True}}},
     }}}
@@ -84,7 +84,7 @@ def test_publish_segments_priority_and_rollback():
     msg = outbox_texts()[-1]
     assert re.match(r'(Bom dia|Boa tarde|Boa noite), cliente ativo Ana$', msg['text'])
     ids = [o[0] for o in msg['options']]
-    assert 'apps' not in ids and ['about', 'Sobre nós'] in msg['options']
+    assert 'apps' not in ids and ['plans', 'Nossos planos'] in msg['options']
     # Segmento "novo" cai para o canal (prioridade segmento > canal > todos).
     customer(phone='5562999990002', ever=0, name='Bruno Lima')
     with db() as c:
