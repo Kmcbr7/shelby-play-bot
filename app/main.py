@@ -203,6 +203,10 @@ register_delivery(app,require_admin,require_worker)
 
 from .account_profile import register as register_account_profile
 register_account_profile(app,require_admin)
+from .studio import register as register_studio
+register_studio(app,require_admin)
+from .client_area import register as register_client_area
+register_client_area(app,require_admin,templates)
 
 TABLES={'customers','orders','plans','tickets','apps','audit','trials','conversations'}
 @app.get('/api/{table}')
@@ -349,11 +353,11 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
             c.execute('UPDATE tickets SET status="closed" WHERE id=?',(ticket_id,))
         if body.action=='reply' and body.text.strip():
             c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"outgoing",?,?)',(ticket_id,body.text,time.time()))
-            queue(c,ticket['channel'],ticket['peer'],body.text)
+            if ticket['channel']!='cliente':queue(c,ticket['channel'],ticket['peer'],body.text)
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
-PUBLIC_SETTINGS=['master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions']
+PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions']
 @app.get('/api/config/settings')
 def config_get(s=Depends(require_admin)):
     with db() as c:
@@ -454,7 +458,7 @@ def config_put(body:dict,s=Depends(require_admin)):
             if key in PUBLIC_SETTINGS:
                 if len(str(value))>1000:
                     raise HTTPException(400,'Valor excessivo')
-                if key in ['trials_enabled','support_ai_enabled','external_bridge_enabled','master_enabled'] and value not in ['true','false']:
+                if key in ['trials_enabled','support_ai_enabled','external_bridge_enabled','master_enabled','client_area_enabled'] and value not in ['true','false']:
                     raise HTTPException(400,'Use true ou false')
                 if key in ['master_whatsapp_phones','master_telegram_ids']:
                     from .master import canonical_contacts
