@@ -1,4 +1,4 @@
-"""v2.5.2 · Encerramento de atendimento humano e comandos internos da equipe.
+"""v2.5.3 · Encerramento de atendimento humano e comandos internos da equipe.
 
 Os comandos começam com # e só são aceitos de contatos Master verificados
 (número do WhatsApp entregue pelo worker ou ID pessoal do Telegram).
@@ -21,6 +21,7 @@ COMMAND_HELP=(
     '#abertos · lista os atendimentos abertos\n'
     '#resolver 12 · encerra o atendimento #12, envia a mensagem de encerramento e devolve a conversa ao bot\n'
     '#resolver 12 sem aviso · encerra sem enviar mensagem ao cliente\n'
+    '#assumir 12 · você assume o atendimento #12 e a IA fica em silêncio nessa conversa\n'
     '#retomar 12 · devolve a conversa ao bot sem encerrar\n'
     '#comandos · mostra esta ajuda\n\n'
     'Os comandos só funcionam no seu chat Master com o bot. O cliente não vê nada.'
@@ -48,8 +49,14 @@ def close_ticket(c,ticket,actor,notify_client=True):
     audit(c,actor,'ticket_close',ticket['id'])
     return sent
 
+def assume_ticket(c,ticket,actor):
+    """A equipe assumiu: silencia a IA neste chamado e mantém o bot pausado."""
+    c.execute('UPDATE tickets SET assumed=1 WHERE id=?',(ticket['id'],))
+    c.execute('UPDATE conversations SET paused=1 WHERE channel=? AND peer=?',(ticket['channel'],ticket['peer']))
+    audit(c,actor,'ticket_assume',ticket['id'])
+
 def is_command(text):
-    return bool(re.match(r'^\s*#(resolver|resolvido|abertos|retomar|comandos|ajuda)\b',text or '',re.I))
+    return bool(re.match(r'^\s*#(resolver|resolvido|abertos|retomar|assumir|comandos|ajuda)\b',text or '',re.I))
 
 def run_command(c,text,actor):
     """Executa um comando da equipe e devolve a resposta para o próprio Master."""
@@ -68,6 +75,11 @@ def run_command(c,text,actor):
     ticket=c.execute('SELECT * FROM tickets WHERE id=?',(int(num.group(1)),)).fetchone()
     if not ticket:
         return f'⚠️ Atendimento #{num.group(1)} não encontrado. Envie #abertos para ver a lista.'
+    if cmd=='assumir':
+        if ticket['status']=='closed':
+            return f"ℹ️ O atendimento #{ticket['id']} já estava resolvido."
+        assume_ticket(c,ticket,actor)
+        return f"🙋 Você assumiu o atendimento #{ticket['id']}. A IA ficou em silêncio nessa conversa e o bot continua pausado. Ao terminar, envie #resolver {ticket['id']}."
     if cmd=='retomar':
         c.execute('UPDATE conversations SET paused=0,state="{}" WHERE channel=? AND peer=?',(ticket['channel'],ticket['peer']))
         audit(c,actor,'ticket_resume',ticket['id'])
