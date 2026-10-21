@@ -9,6 +9,7 @@ from .notifications import handoff, notify
 from .security import encrypt, decrypt
 from .trial_flow import CLIENT_TRIALS, PLATFORMS, available_trials, app_matches, device_trials
 from .master import is_master
+from .resolve import is_command, run_command
 from .payments import automatic_enabled, charge_for_order, public_link, expiration_minutes
 
 def greeting_parts(hour):
@@ -116,6 +117,10 @@ def handle(c,event):
     c.execute('UPDATE conversations SET last_seen=? WHERE channel=? AND peer=?',(time.time(),channel,peer))
     text=event.get('text','').strip()
     action=event.get('action','')
+    if master and not action and is_command(text):
+        # Comando interno da equipe: responde só ao Master, nunca ao cliente.
+        queue(c,channel,peer,run_command(c,text,'master'))
+        return None
     master_resume=master and (text.casefold() in ['menu','/start','/menu','/master'] or action=='master_home')
     if conv['paused'] and master_resume:
         c.execute('UPDATE conversations SET paused=0 WHERE channel=? AND peer=?',(channel,peer))
