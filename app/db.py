@@ -81,6 +81,7 @@ def init_db():
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
             'orders': [('archived', 'INTEGER DEFAULT 0'), ('app_id', 'INTEGER REFERENCES apps(id)'), ('activation_data', "TEXT DEFAULT ''")],
+            'tickets': [('assumed', 'INTEGER DEFAULT 0')],
             'trials': [('plan_id', 'INTEGER'), ('context', "TEXT DEFAULT '{}'" ), ('archived', 'INTEGER DEFAULT 0')]
         }
         for table, fields in upgrades.items():
@@ -96,13 +97,21 @@ def init_db():
                         price = 3500 if (tier,devices,days)==('Start',1,30) else 0
                         c.execute('INSERT INTO plans(service,tier,devices,days,price,active) VALUES(?,?,?,?,?,?)',('Completo',tier,devices,days,price,int(price>0)))
             c.execute("INSERT INTO settings VALUES('flow_v2_migrated','true')")
-        defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','magic_store_url':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
+        defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','magic_store_url':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
         for key, value in defaults.items():
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         for key,value in [('payment_provider','manual'),('pix_expiration_minutes','30'),('renewal_reminders_enabled','false'),('backup_telegram_enabled','false')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids',''),('ticket_resolved_message','')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        # v2.5.3 · Assistente IA Shelby. Instalações com chave já salva continuam na OpenAI.
+        from .support_ai import DEFAULT_INSTRUCTIONS, OLD_DEFAULT_INSTRUCTIONS
+        if not setting(c,'support_ai_provider'):
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',('support_ai_provider','openai' if setting(c,'support_ai_key') else 'gemini'))
+        for key,value in [('support_ai_knowledge',''),('support_ai_max_rounds','6'),('support_ai_while_waiting','false'),('notify_connected_number','true')]:
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        if setting(c,'support_ai_instructions') in ('',OLD_DEFAULT_INSTRUCTIONS):
+            c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('support_ai_instructions',DEFAULT_INSTRUCTIONS))
 
 def setting(c, key, default=''):
     row = c.execute('SELECT value FROM settings WHERE key=?',(key,)).fetchone()
