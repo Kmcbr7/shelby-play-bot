@@ -152,9 +152,12 @@ def handle(c,event):
         queue(c,channel,peer,data['message']+f'\n\n📋 Página {page+1}/{total}',opts)
         sent=True
 
-    def send(message,options=None,contact=False):
+    def send(message,options=None,contact=False,key=None,extra=None):
         nonlocal sent
         sent=True
+        if key:
+            from .studio import apply as studio_apply
+            message,options=studio_apply(c,key,message,options,{'customer':customer,'channel':channel,'master':master,'name':re.sub(r'\s+',' ',str(event.get('name') or (customer['name'] if customer else '') or 'Cliente')).strip()[:60],'extra':extra})
         state.pop('menu_full',None)
         if len(options or [])>10:
             state['menu_full']={'message':message,'options':options}
@@ -328,7 +331,7 @@ def handle(c,event):
         state.pop('await',None)
         context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+description
         tid=handoff(c,channel,peer,customer,category,context)
-        send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours())
+        send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(),key='humans',extra={'pedido':tid})
 
     if customer and phone and state.get('pending') and not action:
         action=state.pop('pending')
@@ -390,7 +393,7 @@ def handle(c,event):
             if order['status']!='review':
                 notify(c,f'Comprovante recebido · pedido #{order["id"]}',f'{customer["name"]}\nTelefone: {customer["contact_phone"] or customer["phone"]}\nE-mail: {customer["email"]}\nValor: {money(order["amount"])}\nConfira o comprovante em Pedidos. Aguarda conferência; não é confirmação bancária.')
             state.pop('await',None)
-            send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK])
+            send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK],key='proof_received')
     elif not action and awaiting=='support_problem':
         if text:
             if setting(c,'support_ai_enabled')=='true' and setting(c,'support_ai_key') and int(state.get('ai_rounds',0))<2:
@@ -418,7 +421,7 @@ def handle(c,event):
         h=datetime.now(ZoneInfo('America/Sao_Paulo')).hour
         greeting='Bom dia' if 5<=h<12 else 'Boa tarde' if 12<=h<18 else 'Boa noite'
         display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
-        send(f'👋 {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []))
+        send(f'👋 {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
@@ -451,11 +454,11 @@ def handle(c,event):
             info='\n'.join(('📱 WhatsApp' if r['channel']=='whatsapp' else '✈️ Telegram')+': '+(r['status'] if time.time()-r['updated']<90 else 'sem atualização recente') for r in rows)
             send('👑 Diagnóstico\n\n'+(info or 'Nenhuma conexão registrada.')+'\n🎁 Modalidades disponíveis: '+str(len(available_trials(c,include_disabled=master)))+'\n🔒 Segredos e links internos permanecem no painel.',[['master_home','↩️ Área Master'],BACK])
     elif action=='about':
-        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',[BACK])
+        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',[BACK],key='about')
     elif action=='plans':
         state.clear()
         state['purpose']='purchase'
-        send('💳 Planos e contratação\nEscolha seu plano:',[['tier:Start','🌟 Start · 1 dispositivo'],['tier:Premium','💎 Premium · 1 a 2 dispositivos'],['tier:Family','👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'],BACK])
+        send('💳 Planos e contratação\nEscolha seu plano:',[['tier:Start','🌟 Start · 1 dispositivo'],['tier:Premium','💎 Premium · 1 a 2 dispositivos'],['tier:Family','👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'],BACK],key='plans')
     elif action.startswith('tier:'):
         tier=action.split(':',1)[1]
         if tier in ['Start','Premium','Family']:
@@ -539,7 +542,7 @@ def handle(c,event):
             elif not setting(c,'pix_key') or not setting(c,'pix_name'):
                 send('Não conseguimos gerar o Pix agora. Nossa equipe foi avisada e pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
             else:
-              send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK])
+              send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK],key='payment_manual',extra={'pedido':state['order'],'detalhes':details,'valor':money(amount),'chave_pix':setting(c,'pix_key'),'favorecido':setting(c,'pix_name'),'instituicao':setting(c,'pix_bank') or 'Confira no aplicativo do banco'})
     elif action=='checkpay' and customer and state.get('order'):
         charge=c.execute('SELECT p.* FROM pix_charges p JOIN orders o ON o.id=p.order_id WHERE p.order_id=? AND o.customer_id=? ORDER BY p.id DESC LIMIT 1',(state['order'],customer['id'])).fetchone()
         order_row=c.execute('SELECT status FROM orders WHERE id=?',(state['order'],)).fetchone()
@@ -559,7 +562,7 @@ def handle(c,event):
         else:
             v=validity(customer['expires'])
             status='Ativo' if v is True else 'Vencido' if v is False else 'A confirmar'
-            send(f'📺 Seu acesso Shelby Play\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK])
+            send(f'📺 Seu acesso Shelby Play\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK],key='renew',extra={'situacao':status,'dispositivos':customer['devices']})
     elif action=='change_plan':
         state['category']='Troca de plano'
         state['await']='human'
@@ -582,7 +585,7 @@ def handle(c,event):
                 state.pop('profile_ready',None)
                 if available_trials(c,include_disabled=master):
                     tail=[['understood','↩️ Resumo do plano'],BACK] if get_plan() else [BACK]
-                    send('🎁 Experimente a Shelby Play\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail)
+                    send('🎁 Experimente a Shelby Play\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail,key='trial_start')
                 else:
                     send('Os testes automáticos estão indisponíveis no momento. Nenhum teste foi solicitado neste passo.',[['support:human','👤 Consultar disponibilidade'],BACK])
             else:
@@ -752,7 +755,7 @@ def handle(c,event):
         opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','👤 Falar com atendente']]
         if customer and customer['ever_client'] and setting(c,'support_group_url'):
             opts.append([setting(c,'support_group_url'),'🤝 Grupo de suporte'])
-        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(),opts+[BACK])
+        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(),opts+[BACK],key='support')
     elif action in ['support:access','support:playback'] and identified(action):
         t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         v=validity(customer['expires']) if customer['ever_client'] else validity(t['expires']) if t else None
@@ -770,10 +773,10 @@ def handle(c,event):
     elif action in ['support:human','support:app','access_help']:
         state['category']='Aplicativo' if action in ['support:app','access_help'] else 'Atendimento'
         state['await']='human'
-        send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK])
+        send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK],key='support_human')
     elif action=='access_ok':
         send('Ótimo! Aproveite seu acesso.',[['trial_contract','💳 Contratar meu plano'],BACK])
     if action and not sent and result is None:
-        send('Essa etapa expirou. Escolha uma opção para continuar.',HOME)
+        send('Essa etapa expirou. Escolha uma opção para continuar.',HOME,key='expired')
     c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
     return result
