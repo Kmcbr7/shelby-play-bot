@@ -11,6 +11,12 @@ from .trial_flow import CLIENT_TRIALS, PLATFORMS, available_trials, app_matches,
 from .master import is_master
 from .payments import automatic_enabled, charge_for_order, public_link, expiration_minutes
 
+def greeting_parts(hour):
+    """Saudação conforme o horário de Brasília: (emoji, texto)."""
+    if 5<=hour<12: return '☀️','Bom dia'
+    if 12<=hour<18: return '🌤️','Boa tarde'
+    return '🌙','Boa noite'
+
 HOME = [['about','✨ Conhecer a Shelby Play'],['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['apps','📺 Ativar aplicativo'],['renew','🔄 Renovar acesso'],['support','🛠 Suporte']]
 BACK = ['home','↩️ Menu principal']
 PLANS_BACK = ['plans','↩️ Voltar aos planos']
@@ -419,9 +425,9 @@ def handle(c,event):
             c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(welcome_key,str(time.time())))
         state={k:v for k,v in state.items() if k in ['plan_id','tier','devices','purpose']}
         h=datetime.now(ZoneInfo('America/Sao_Paulo')).hour
-        greeting='Bom dia' if 5<=h<12 else 'Boa tarde' if 12<=h<18 else 'Boa noite'
+        greeting_emoji,greeting=greeting_parts(h)
         display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
-        send(f'👋 {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
+        send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
