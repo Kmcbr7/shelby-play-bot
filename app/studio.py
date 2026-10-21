@@ -29,7 +29,7 @@ SEGMENTS = ['novo', 'ativo', 'vencido', 'teste']
 VARIABLES = {
     'nome': 'Nome do cliente', 'primeiro_nome': 'Primeiro nome', 'plano': 'Plano atual',
     'vencimento': 'Vencimento', 'valor': 'Valor do pedido', 'link_area_cliente': 'Link da Área do Cliente',
-    'saudacao': 'Bom dia/Boa tarde/Boa noite', 'pedido': 'Número do pedido', 'detalhes': 'Detalhes do pedido',
+    'saudacao': 'Bom dia/Boa tarde/Boa noite', 'emoji_saudacao': '☀️ manhã / 🌤️ tarde / 🌙 noite', 'pedido': 'Número do pedido', 'detalhes': 'Detalhes do pedido',
     'horario': 'Aviso de horário de atendimento', 'aviso_master': 'Aviso de acesso Master (vazio para clientes)',
     'situacao': 'Situação do acesso (renovação)', 'dispositivos': 'Dispositivos (renovação)',
     'chave_pix': 'Chave Pix', 'favorecido': 'Favorecido Pix', 'instituicao': 'Instituição Pix',
@@ -41,7 +41,7 @@ _PLANS_BACK = ['plans', '↩️ Voltar aos planos']
 # quando a etapa não tem personalização publicada.
 STEPS = {
     'welcome': {'label': 'Boas-vindas / Menu principal', 'hideable': True,
-                'text': '👋 {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n{aviso_master}Como posso ajudar?',
+                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n{aviso_master}Como posso ajudar?',
                 'buttons': [['about', '✨ Conhecer a Shelby Play'], ['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['apps', '📺 Ativar aplicativo'], ['renew', '🔄 Renovar acesso'], ['support', '🛠 Suporte']]},
     'about': {'label': 'Conhecer a Shelby Play',
               'text': '✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',
@@ -193,7 +193,7 @@ def render(template, variables):
 def base_variables(c, ctx):
     customer = ctx.get('customer')
     name = (ctx.get('name') or (customer['name'] if customer else '') or 'Cliente')
-    from .flow import support_hours
+    from .flow import support_hours, greeting_parts
     from datetime import datetime
     from zoneinfo import ZoneInfo
     h = datetime.now(ZoneInfo('America/Sao_Paulo')).hour
@@ -203,7 +203,7 @@ def base_variables(c, ctx):
         'vencimento': (customer['expires'] if customer and customer['expires'] else 'A confirmar'),
         'valor': '', 'pedido': '', 'detalhes': '',
         'link_area_cliente': BASE_URL + '/cliente',
-        'saudacao': 'Bom dia' if 5 <= h < 12 else 'Boa tarde' if 12 <= h < 18 else 'Boa noite',
+        'saudacao': greeting_parts(h)[1], 'emoji_saudacao': greeting_parts(h)[0],
         'horario': support_hours(),
         'aviso_master': '👑 Seu contato tem acesso Master.\n' if ctx.get('master') else '',
     }
@@ -243,7 +243,11 @@ def apply(c, key, message, options, ctx):
     if text is None and not buttons:
         return message, options
     if text is not None:
-        message = render(text, base_variables(c, ctx))
+        variables = base_variables(c, ctx)
+        if key == 'welcome' and text.lstrip().startswith('👋'):
+            # Versões publicadas antes da v2.5.1 usavam a mãozinha fixa.
+            text = '{emoji_saudacao}' + text.lstrip()[1:]
+        message = render(text, variables)
     if buttons and options:
         new = []
         for opt in options:
