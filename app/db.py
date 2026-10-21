@@ -101,7 +101,7 @@ def init_db():
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         for key,value in [('payment_provider','manual'),('pix_expiration_minutes','30'),('renewal_reminders_enabled','false'),('backup_telegram_enabled','false')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
-        for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids','')]:
+        for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids',''),('ticket_resolved_message','')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
 
 def setting(c, key, default=''):
