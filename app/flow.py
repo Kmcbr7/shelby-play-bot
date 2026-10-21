@@ -11,6 +11,10 @@ from .trial_flow import CLIENT_TRIALS, PLATFORMS, available_trials, app_matches,
 from .master import is_master
 from .resolve import is_command, run_command
 from .payments import automatic_enabled, charge_for_order, public_link, expiration_minutes
+from . import support_ai as sai
+
+# Assuntos que sempre exigem uma pessoa da equipe (a IA não resolve).
+HUMAN_ONLY = {'Troca de plano','Conferência de pagamento'}
 
 def greeting_parts(hour):
     """Saudação conforme o horário de Brasília: (emoji, texto)."""
@@ -61,6 +65,17 @@ def validity(value):
         else:
             return None
     return (d if d.tzinfo else d.replace(tzinfo=ZoneInfo('America/Sao_Paulo'))).timestamp()>time.time()
+
+GREETINGS={'oi','olá','ola','oie','bom dia','boa tarde','boa noite','iniciar','menu','ok','obrigado','obrigada','valeu','tchau','sim','não','nao'}
+
+def looks_like_question(text,first_contact=True):
+    """Texto livre que vale uma resposta da IA (não é saudação, número ou palavra solta)."""
+    t=(text or '').strip()
+    if not t or t.isdigit() or t.casefold().strip('!?.') in GREETINGS or len(re.findall(r'[A-Za-zÀ-ÿ]',t))<3:
+        return False
+    if first_contact:
+        return '?' in t or len(t)>=20
+    return '?' in t or len(t.split())>=2 or len(t)>=12
 
 def handle(c,event):
     channel,peer,eid=event['channel'],event['peer'],event['event_id']
@@ -131,22 +146,34 @@ def handle(c,event):
             ticket=c.execute('SELECT id,summary FROM tickets WHERE channel=? AND peer=? AND status="open" ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
             if ticket:
                 c.execute('UPDATE tickets SET summary=? WHERE id=?',((ticket['summary']+'\nCliente: '+text)[:4000],ticket['id']))
+                # v2.5.3: IA opcional durante a espera, até a equipe responder ou assumir (#assumir N).
+                full=c.execute('SELECT * FROM tickets WHERE id=?',(ticket['id'],)).fetchone()
+                rounds=int(state.get('ai_wait_rounds',0))
+                if not master and sai.waiting_allowed(c,full) and rounds<sai.max_rounds(c) and (state.get('await')!='ai_waiting' or time.time()-float(state.get('ai_wait_at',0))>90):
+                    state['ai_wait_rounds']=rounds+1
+                    state['await']='ai_waiting'
+                    state['ai_job']=eid
+                    state['ai_wait_at']=time.time()
+                    sai.remember(state,'user',text)
+                    c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
+                    return {'support_ai':True,'channel':channel,'peer':peer,'job':eid,'question':text[:2000],'waiting':True}
         return None
     if not action and text.casefold()=='/master':
         action='master_home'
     if not action and (text.casefold() in ['menu','/start','/menu'] or (not state.get('await') and text.casefold() in ['oi','olá','ola','iniciar'])):
         action='home'
-    if not action and text.isdigit() and not state.get('await'):
+    if not action and text.isdigit() and state.get('await') in (None,'','support_problem'):
         options=[o for o in state.get('options',[]) if not o[0].startswith('https://')]
         n=int(text)-1
         if 0<=n<len(options):
             action=options[n][0]
-    if not action and not state.get('await'):
+    if not action and state.get('await') in (None,'','support_problem'):
         for oid,label in state.get('options',[]):
             if text.casefold() in [label.casefold(),label[:24].casefold()]:
                 action=oid
                 break
-    if expired:
+    ai_on=sai.enabled(c) and not master
+    if expired and not (ai_on and not event.get('action') and not action and looks_like_question(text)):
         action='home'
     result=None
     sent=False
@@ -340,9 +367,40 @@ def handle(c,event):
 
     def humans(category,description):
         state.pop('await',None)
+        ai_summary=sai.transcript(state)
+        for key in ('ai_job','ai_history','ai_rounds','ai_category','human_direct'):
+            state.pop(key,None)
         context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+description
-        tid=handoff(c,channel,peer,customer,category,context)
+        tid=handoff(c,channel,peer,customer,category,context,ai_summary=ai_summary)
         send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(),key='humans',extra={'pedido':tid})
+
+    def ai_tried():
+        return any(i.get('role')=='assistant' for i in state.get('ai_history') or [])
+
+    def start_ai(question,category='Suporte após IA',fallback=None):
+        """IA primeiro: só encaminha ao humano quando ela não resolve."""
+        nonlocal result
+        if not ai_on or category in HUMAN_ONLY:
+            humans(category,fallback or question)
+            return
+        if ai_tried() and sai.wants_human(question):
+            sai.remember(state,'user',question)
+            humans(category,'Cliente insistiu em falar com um atendente após a IA tentar ajudar.\nÚltima mensagem: '+question[:800])
+            return
+        rounds=int(state.get('ai_rounds',0))
+        if rounds>=sai.max_rounds(c):
+            sai.remember(state,'user',question)
+            humans(category,'Limite de rodadas da IA atingido.\nÚltima mensagem: '+question[:800])
+            return
+        first=rounds==0
+        state['ai_rounds']=rounds+1
+        state['await']='ai_pending'
+        state['ai_job']=eid
+        state['ai_category']=state.get('ai_category') or category
+        sai.remember(state,'user',question)
+        result={'support_ai':True,'channel':channel,'peer':peer,'job':eid,'question':question[:2000]}
+        if first:
+            send(sai.INTRO)
 
     if customer and phone and state.get('pending') and not action:
         action=state.pop('pending')
@@ -386,15 +444,16 @@ def handle(c,event):
             if app:
                 action=f'trialapp:{app["id"]}'
             else:
-                humans('Compatibilidade de aplicativo','Aplicativo informado: '+text)
+                start_ai(f'Tenho o aplicativo "{text}" instalado no meu aparelho ({state.get("trial_device","dispositivo não informado")} {state.get("brand") or state.get("platform") or ""}). Ele é compatível? Como devo usar?','Compatibilidade de aplicativo','Aplicativo informado: '+text)
     elif not action and awaiting=='human':
         if text:
-            humans(state.get('category','Atendimento'),text)
+            category=state.get('human_direct') or state.get('category','Atendimento')
+            start_ai(text,category,text)
         else:
             send('Descreva sua dúvida por texto para encaminharmos ao atendente.',[BACK])
     elif not action and awaiting=='model':
         if text:
-            humans('Instalação de aplicativo','Modelo da TV informado: '+text)
+            start_ai(f'Não encontrei o aplicativo na loja. Meu aparelho é: {text}. O que posso instalar?','Instalação de aplicativo','Modelo da TV informado: '+text)
         else:
             send('Informe o modelo e o sistema do aparelho por texto. Não é necessário enviar fotos ou áudios.',[BACK])
     elif not action and awaiting=='proof':
@@ -407,21 +466,19 @@ def handle(c,event):
             send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK],key='proof_received')
     elif not action and awaiting=='support_problem':
         if text:
-            if setting(c,'support_ai_enabled')=='true' and setting(c,'support_ai_key') and int(state.get('ai_rounds',0))<2:
-                state['ai_rounds']=int(state.get('ai_rounds',0))+1
-                state['await']='ai_pending'
-                state['ai_job']=eid
-                result={'support_ai':True,'channel':channel,'peer':peer,'job':eid,'question':text[:2000]}
-                send('Sou o Shelby, assistente virtual com IA. Vou orientar você. Se necessário, encaminho à nossa equipe.')
-            else:
-                humans('Problema com acesso',text)
+            start_ai(text,state.get('ai_category') or 'Problema com acesso',text)
         else:
             send('Descreva o problema por texto, incluindo dispositivo e aplicativo. Não envie senhas.',[BACK])
     elif not action and awaiting:
         if awaiting=='ai_pending':
             send('Aguarde a orientação ou solicite um atendente.',[['support:human','👤 Falar com atendente']])
     elif not action:
-        action='home'
+        # Texto livre que o menu não entende: a IA responde (se ligada); senão, menu principal.
+        if ai_on and looks_like_question(text,first_contact=not state.get('options')):
+            state['ai_category']='Dúvida geral'
+            start_ai(text,'Dúvida geral')
+        else:
+            action='home'
 
     if action=='home':
         welcome_key='welcome:'+channel+':'+peer
@@ -656,7 +713,10 @@ def handle(c,event):
         state['await']='model'
         send('Informe o modelo e o sistema do aparelho por texto. Nossa equipe indicará uma opção compatível.',[BACK])
     elif action in ['no_store','install_human']:
-        humans('Ajuda para instalar','Cliente solicitou ajuda com instalação ou TV sem Google Play.')
+        where=state.get('brand') or state.get('platform') or state.get('trial_device') or 'meu aparelho'
+        app_name=state.get('app_name') or 'o aplicativo indicado'
+        question=(f'Minha TV ({where}) não tem Google Play. Como instalo {app_name}?' if action=='no_store' else f'Preciso de ajuda para instalar {app_name} em {where}. Pode me explicar o passo a passo?')
+        start_ai(question,'Ajuda para instalar','Cliente solicitou ajuda com instalação ou TV sem Google Play.')
     elif action in ['magic_app','android_app'] or action.startswith('trialapp:'):
         a=None if action in ['magic_app','android_app'] else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
         builtin=(action=='magic_app' and state.get('trial_device')=='tv' and state.get('brand')=='TCL') or (action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
@@ -781,10 +841,25 @@ def handle(c,event):
         orders=c.execute('SELECT id,status,amount FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
         statuses={'awaiting_payment':'Aguardando Pix','review':'Aguardando conferência','paid':'Pagamento confirmado','fulfilled':'Entregue','cancelled':'Cancelado'}
         send('\n'.join(f'Pedido #{o["id"]} · {money(o["amount"])} · {statuses.get(o["status"],o["status"])}' for o in orders) if orders else 'Nenhum pedido encontrado no seu cadastro.',[['support:human','👤 Solicitar conferência'],BACK])
+        # Conferência de pagamento sempre vai para a equipe (a IA nunca confirma pagamentos).
+        state['human_direct']='Conferência de pagamento'
+    elif action=='support:human' and ai_tried():
+        # O cliente insistiu no atendente depois de a IA tentar: encaminha com o resumo.
+        humans(state.get('ai_category') or 'Suporte após IA','Cliente pediu um atendente após a orientação da IA.')
     elif action in ['support:human','support:app','access_help']:
+        if action!='support:human' or not any(o[0]=='support:human' and 'conferência' in o[1].lower() for o in state.get('options',[])):
+            state.pop('human_direct',None)
         state['category']='Aplicativo' if action in ['support:app','access_help'] else 'Atendimento'
         state['await']='human'
-        send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK],key='support_human')
+        if ai_on and state.get('human_direct')!='Conferência de pagamento':
+            send('✍️ Descreva brevemente o que precisa por texto. O Assistente IA Shelby tenta resolver na hora e, se precisar, chama nossa equipe.\n'+support_hours(),[BACK],key='support_human')
+        else:
+            send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(),[BACK],key='support_human')
+    elif action=='ai_ok':
+        for key in ('ai_history','ai_rounds','ai_category','ai_job'):
+            state.pop(key,None)
+        state.pop('await',None)
+        send('😊 Que bom que consegui ajudar! Se precisar de algo mais, é só me chamar.',[BACK])
     elif action=='access_ok':
         send('Ótimo! Aproveite seu acesso.',[['trial_contract','💳 Contratar meu plano'],BACK])
     if action and not sent and result is None:
