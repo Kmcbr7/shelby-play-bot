@@ -13,7 +13,7 @@ def handoff(c, channel, peer, customer, category, summary):
     else:
         ticket_id=c.execute('INSERT INTO tickets(customer_id,channel,peer,category,summary,created) VALUES(?,?,?,?,?,strftime("%s","now"))',(customer['id'] if customer else None,channel,peer,category,summary[:4000])).lastrowid
         identity=(customer['name']+' · '+(customer['phone'] or peer)) if customer else peer
-        notify(c, f'Atendimento humano #{ticket_id}', f'Cliente: {identity}\nCanal: {channel}\nMotivo: {category}\n{summary}\nAssuma a conversa. O bot está pausado; retome pelo painel ao terminar.')
+        notify(c, f'Atendimento humano #{ticket_id}', f'Cliente: {identity}\nCanal: {channel}\nMotivo: {category}\n{summary}\nAssuma a conversa. O bot está pausado. Ao terminar, clique em Resolver no painel ou envie #resolver {ticket_id} no seu chat Master com o bot.')
     c.execute('UPDATE outbox SET status="cancelled" WHERE channel=? AND peer=? AND status IN ("pending","leased")',(channel,peer))
     c.execute('UPDATE conversations SET paused=1 WHERE channel=? AND peer=?',(channel,peer))
     return ticket_id
