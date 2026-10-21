@@ -67,3 +67,12 @@
 .pa-reply{display:flex;flex-direction:column;gap:8px}.pa-reply div{display:flex;gap:8px}
 @media(max-width:1180px){.sb-grid{grid-template-columns:200px minmax(0,1fr)}.sb-preview{grid-column:1/-1;position:static}}
 @media(max-width:760px){.sb-hero{flex-direction:column;padding:20px}.sb-actions{justify-content:flex-start;min-width:0}.sb-grid{grid-template-columns:1fr}.sb-steps{flex-direction:row;overflow-x:auto}.sb-steps button{white-space:nowrap}.sb-btn-row{grid-template-columns:1fr 46px;}.sb-btn-row code{grid-column:1/-1}.sb-version{grid-template-columns:1fr auto}.sb-version small{grid-column:1/-1}}
+/* neutraliza estilos globais do painel (header/label/input) dentro do Estúdio */
+.sb-phone header{height:auto;justify-content:flex-start;padding:12px 14px;position:static}
+.sb-editor label,.sb-sim label,.pa-reply label{margin-bottom:0}
+.sb-btn-row input,.sb-field textarea,.sb-sim-input input,.sb-sim-controls select,.pa-reply textarea{margin-top:0;min-width:0}
+.sb-check input[type=checkbox]{margin:0;accent-color:#edc16c}
+.sb-sim-controls label{margin:0}
+.sb-steps button,.sb-scopes button,.sb-vars button{transition:none}
+.sb-sim-head .ghost{align-self:flex-start;height:auto;padding:8px 12px}
+.pa-ticket header{height:auto;padding:0 0 10px;background:none;position:static;align-items:flex-start}
