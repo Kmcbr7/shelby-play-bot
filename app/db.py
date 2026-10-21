@@ -77,11 +77,11 @@ def init_db():
             c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
         upgrades = {
             'admins': [('display_name', "TEXT DEFAULT 'Administrador'")],
-            'customers': [('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
+            'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
             'orders': [('archived', 'INTEGER DEFAULT 0'), ('app_id', 'INTEGER REFERENCES apps(id)'), ('activation_data', "TEXT DEFAULT ''")],
-            'tickets': [('assumed', 'INTEGER DEFAULT 0')],
+            'tickets': [('assumed', 'INTEGER DEFAULT 0'), ('offline', 'INTEGER DEFAULT 0'), ('recado', "TEXT DEFAULT ''"), ('brief', "TEXT DEFAULT ''"), ('notified', 'REAL DEFAULT 0'), ('notice_pending', 'INTEGER DEFAULT 0')],
             'trials': [('plan_id', 'INTEGER'), ('context', "TEXT DEFAULT '{}'" ), ('archived', 'INTEGER DEFAULT 0')]
         }
         for table, fields in upgrades.items():
@@ -105,12 +105,17 @@ def init_db():
         for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids',''),('ticket_resolved_message','')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         # v2.5.3 · Assistente IA Shelby. Instalações com chave já salva continuam na OpenAI.
-        from .support_ai import DEFAULT_INSTRUCTIONS, OLD_DEFAULT_INSTRUCTIONS
+        from .support_ai import DEFAULT_INSTRUCTIONS, OLD_DEFAULT_INSTRUCTIONS, V253_DEFAULT_INSTRUCTIONS
         if not setting(c,'support_ai_provider'):
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',('support_ai_provider','openai' if setting(c,'support_ai_key') else 'gemini'))
         for key,value in [('support_ai_knowledge',''),('support_ai_max_rounds','6'),('support_ai_while_waiting','false'),('notify_connected_number','true')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
-        if setting(c,'support_ai_instructions') in ('',OLD_DEFAULT_INSTRUCTIONS):
+        # v2.5.4 · Horário da equipe configurável e mínimo de tentativas da IA antes de atender insistência.
+        from .hours import DEFAULT_JSON as HOURS_DEFAULT
+        for key,value in [('support_hours_json',HOURS_DEFAULT),('support_ai_min_attempts','2')]:
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        # Instruções só são trocadas se o dono nunca as editou (vazias ou padrão de versões anteriores).
+        if setting(c,'support_ai_instructions') in ('',OLD_DEFAULT_INSTRUCTIONS,V253_DEFAULT_INSTRUCTIONS):
             c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('support_ai_instructions',DEFAULT_INSTRUCTIONS))
 
 def setting(c, key, default=''):
