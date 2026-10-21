@@ -12,6 +12,15 @@ import pytest
 from app.db import db,init_db
 
 @pytest.fixture(autouse=True)
+def open_hours(monkeypatch):
+    """v2.5.4: por padrão os testes rodam em horário comercial (quarta, 10h de Brasília).
+    Testes de fora do horário trocam este relógio."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    monkeypatch.setattr('app.hours.now_sp',lambda:datetime(2026,10,21,10,0,tzinfo=ZoneInfo('America/Sao_Paulo')))
+    yield
+
+@pytest.fixture(autouse=True)
 def clean():
     init_db()
     with db() as c:
@@ -28,4 +37,8 @@ def clean():
         c.execute('UPDATE settings SET value="6" WHERE key="support_ai_max_rounds"')
         c.execute('UPDATE settings SET value="true" WHERE key="notify_connected_number"')
         c.execute('UPDATE settings SET value="" WHERE key IN ("support_ai_knowledge","admin_telegram_peer","support_ai_model")')
+        from app.hours import DEFAULT_JSON
+        c.execute('INSERT OR REPLACE INTO settings VALUES("support_hours_json",?)',(DEFAULT_JSON,))
+        c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_min_attempts","2")')
+        c.execute("DELETE FROM settings WHERE key LIKE 'blocked_notice:%'")
     yield
