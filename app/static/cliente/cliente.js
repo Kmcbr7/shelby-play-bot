@@ -1,0 +1,119 @@
+/* Shelby Play · Área do Cliente 2.5.0 */
+(()=>{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const money=v=>'R$ '+(v/100).toFixed(2).replace('.',',');
+const app=$('#cl-app');
+if(!app||app.dataset.enabled!=='true')return;
+let me=null,countdown=null,poll=null,phone='';
+
+function toast(t){const el=$('#cl-toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,4200);}
+async function api(path,method='GET',body,raw){
+ const opt={method,credentials:'same-origin',headers:{}};
+ if(body!==undefined){if(raw){opt.body=body;}else{opt.headers['Content-Type']='application/json';opt.body=JSON.stringify(body);}}
+ const r=await fetch(path,opt);let j={};try{j=await r.json();}catch(e){}
+ if(r.status===401&&path!=='/api/cliente/me'){showLogin();throw Error('Sua sessão expirou. Entre novamente.');}
+ if(!r.ok){const e=Error(typeof j.detail==='string'?j.detail:'Não foi possível concluir. Tente novamente.');e.status=r.status;throw e;}
+ return j;}
+const fmtPhone=v=>{const d=v.replace(/\D/g,'').slice(0,13);if(d.length<=2)return d;if(d.length<=7)return `(${d.slice(0,2)}) ${d.slice(2)}`;if(d.length<=11)return `(${d.slice(0,2)}) ${d.slice(2,d.length-4)}-${d.slice(-4)}`;return '+'+d;};
+
+/* ------------------------------------------------ login */
+function showLogin(step='phone'){
+ clearInterval(countdown);clearInterval(poll);$('#cl-logout').hidden=true;
+ app.innerHTML=`<section class="cl-login">
+ <div class="cl-login-art"><span class="cl-kicker">ÁREA DO CLIENTE</span><h1>Seu acesso Shelby Play, <b>na palma da mão</b></h1>
+ <ul><li><i>⏳</i>Validade e contagem regressiva</li><li><i>⚡</i>Renovação por Pix em segundos</li><li><i>🛟</i>Suporte com histórico</li></ul></div>
+ <div class="cl-card cl-login-card">${step==='phone'?`
+  <h2>Entrar</h2><p class="cl-muted">Informe o número cadastrado. Enviaremos um código de 6 dígitos pelo nosso bot no WhatsApp (ou Telegram).</p>
+  <form id="cl-phone-form" novalidate><label for="cl-phone">Telefone com DDD</label><input id="cl-phone" inputmode="tel" autocomplete="tel" placeholder="(62) 99999-9999" value="${esc(fmtPhone(phone))}" required>
+  <button class="cl-primary" type="submit">Receber código</button></form>`:`
+  <h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Play. Válido por 5 minutos.</p>
+  <form id="cl-code-form" novalidate><label for="cl-code">Código de 6 dígitos</label><input id="cl-code" class="cl-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="••••••" required>
+  <button class="cl-primary" type="submit">Entrar</button></form>
+  <div class="cl-row"><button class="cl-link" id="cl-change">Trocar número</button><button class="cl-link" id="cl-resend" disabled>Reenviar em <span>60</span>s</button></div>`}
+  <p class="cl-fine">🔒 Ao entrar, você fica conectado por 30 dias neste aparelho.</p></div></section>`;
+ if(step==='phone'){const i=$('#cl-phone');i.oninput=()=>{i.value=fmtPhone(i.value);};i.focus();}
+ else{$('#cl-code').focus();$('#cl-code').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)$('#cl-code-form').requestSubmit();};startResend();}
+}
+function startResend(){let n=60;const b=$('#cl-resend');if(!b)return;b.disabled=true;const t=setInterval(()=>{n--;if(!document.body.contains(b))return clearInterval(t);if(n<=0){clearInterval(t);b.disabled=false;b.textContent='Reenviar código';}else b.querySelector('span').textContent=n;},1000);}
+async function requestCode(){const r=await api('/api/cliente/otp','POST',{phone});toast(r.message);showLogin('code');}
+
+/* ------------------------------------------------ painel */
+const STATUS={ativo:['Ativo','ok'],vencido:['Vencido','bad'],teste:['Teste','info'],sem_plano:['Sem plano','muted'],a_confirmar:['A confirmar','muted']};
+function remaining(ts){const s=Math.max(0,Math.floor(ts-Date.now()/1000));return {d:Math.floor(s/86400),h:Math.floor(s%86400/3600),m:Math.floor(s%3600/60),s:s%60,total:s};}
+function tick(){const el=$('#cl-countdown');if(!el||!me.customer.expires_ts)return;const r=remaining(me.customer.expires_ts);
+ el.innerHTML=r.total?[['d','dias'],['h','horas'],['m','min'],['s','seg']].map(([k,l])=>`<div><strong>${String(r[k]).padStart(2,'0')}</strong><small>${l}</small></div>`).join(''):'<p class="cl-expired">Seu acesso venceu. Renove para continuar assistindo.</p>';}
+async function loadDashboard(){
+ try{me=await api('/api/cliente/me');}catch(e){if(e.status===401)return showLogin();app.innerHTML=`<section class="cl-card cl-center"><h1>Ops</h1><p>${esc(e.message)}</p></section>`;return;}
+ $('#cl-logout').hidden=false;renderDashboard();}
+function renderDashboard(){
+ const c=me.customer,[st,cls]=STATUS[c.status]||[c.status,'muted'];const first=(c.name||'Cliente').split(' ')[0];
+ const pct=c.expires_ts?Math.max(0,Math.min(100,(c.expires_ts-Date.now()/1000)/(30*86400)*100)):0;
+ app.innerHTML=`<section class="cl-hello"><div><span class="cl-kicker">OLÁ, ${esc(first.toUpperCase())}</span><h1>Seu acesso Shelby Play</h1></div><nav class="cl-tabs" role="tablist"><button data-tab="inicio" class="active">Início</button><button data-tab="renovar">Renovar</button><button data-tab="suporte">Suporte</button></nav></section>
+ <div id="cl-view"></div>`;
+ view('inicio');
+}
+function view(tab){
+ document.querySelectorAll('.cl-tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
+ clearInterval(countdown);clearInterval(poll);
+ const c=me.customer,[st,cls]=STATUS[c.status]||[c.status,'muted'];const v=$('#cl-view');
+ if(tab==='inicio'){
+  v.innerHTML=`<div class="cl-grid"><section class="cl-card cl-plan"><div class="cl-plan-head"><div><span class="cl-label">PLANO</span><h2>${esc(c.plan||(c.status==='teste'?'Teste gratuito':'—'))}</h2><p class="cl-muted">📱 ${esc(c.devices||1)} dispositivo(s)</p></div><span class="cl-badge ${cls}">${st}</span></div>
+  <span class="cl-label">${c.expires_ts&&c.expires_ts<Date.now()/1000?'VENCEU EM':'VENCE EM'}</span><p class="cl-exp">${esc(c.expires||'A confirmar com a equipe')}</p>
+  ${c.expires_ts?'<div class="cl-countdown" id="cl-countdown"></div>':''}
+  <div class="cl-actions">${me.renew_plans.length?'<button class="cl-primary" data-tab-go="renovar">⚡ Renovar agora</button>':''}<button class="cl-ghost" data-tab-go="suporte">🛟 Preciso de ajuda</button>${me.support_group_url?`<a class="cl-ghost" href="${esc(me.support_group_url)}" target="_blank" rel="noopener">🤝 Grupo de suporte</a>`:''}</div></section>
+  <section class="cl-card"><h3>Histórico de pedidos</h3>${me.orders.length?`<ul class="cl-list">${me.orders.map(o=>`<li><div><strong>Pedido #${o.id}</strong><small>${esc(o.service||'Shelby Play')}${o.days?' · '+o.days+' dias':''} · ${new Date(o.created*1000).toLocaleDateString('pt-BR')}</small></div><div class="cl-right"><b>${money(o.amount)}</b><span class="cl-badge ${o.status==='paid'||o.status==='fulfilled'?'ok':o.status==='cancelled'?'muted':'info'}">${esc(o.status_label)}</span></div></li>`).join('')}</ul>`:'<p class="cl-muted">Nenhum pedido ainda.</p>'}</section></div>`;
+  tick();countdown=setInterval(tick,1000);
+ }else if(tab==='renovar'){
+  v.innerHTML=me.renew_plans.length&&me.payment_mode!=='off'?`<section class="cl-card"><h3>Renovar ${esc(c.plan||'meu plano')} · ${esc(c.devices||1)} dispositivo(s)</h3><p class="cl-muted">Escolha o período. ${me.payment_mode==='auto'?'O pagamento é confirmado automaticamente pelo banco.':'Após pagar, envie o comprovante para conferência.'}</p>
+  <div class="cl-periods">${me.renew_plans.map(p=>`<button class="cl-period" data-plan="${p.id}"><span>${p.days>=365?'12 meses':p.days>=180?'6 meses':p.days>=90?'3 meses':'30 dias'}</span><strong>${money(p.price)}</strong><small>${p.days>30?money(Math.round(p.price/(p.days/30)))+'/mês':'mensal'}</small></button>`).join('')}</div></section><div id="cl-pay"></div>`
+  :`<section class="cl-card cl-center"><h3>Renovação pelo portal indisponível</h3><p class="cl-muted">${c.status==='teste'||c.status==='sem_plano'?'Contrate seu primeiro plano pelo nosso bot no WhatsApp ou Telegram.':'Abra um chamado em Suporte e nossa equipe ajuda você a renovar.'}</p><button class="cl-primary" data-tab-go="suporte">Abrir chamado</button></section>`;
+ }else{
+  v.innerHTML=`<div class="cl-grid"><section class="cl-card"><h3>Novo chamado</h3><form id="cl-ticket-form"><label for="cl-subject">Assunto</label><input id="cl-subject" name="subject" maxlength="120" placeholder="Ex.: Canal travando na TV" required><label for="cl-text">Descreva o problema</label><textarea id="cl-text" name="text" rows="5" maxlength="4000" placeholder="Aparelho, aplicativo e mensagem de erro. Nunca envie senhas." required></textarea><button class="cl-primary">Enviar chamado</button></form></section>
+  <section class="cl-card"><h3>Meus chamados</h3>${me.tickets.length?me.tickets.map(t=>`<details class="cl-ticket" ${t.status==='open'?'open':''}><summary><span>#${t.id} · ${esc(t.subject||t.category||'Atendimento')}</span><span class="cl-badge ${t.status==='open'?'info':'muted'}">${t.status==='open'?'Aberto':'Encerrado'}</span></summary>
+  <div class="cl-thread">${(t.messages.length?t.messages:[{direction:'incoming',text:t.summary,created:t.created}]).map(m=>`<div class="cl-msg ${m.direction==='outgoing'?'team':'me'}"><small>${m.direction==='outgoing'?'Equipe Shelby Play':'Você'} · ${new Date(m.created*1000).toLocaleString('pt-BR')}</small><p>${esc(m.text)}</p></div>`).join('')}</div>
+  ${t.status==='open'&&t.origin==='cliente'?`<form class="cl-reply" data-ticket="${t.id}"><input name="text" maxlength="4000" placeholder="Escreva uma mensagem…" required><button class="cl-primary">Enviar</button></form>`:''}</details>`).join(''):'<p class="cl-muted">Você ainda não abriu chamados.</p>'}</section></div>`;
+ }
+}
+async function startRenew(planId,btn){
+ document.querySelectorAll('.cl-period').forEach(b=>b.classList.toggle('selected',b===btn));
+ const box=$('#cl-pay');box.innerHTML='<section class="cl-card cl-center"><span class="cl-spinner"></span><p>Gerando seu Pix…</p></section>';
+ const r=await api('/api/cliente/renew','POST',{plan_id:planId});
+ if(r.mode==='auto'){
+  box.innerHTML=`<section class="cl-card cl-pix"><div class="cl-pix-qr">${r.qr_base64?`<img alt="QR Code Pix" src="data:image/png;base64,${esc(r.qr_base64)}">`:'<div class="cl-qr-empty">Use o código copia e cola</div>'}</div>
+  <div class="cl-pix-info"><span class="cl-label">PEDIDO #${r.order}</span><h3>${money(r.amount)}</h3><p class="cl-muted">${esc(r.plan)} · válido por ${esc(r.minutes)} min</p>
+  <label for="cl-copy-code">Pix copia e cola</label><textarea id="cl-copy-code" readonly rows="3">${esc(r.copy_paste)}</textarea><button class="cl-primary" id="cl-copy">Copiar código Pix</button>
+  <p class="cl-wait" id="cl-pay-status"><span class="cl-dot"></span>Aguardando pagamento… a confirmação aparece aqui automaticamente.</p></div></section>`;
+  poll=setInterval(()=>checkOrder(r.order),5000);
+ }else{
+  box.innerHTML=`<section class="cl-card cl-pix manual"><div class="cl-pix-info"><span class="cl-label">PEDIDO #${r.order}</span><h3>${money(r.amount)}</h3><p class="cl-muted">${esc(r.plan)}</p>
+  <dl><dt>Chave Pix</dt><dd><code id="cl-key">${esc(r.pix_key)}</code> <button class="cl-link" id="cl-copy-key">Copiar</button></dd><dt>Favorecido</dt><dd>${esc(r.pix_name)}</dd><dt>Instituição</dt><dd>${esc(r.pix_bank)}</dd></dl>
+  <p class="cl-muted">Confira o favorecido antes de pagar. Depois, envie o comprovante (imagem ou PDF até 5 MB).</p>
+  <form id="cl-proof" data-order="${r.order}"><input type="file" name="file" accept="image/*,application/pdf" required><button class="cl-primary">Enviar comprovante</button></form></div></section>`;
+ }
+ box.scrollIntoView({behavior:'smooth',block:'start'});
+}
+async function checkOrder(id){try{const s=await api('/api/cliente/orders/'+id+'/status');const el=$('#cl-pay-status');if(!el)return clearInterval(poll);
+ if(s.paid){clearInterval(poll);el.className='cl-wait ok';el.innerHTML='✅ Pagamento confirmado! Nossa equipe já está preparando sua renovação.';me=await api('/api/cliente/me');}
+ else if(s.status==='cancelled'){clearInterval(poll);el.textContent='Pedido cancelado. Gere um novo Pix.';}}catch(e){}}
+
+/* ------------------------------------------------ eventos */
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;try{
+ if(b.dataset.tab)view(b.dataset.tab);
+ else if(b.dataset.tabGo)view(b.dataset.tabGo);
+ else if(b.dataset.plan){b.disabled=true;try{await startRenew(Number(b.dataset.plan),b);}finally{b.disabled=false;}}
+ else if(b.id==='cl-copy'){const t=$('#cl-copy-code');t.select();await navigator.clipboard.writeText(t.value).catch(()=>document.execCommand('copy'));toast('Código Pix copiado. Cole no app do seu banco.');}
+ else if(b.id==='cl-copy-key'){await navigator.clipboard.writeText($('#cl-key').textContent).catch(()=>{});toast('Chave Pix copiada.');}
+ else if(b.id==='cl-change'){showLogin('phone');}
+ else if(b.id==='cl-resend'){await requestCode();}
+ else if(b.id==='cl-logout'){await api('/api/cliente/logout','POST',{});me=null;showLogin();}
+}catch(err){toast(err.message);}});
+document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();const btn=f.querySelector('button');if(btn)btn.disabled=true;try{
+ if(f.id==='cl-phone-form'){phone=$('#cl-phone').value.replace(/\D/g,'');if(phone.length<10)throw Error('Informe o telefone com DDD.');await requestCode();}
+ else if(f.id==='cl-code-form'){const code=$('#cl-code').value;if(code.length!==6)throw Error('Digite os 6 dígitos.');await api('/api/cliente/verify','POST',{phone,code});await loadDashboard();toast('Bem-vindo(a)!');}
+ else if(f.id==='cl-ticket-form'){const r=await api('/api/cliente/tickets','POST',{subject:f.elements.subject.value,text:f.elements.text.value});toast('Chamado #'+r.id+' aberto. Responderemos por aqui.');me=await api('/api/cliente/me');view('suporte');}
+ else if(f.dataset.ticket){await api('/api/cliente/tickets/'+f.dataset.ticket+'/messages','POST',{text:f.elements.text.value});me=await api('/api/cliente/me');view('suporte');}
+ else if(f.id==='cl-proof'){const fd=new FormData(f);await api('/api/cliente/orders/'+f.dataset.order+'/proof','POST',fd,true);f.outerHTML='<p class="cl-wait ok">✅ Comprovante recebido. Avisaremos após a conferência.</p>';}
+}catch(err){toast(err.message);}finally{if(btn&&document.body.contains(btn))btn.disabled=false;}});
+loadDashboard();
+})();
