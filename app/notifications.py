@@ -1,5 +1,7 @@
 import re
+import time
 from .db import setting, queue, audit
+from .textsafe import clean, cut, short_summary, readable_phone
 
 CHANNEL_NAMES={'whatsapp':'WhatsApp','telegram':'Telegram','cliente':'Área do Cliente'}
 
@@ -41,26 +43,89 @@ def notify_whatsapp_team(c, text, channel='', peer=''):
         audit(c,'system','notification_whatsapp',str(len(targets))+' destino(s)')
     return targets
 
-def handoff(c, channel, peer, customer, category, summary, ai_summary=''):
+def _ticket_identity(c, ticket):
+    customer=c.execute('SELECT * FROM customers WHERE id=?',(ticket['customer_id'],)).fetchone() if ticket['customer_id'] else None
+    name=re.sub(r'\s+',' ',(customer['name'] if customer else '') or 'Cliente').strip()[:60]
+    phone=(customer['phone'] or customer['contact_phone'] or '') if customer else ''
+    if not phone:
+        raw=re.sub(r'^conn:\d+:','',str(ticket['peer']))
+        phone=raw.split('@')[0] if raw.endswith('@c.us') else ''
+    return name, (readable_phone(phone) or 'número não informado pelo canal')
+
+def notice_text(c, ticket, update=False):
+    """Aviso da equipe: curto, legível e sem corpo bruto de mídia (v2.5.4)."""
+    name,phone=_ticket_identity(c,ticket)
+    tid=ticket['id']
+    offline=bool(ticket['offline'])
+    title=f'🔔 *Shelby Play · {"Novo recado no atendimento" if update else "Atendimento humano"} #{tid}*'
+    lines=[title]
+    if offline:
+        lines.append('🌙 *Fora do horário* — a equipe estava offline; o cliente deixou recado.')
+    lines+=['',f'👤 Cliente: {name} · {phone}',f'📡 Canal: {CHANNEL_NAMES.get(ticket["channel"],ticket["channel"])}',f'📌 Motivo: {cut(ticket["category"] or "Atendimento",80)}',
+            f'📝 Resumo: {cut(ticket["brief"] or "Sem descrição do cliente até o momento.",420)}']
+    if ticket['recado']:
+        lines.append(f'✉️ Recado: {cut(clean(ticket["recado"]),600)}')
+    elif offline:
+        lines.append('✉️ Recado: o cliente ainda não deixou recado.')
+    lines+=['','⏸️ O bot está pausado nesta conversa até o atendimento ser resolvido.',f'✅ *#resolver {tid}* · encerra e avisa o cliente',f'🙋 *#assumir {tid}* · silencia a IA e você assume']
+    return '\n'.join(lines)[:3800]
+
+def notify_ticket(c, ticket_id, update=False):
+    """Envia o aviso do chamado ao Telegram do admin e aos WhatsApp da equipe."""
+    ticket=c.execute('SELECT * FROM tickets WHERE id=?',(ticket_id,)).fetchone()
+    if not ticket:return
+    text=notice_text(c,ticket,update)
+    audit(c,'system','notification',f'Atendimento humano #{ticket_id}')
+    peer=setting(c,'admin_telegram_peer')
+    if peer and peer.lstrip('-').isdigit():
+        queue(c,'telegram',peer,text.replace('*',''))
+    notify_whatsapp_team(c,text,ticket['channel'],ticket['peer'])
+    c.execute('UPDATE tickets SET notified=?,notice_pending=0 WHERE id=?',(time.time(),ticket_id))
+
+def handoff(c, channel, peer, customer, category, summary, ai_summary='', history=None, offline=None):
+    """Abre (ou reaproveita) o chamado humano.
+
+    Dentro do horário, a equipe é avisada na hora. Fora do horário (v2.5.4), o chamado
+    fica aberto com offline=1 e o aviso sai junto com o recado do cliente (ou depois
+    de alguns minutos, se ele não deixar recado)."""
+    from .hours import is_open
+    if offline is None:
+        offline=not is_open(c)
     # Cancela mensagens automáticas pendentes do cliente antes de enfileirar os avisos da equipe.
     c.execute('UPDATE outbox SET status="cancelled" WHERE channel=? AND peer=? AND status IN ("pending","leased")',(channel,peer))
     current=c.execute('SELECT id FROM tickets WHERE channel=? AND peer=? AND status="open" AND category=?',(channel,peer,category)).fetchone()
     if current:
         ticket_id=current['id']
     else:
+        summary=clean(summary)
+        ai_summary=clean(ai_summary)
         full=summary+(('\n\nO que a IA já tentou:\n'+ai_summary) if ai_summary else '')
-        ticket_id=c.execute('INSERT INTO tickets(customer_id,channel,peer,category,summary,created) VALUES(?,?,?,?,?,strftime("%s","now"))',(customer['id'] if customer else None,channel,peer,category,full[:4000])).lastrowid
-        name=(customer['name'] if customer else '') or 'Cliente'
-        phone=(customer['phone'] or customer['contact_phone'] or '') if customer else ''
-        identity=name+' · '+(phone or re.sub(r'^conn:\d+:','',peer))
-        notify(c, f'Atendimento humano #{ticket_id}', f'Cliente: {identity}\nCanal: {CHANNEL_NAMES.get(channel,channel)}\nMotivo: {category}\n{summary}'+(f'\n\n🤖 O que a IA já tentou:\n{ai_summary[:1500]}' if ai_summary else '')+f'\n\nAssuma a conversa. O bot está pausado. Ao terminar, clique em Resolver no painel ou envie #resolver {ticket_id} no seu chat Master com o bot.')
-        text=(f'🔔 *Shelby Play · Atendimento humano #{ticket_id}*\n\n'
-              f'👤 Cliente: {identity}\n'
-              f'📡 Canal: {CHANNEL_NAMES.get(channel,channel)}\n'
-              f'📌 Motivo: {category}\n'
-              f'📝 Resumo: {summary[:1200]}'
-              +(f'\n\n🤖 O que a IA já tentou:\n{ai_summary[:1500]}' if ai_summary else '\n\n🤖 A IA não participou deste atendimento.')
-              +f'\n\n✅ Ao terminar, envie *#resolver {ticket_id}* aqui no chat com o bot.\n🙋 Para silenciar a IA e assumir: *#assumir {ticket_id}*')
-        notify_whatsapp_team(c,text[:3800],channel,peer)
+        brief=short_summary(history or [],fallback=re.sub(r'^.*?Última mensagem:\s*','',summary,flags=re.S) if 'Última mensagem:' in summary else summary.split('\n')[-1])
+        ticket_id=c.execute('INSERT INTO tickets(customer_id,channel,peer,category,summary,created,offline,brief,notice_pending) VALUES(?,?,?,?,?,strftime("%s","now"),?,?,?)',(customer['id'] if customer else None,channel,peer,category,full[:4000],int(bool(offline)),brief[:600],int(bool(offline)))).lastrowid
+        if not offline:
+            notify_ticket(c,ticket_id)
     c.execute('UPDATE conversations SET paused=1 WHERE channel=? AND peer=?',(channel,peer))
     return ticket_id
+
+RECADO_NOTICE_INTERVAL=3600
+
+def add_recado(c, ticket, text):
+    """Anexa o recado ao chamado. Primeiro recado: avisa a equipe. Depois: no máximo um aviso por hora.
+
+    Retorna True quando este foi o primeiro recado do chamado."""
+    piece=cut(clean(text),1500)
+    first=not ticket['recado']
+    recado=((ticket['recado']+'\n') if ticket['recado'] else '')+piece
+    c.execute('UPDATE tickets SET recado=?,summary=? WHERE id=?',(recado[-3000:],(ticket['summary']+'\nRecado: '+piece)[:4000],ticket['id']))
+    if first or ticket['notice_pending']:
+        notify_ticket(c,ticket['id'])
+    elif time.time()-float(ticket['notified'] or 0)>=RECADO_NOTICE_INTERVAL:
+        notify_ticket(c,ticket['id'],update=True)
+    return first
+
+def flush_pending(c, older_than=600):
+    """Chamados fora do horário sem recado: avisa a equipe depois de alguns minutos para nada se perder."""
+    rows=c.execute('SELECT id FROM tickets WHERE status="open" AND notice_pending=1 AND created<?',(time.time()-older_than,)).fetchall()
+    for row in rows:
+        notify_ticket(c,row['id'])
+    return len(rows)
