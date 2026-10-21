@@ -53,6 +53,9 @@ async def housekeeping():
         cycle+=1
         await essentials(cycle)
         with db() as c:
+            # v2.5.4: chamado fora do horário sem recado também chega à equipe depois de 10 minutos.
+            from .notifications import flush_pending
+            flush_pending(c)
             # Expiração só muda o estado, não dispara mensagem invasiva.
             c.execute('UPDATE conversations SET state="{}" WHERE last_seen<? AND state!="{}"',(time.time()-600,))
             c.execute('DELETE FROM sessions WHERE expires<?',(time.time(),))
@@ -121,7 +124,7 @@ async def secure_headers(request, call_next):
         response.headers['Strict-Transport-Security']='max-age=31536000'
     return response
 
-APP_VERSION='2.5.3'
+APP_VERSION='2.5.4'
 
 @app.get('/health')
 def health():
@@ -315,27 +318,12 @@ class OrderAction(BaseModel):
 
 @app.post('/api/orders/{order_id}/action')
 def order_action(order_id:int,body:OrderAction,s=Depends(require_admin)):
+    from .orders import apply_action, OrderError
     with db() as c:
-        order=c.execute('SELECT o.*,p.tier,p.service,p.days,p.devices FROM orders o LEFT JOIN plans p ON p.id=o.plan_id WHERE o.id=?',(order_id,)).fetchone()
-        if not order:
-            raise HTTPException(404)
-        if body.action=='paid' and order['status'] in ['awaiting_payment','review']:
-            c.execute('UPDATE orders SET status="paid" WHERE id=?',(order_id,))
-            notify(c,f'Pagamento confirmado · pedido #{order_id}',f'Valor: {order["amount"]/100:.2f}. Confirmado manualmente pelo administrador.')
-            queue(c,order['channel'],order['peer'],'✅ Pagamento conferido! A equipe está preparando seu acesso ou renovação.')
-        elif body.action=='fulfilled' and order['status']=='paid':
-            if not body.access.strip() or not body.expires.strip():
-                raise HTTPException(400,'Informe acesso/instruções e vencimento após ativar no fornecedor.')
-            c.execute('UPDATE orders SET status="fulfilled" WHERE id=?',(order_id,))
-            if not order['app_id']:
-                c.execute('UPDATE customers SET ever_client=1,plan=?,devices=?,expires=?,access=? WHERE id=?',(order['tier'] or order['service'],order['devices'],body.expires,encrypt(body.access),order['customer_id']))
-            queue(c,order['channel'],order['peer'],'✅ '+('Ativação do aplicativo confirmada!' if order['app_id'] else 'Seu acesso está confirmado!')+'\n📅 Validade: '+body.expires+'\n\n'+body.access,[['access_help','📲 Como acessar'],['support','🛠️ Suporte']])
-        elif body.action=='cancelled' and order['status'] in ['awaiting_payment','review']:
-            c.execute('UPDATE orders SET status="cancelled" WHERE id=?',(order_id,))
-            queue(c,order['channel'],order['peer'],'O pedido foi cancelado pela equipe. Se precisar, fale com o suporte.',[['support','🛠️ Suporte']])
-        else:
-            raise HTTPException(409,'Ação incompatível com o estado do pedido')
-        audit(c,str(s['admin_id']),'order_'+body.action,order_id)
+        try:
+            apply_action(c,order_id,body.action,str(s['admin_id']),body.access,body.expires)
+        except OrderError as exc:
+            raise HTTPException(exc.status,exc.detail if exc.status!=404 else None)
     return {'ok':True}
 
 class TicketAction(BaseModel):
@@ -365,7 +353,7 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
-PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message','support_ai_provider','support_ai_knowledge','support_ai_max_rounds','support_ai_while_waiting','notify_connected_number']
+PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message','support_ai_provider','support_ai_knowledge','support_ai_max_rounds','support_ai_while_waiting','notify_connected_number','support_hours_json','support_ai_min_attempts']
 # Textos longos permitidos (demais configurações: até 1.000 caracteres).
 LONG_SETTINGS={'support_ai_knowledge':8000,'support_ai_instructions':4000}
 @app.get('/api/config/settings')
@@ -483,6 +471,12 @@ def config_put(body:dict,s=Depends(require_admin)):
                     raise HTTPException(400,'Limite diário: 1 a 100')
                 if key=='support_ai_max_rounds' and (not str(value).isdigit() or not 1<=int(value)<=20):
                     raise HTTPException(400,'Rodadas da IA: 1 a 20')
+                if key=='support_ai_min_attempts' and (not str(value).isdigit() or not 1<=int(value)<=10):
+                    raise HTTPException(400,'Tentativas mínimas da IA: 1 a 10')
+                if key=='support_hours_json':
+                    from .hours import validate as validate_hours
+                    try:value=validate_hours(value)
+                    except ValueError as exc:raise HTTPException(400,str(exc))
                 if key=='support_ai_provider' and value not in ['gemini','openai','groq']:
                     raise HTTPException(400,'Provedor de IA inválido: use gemini, openai ou groq')
                 if key=='support_ai_model' and value and not re.fullmatch(r'[A-Za-z0-9._:/-]{2,80}',str(value)):
@@ -631,9 +625,24 @@ class BotEvent(BaseModel):
     username: str = Field(default='',max_length=100)
     verified_phone: str|None = Field(default=None,pattern=r'^\d{10,15}$')
     attachment: str = Field(default='',max_length=100)
+    media: str = Field(default='',max_length=20)
 
 @app.post('/internal/events',dependencies=[Depends(require_worker)])
 def bot_event(body:BotEvent, background:BackgroundTasks):
+    from .textsafe import ignored_peer, clean, looks_like_media, MARKERS
+    if ignored_peer(body.peer):
+        # v2.5.4: canais (newsletter), transmissões, status e grupos nunca abrem atendimento.
+        return {'ok':True,'ignored':True}
+    # Nunca tratar corpo de mídia (base64) como texto do cliente.
+    if body.text and (looks_like_media(body.text) or body.media):
+        cleaned=clean(body.text).strip()
+        if cleaned in MARKERS:
+            body.media=body.media or {'[imagem]':'image','[áudio]':'audio','[vídeo]':'video','[figurinha]':'sticker'}.get(cleaned,'document')
+            body.text=''
+        else:
+            body.text=cleaned
+    elif body.text:
+        body.text=clean(body.text)
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         if handle_optout(c,body.model_dump()):
