@@ -41,10 +41,10 @@ _PLANS_BACK = ['plans', '↩️ Voltar aos planos']
 # quando a etapa não tem personalização publicada.
 STEPS = {
     'welcome': {'label': 'Boas-vindas / Menu principal', 'hideable': True,
-                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n\n{aviso_master}Como posso ajudar?',
-                'buttons': [['about', '✨ Conhecer a Shelby Play'], ['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['apps', '📺 Ativar aplicativo'], ['renew', '🔄 Renovar acesso'], ['support', '🛠 Suporte']]},
+                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.\n\n{aviso_master}Como posso ajudar?',
+                'buttons': [['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['client_area', '👤 Área do Cliente'], ['renew', '🔄 Renovar acesso'], ['apps', '📲 Apps premium'], ['support', '🛠 Suporte']]},
     'about': {'label': 'Conhecer a Shelby Play',
-              'text': '✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕗 Segunda a sexta: 08h às 20h.\n🕘 Sábado: 09h às 18h.\n💬 Domingo: deixe um resumo. Se houver disponibilidade, ajudamos no dia; caso contrário, retornamos segunda-feira.',
+              'text': '✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n{horario}',
               'buttons': [_BACK]},
     'plans': {'label': 'Planos e contratação', 'text': '💳 Planos e contratação\nEscolha seu plano:',
               'buttons': [['tier:Start', '🌟 Start · 1 dispositivo'], ['tier:Premium', '💎 Premium · 1 a 2 dispositivos'], ['tier:Family', '👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'], _BACK]},
@@ -69,7 +69,7 @@ STEPS = {
                'text': '✅ Solicitação #{pedido} registrada. Nossa equipe continuará o atendimento nesta conversa.\n{horario}',
                'buttons': []},
     'expired': {'label': 'Etapa expirada', 'text': 'Essa etapa expirou. Escolha uma opção para continuar.',
-                'buttons': [['about', '✨ Conhecer a Shelby Play'], ['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['apps', '📺 Ativar aplicativo'], ['renew', '🔄 Renovar acesso'], ['support', '🛠 Suporte']]},
+                'buttons': [['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['client_area', '👤 Área do Cliente'], ['renew', '🔄 Renovar acesso'], ['apps', '📲 Apps premium'], ['support', '🛠 Suporte']]},
 }
 
 # Configuração em teste (simulador). Quando definida, substitui a publicada.
@@ -204,7 +204,7 @@ def base_variables(c, ctx):
         'valor': '', 'pedido': '', 'detalhes': '',
         'link_area_cliente': BASE_URL + '/cliente',
         'saudacao': greeting_parts(h)[1], 'emoji_saudacao': greeting_parts(h)[0],
-        'horario': support_hours(),
+        'horario': support_hours(c),
         'aviso_master': '👑 Seu contato tem acesso Master.\n' if ctx.get('master') else '',
     }
     v.update({k: ('' if val is None else val) for k, val in (ctx.get('extra') or {}).items()})
