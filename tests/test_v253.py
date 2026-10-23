@@ -335,7 +335,7 @@ def test_panel_take_silences_ai_and_health_version():
         tid=tickets(c)[0]['id']
     with admin() as client:
         assert client.post(f'/api/tickets/{tid}/action',json={'action':'take'}).status_code==200
-        assert client.get('/health').json()['version']=='2.5.5'
+        assert client.get('/health').json()['version']=='2.5.6'
     with db() as c:
         assert c.execute('SELECT assumed FROM tickets WHERE id=?',(tid,)).fetchone()[0]==1
         assert ev(c,'E agora, alguma novidade?') is None
