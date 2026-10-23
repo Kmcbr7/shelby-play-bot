@@ -124,7 +124,7 @@ async def secure_headers(request, call_next):
         response.headers['Strict-Transport-Security']='max-age=31536000'
     return response
 
-APP_VERSION='2.5.5'
+APP_VERSION='2.5.6'
 
 @app.get('/health')
 def health():
@@ -524,6 +524,11 @@ def connection_qr(channel:str,s=Depends(require_admin)):
         if time.time()-result['qr_created']>45 or result['status']!='qr_required':
             result['qr']=''
         result['qr_expires']=result['qr_created']+45 if result['qr'] else 0
+        # v2.5.6: código de pareamento (conectar pelo número, sem ler QR).
+        pair_created=float(result.get('pair_created') or 0)
+        if not result.get('pair_code') or result['status']!='code_required' or time.time()-pair_created>PAIR_CODE_TTL:
+            result['pair_code']=''
+        result['pair_expires']=pair_created+PAIR_CODE_TTL if result.get('pair_code') else 0
         result['enabled']=bool(c.execute('SELECT enabled FROM channel_controls WHERE channel=?',(channel,)).fetchone()['enabled'])
         result['attendance']=bool(c.execute('SELECT attendance FROM channel_controls WHERE channel=?',(channel,)).fetchone()['attendance'])
         result['configured']=bool(setting(c,'telegram_token') or __import__('os').getenv('TELEGRAM_BOT_TOKEN')) if channel=='telegram' else True
@@ -531,12 +536,22 @@ def connection_qr(channel:str,s=Depends(require_admin)):
         result['command']=dict(cmd) if cmd else None
         return result
 
+PAIR_CODE_TTL=160
+
 class ChannelAction(BaseModel):
-    action: Literal['connect','refresh','disconnect','pause','resume','reset']
+    action: Literal['connect','refresh','disconnect','pause','resume','reset','pair']
+    phone: str = Field(default='',max_length=30)
 
 @app.post('/api/connections/{channel}/action')
 def channel_action(channel:str,body:ChannelAction,s=Depends(require_admin)):
     channel_check(channel)
+    phone=''
+    if body.action=='pair':
+        if channel!='whatsapp':
+            raise HTTPException(400,'Código de pareamento disponível apenas para WhatsApp.')
+        phone=re.sub(r'\D','',body.phone)
+        if not re.fullmatch(r'[1-9]\d{9,14}',phone):
+            raise HTTPException(422,'Informe o número com DDI e DDD, só números. Ex.: 5562999998888')
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         row=c.execute('SELECT updated,status FROM connections WHERE channel=?',(channel,)).fetchone()
@@ -545,17 +560,17 @@ def channel_action(channel:str,body:ChannelAction,s=Depends(require_admin)):
         pending=c.execute("SELECT id FROM connection_commands WHERE channel=? AND status IN ('pending','processing') AND created>?",(channel,time.time()-120)).fetchone()
         if pending:
             raise HTTPException(409,'Uma ação já está em andamento. Aguarde a atualização do status.')
-        if channel=='whatsapp' and body.action=='connect' and row['status']=='connected':
+        if channel=='whatsapp' and body.action in ('connect','pair') and row['status']=='connected':
             raise HTTPException(409,'WhatsApp já conectado. Para trocar a conta, desconecte primeiro.')
         if body.action in ('pause','resume'):
             c.execute('UPDATE channel_controls SET attendance=? WHERE channel=?',(body.action=='resume',channel))
         else:
             c.execute('UPDATE channel_controls SET enabled=? WHERE channel=?',(body.action not in ('disconnect','reset'),channel))
         c.execute("UPDATE connection_commands SET status='failed',message='A ação expirou. Tente novamente.' WHERE channel=? AND status IN ('pending','processing')",(channel,))
-        cur=c.execute('INSERT INTO connection_commands(channel,action,created) VALUES(?,?,?)',(channel,body.action,time.time()))
-        if body.action in ('disconnect','connect'):
-            c.execute("UPDATE connections SET qr='',qr_created=0 WHERE channel=?",(channel,))
-        audit(c,str(s['admin_id']),'channel_'+body.action,channel)
+        cur=c.execute('INSERT INTO connection_commands(channel,action,created,phone) VALUES(?,?,?,?)',(channel,body.action,time.time(),phone))
+        if body.action in ('disconnect','connect','pair'):
+            c.execute("UPDATE connections SET qr='',qr_created=0,pair_code='',pair_created=0 WHERE channel=?",(channel,))
+        audit(c,str(s['admin_id']),'channel_'+body.action,channel+(' ****'+phone[-4:] if phone else ''))
         return {'ok':True,'id':cur.lastrowid}
 
 class TelegramConfig(BaseModel):
@@ -592,7 +607,10 @@ def worker_commands(channel:str):
         if not row:
             return []
         c.execute("UPDATE connection_commands SET status='processing',claimed=? WHERE id=?",(time.time(),row['id']))
-        return [{'id':row['id'],'action':row['action']}]
+        item={'id':row['id'],'action':row['action']}
+        if 'phone' in row.keys() and row['phone']:
+            item['phone']=row['phone']
+        return [item]
 
 class CommandResult(BaseModel):
     success: bool
@@ -704,11 +722,13 @@ class Connection(BaseModel):
     qr_created: float = 0
     identity: str = Field(default='',max_length=200)
     detail: str = Field(default='',max_length=300)
+    pair_code: str = Field(default='',max_length=12,pattern=r'^[A-Z0-9-]*$')
+    pair_created: float = 0
 
 @app.post('/internal/connection',dependencies=[Depends(require_worker)])
 def connection(body:Connection):
     with db() as c:
-        c.execute('INSERT OR REPLACE INTO connections(channel,status,qr,updated,qr_created,identity,detail) VALUES(?,?,?,?,?,?,?)',(body.channel,body.status,body.qr,time.time(),body.qr_created,body.identity,body.detail))
+        c.execute('INSERT OR REPLACE INTO connections(channel,status,qr,updated,qr_created,identity,detail,pair_code,pair_created) VALUES(?,?,?,?,?,?,?,?,?)',(body.channel,body.status,body.qr,time.time(),body.qr_created,body.identity,body.detail,body.pair_code,body.pair_created))
     return {'ok':True}
 
 @app.get('/internal/media-allowed/{channel}',dependencies=[Depends(require_worker)])
