@@ -308,3 +308,4 @@ body.login::after{content:"";position:fixed;z-index:1;pointer-events:none;left:0
 .pair-code{font:700 2.1rem/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;padding:18px 22px;margin:4px auto 10px;border:2px solid #d4af37;border-radius:14px;background:rgba(212,175,55,.08);color:#f5d76e;text-shadow:0 0 12px rgba(0,229,255,.35);user-select:all;-webkit-user-select:all;white-space:nowrap;max-width:100%}
 @media(max-width:420px){.pair-code{font-size:1.6rem;letter-spacing:.12em;padding:14px 16px}}
 .wa-logo{background:#25d3661f;color:#25d366;border-color:#25d36655}.wa-logo svg{display:block;filter:drop-shadow(0 0 6px rgba(37,211,102,.35))}
+.tg-logo{background:#26a5e41f;color:#26a5e4;border-color:#26a5e455}.tg-logo svg{display:block;filter:drop-shadow(0 0 6px rgba(38,165,228,.35))}
