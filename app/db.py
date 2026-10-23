@@ -68,9 +68,11 @@ def init_db():
         if "kind" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")}:c.execute("ALTER TABLE outbox ADD COLUMN kind TEXT DEFAULT 'attendance'")
         if "connection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")} :c.execute("ALTER TABLE outbox ADD COLUMN connection_id INTEGER DEFAULT 0")
         columns={r['name'] for r in c.execute('PRAGMA table_info(connections)')}
-        for name,definition in [('qr_created','REAL DEFAULT 0'),('identity',"TEXT DEFAULT ''"),('detail',"TEXT DEFAULT ''")]:
+        for name,definition in [('qr_created','REAL DEFAULT 0'),('identity',"TEXT DEFAULT ''"),('detail',"TEXT DEFAULT ''"),('pair_code',"TEXT DEFAULT ''"),('pair_created','REAL DEFAULT 0')]:
             if name not in columns:
                 c.execute(f'ALTER TABLE connections ADD COLUMN {name} {definition}')
+        if 'phone' not in {r['name'] for r in c.execute('PRAGMA table_info(connection_commands)')}:
+            c.execute("ALTER TABLE connection_commands ADD COLUMN phone TEXT DEFAULT ''")
         if 'attendance' not in {row['name'] for row in c.execute('PRAGMA table_info(channel_controls)')}:
             c.execute('ALTER TABLE channel_controls ADD COLUMN attendance INTEGER DEFAULT 1')
         for channel in ['whatsapp','telegram']:
