@@ -25,14 +25,15 @@ from . import hours
 HANDOFF_TOKEN='ENCAMINHAR_HUMANO'
 
 PROVIDERS={
-    'gemini':{'label':'Google Gemini (gratuito)','url':'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','model':'gemini-2.5-flash','tokens_field':'max_tokens'},
+    'gemini':{'label':'Google Gemini (gratuito)','url':'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions','model':'gemini-3.5-flash-lite','tokens_field':'max_tokens'},
     'openai':{'label':'OpenAI','url':'https://api.openai.com/v1/chat/completions','model':'gpt-4.1-mini','tokens_field':'max_completion_tokens'},
     'groq':{'label':'Groq (gratuito com limites)','url':'https://api.groq.com/openai/v1/chat/completions','model':'openai/gpt-oss-120b','tokens_field':'max_tokens'},
 }
 
 # Modelos desativados pelos provedores: trocados automaticamente pelo padrão atual.
 # (Groq desligou os Llama 3.x em 16/08/2026; substituto recomendado: openai/gpt-oss-120b.)
-RETIRED_MODELS={'llama-3.3-70b-versatile','llama-3.1-8b-instant','llama3-70b-8192','llama3-8b-8192'}
+# v2.5.5: Google limitou a família 2.5 a quem já usava e desligou a 2.0; chaves novas usam gemini-3.5-flash-lite.
+RETIRED_MODELS={'llama-3.3-70b-versatile','llama-3.1-8b-instant','llama3-70b-8192','llama3-8b-8192','gemini-2.5-flash','gemini-2.5-flash-lite','gemini-2.0-flash','gemini-2.0-flash-lite'}
 
 OLD_DEFAULT_INSTRUCTIONS='Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.'
 
