@@ -303,3 +303,7 @@ body.login .login-card .password-field button,body.login .login-card .login-2fa 
 body.login .login-card .secure-note{border-color:#4d78a8!important}
 body.login::after{content:"";position:fixed;z-index:1;pointer-events:none;left:0;bottom:0;width:min(38vw,540px);height:75vh;background:url('/static/shelby-play/login-mascot-v191.png?v=1.9.1') left bottom/contain no-repeat;filter:drop-shadow(0 0 15px #139bff80)}
 @media(max-width:700px){body.login::after{width:48vw;height:40vh;left:-12vw;opacity:.7}body.login .login-shell{max-width:380px!important}}
+
+/* v2.5.6 código de pareamento WhatsApp */
+.pair-code{font:700 2.1rem/1.2 ui-monospace,Menlo,Consolas,monospace;letter-spacing:.18em;padding:18px 22px;margin:4px auto 10px;border:2px solid #d4af37;border-radius:14px;background:rgba(212,175,55,.08);color:#f5d76e;text-shadow:0 0 12px rgba(0,229,255,.35);user-select:all;-webkit-user-select:all;white-space:nowrap;max-width:100%}
+@media(max-width:420px){.pair-code{font-size:1.6rem;letter-spacing:.12em;padding:14px 16px}}
