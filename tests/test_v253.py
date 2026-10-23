@@ -78,9 +78,9 @@ def test_free_text_goes_to_ai_with_real_knowledge_and_gemini():
     run(result)
     call=FakeAI.calls[-1]
     assert call['url']=='https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
-    assert call['json']['model']=='gemini-2.5-flash' and 'max_tokens' in call['json'] and 'max_completion_tokens' not in call['json']
+    assert call['json']['model']=='gemini-3.5-flash-lite' and 'max_tokens' in call['json'] and 'max_completion_tokens' not in call['json']
     assert call['headers']['Authorization']=='Bearer test-key-1234567890'
-    assert call['json']['reasoning_effort']=='none'
+    assert call['json']['reasoning_effort']=='low'
     system=call['json']['messages'][0]['content']
     assert 'R$ 45,00' in system and 'Samsung Apps' in system and 'Carla Lima' in system
     assert call['json']['messages'][-1]=={'role':'user','content':'Quanto custa o plano para uma TV?'}
@@ -297,9 +297,11 @@ def test_provider_defaults_for_existing_and_new_installs():
         assert support_ai.provider(c)=='openai'
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_model","gpt-4.1-mini")')
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_provider","gemini")')
-        assert support_ai.model_for(c)=='gemini-2.5-flash'
+        assert support_ai.model_for(c)=='gemini-3.5-flash-lite'
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_model","gemini-2.0-flash")')
-        assert support_ai.model_for(c)=='gemini-2.0-flash'
+        assert support_ai.model_for(c)=='gemini-3.5-flash-lite'
+        c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_model","gemini-3.8-flash")')
+        assert support_ai.model_for(c)=='gemini-3.8-flash'
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_provider","groq")')
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_model","llama-3.3-70b-versatile")')
         assert support_ai.model_for(c)=='openai/gpt-oss-120b'
@@ -333,7 +335,7 @@ def test_panel_take_silences_ai_and_health_version():
         tid=tickets(c)[0]['id']
     with admin() as client:
         assert client.post(f'/api/tickets/{tid}/action',json={'action':'take'}).status_code==200
-        assert client.get('/health').json()['version']=='2.5.4'
+        assert client.get('/health').json()['version']=='2.5.5'
     with db() as c:
         assert c.execute('SELECT assumed FROM tickets WHERE id=?',(tid,)).fetchone()[0]==1
         assert ev(c,'E agora, alguma novidade?') is None
