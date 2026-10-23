@@ -8,9 +8,10 @@ const auth={Authorization:'Bearer '+process.env.WORKER_TOKEN};
 const CONNECTION_ID=Number(process.env.CONNECTION_ID||0);
 let attendance=true,marketing=false,lastGroupSync=0;
 let client,status='starting',qr='',polling=false,qr_created=0,identity='',detail='',enabled=true,busy=false,lastCode='',epoch=0;
-// v2.5.6: modo de vínculo — 'qr' (padrão) ou 'code' (código de pareamento pelo número).
-let mode='qr',pair_code='',pair_created=0,pair_phone='';
-const PAIR_TTL=160;
+// v2.5.6: modo de vínculo — 'idle' (nada exibido até o admin escolher), 'qr' ou 'code' (pareamento pelo número).
+let mode='idle',qrStarted=0,pair_code='',pair_created=0,pair_phone='';
+const PAIR_TTL=160,QR_WINDOW=180000;
+const IDLE_DETAIL='Escolha como conectar: Gerar QR Code ou Conectar com código.';
 const data=process.env.WORKER_DATA||path.resolve(__dirname,'../../data/whatsapp');
 fs.mkdirSync(data,{recursive:true});
 
@@ -80,7 +81,7 @@ async function readPairCode(){
   try{const raw=await client.page.evaluate(()=>window.__shelbyPairCode||'');const code=formatPairCode(raw);if(code&&code!==pair_code){pair_code=code;pair_created=Date.now()/1000;}}catch{}
 }
 async function captureQR(base64,ascii,attempt,urlCode){
-  if(!enabled||mode==='code')return;
+  if(!enabled||mode!=='qr')return;
   const source=typeof urlCode==='string'&&urlCode?urlCode:'';
   const image=typeof base64==='string'&&/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(base64)?base64:'';
   const key=source||image;
@@ -109,23 +110,26 @@ async function start(){
   const generation=++epoch;
   client=await wpp.create({session:process.env.WA_SESSION||'shelby-play',waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
     catchQR:(...args)=>{captureQR(...args).catch(()=>{detail='Não foi possível preparar o QR Code.';});},
-    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode!=='code'){status='qr_required';detail='Aguardando leitura do QR Code.';}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
+    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
     puppeteerOptions:{userDataDir:path.join(data,'browser'),executablePath:process.env.CHROME_BIN||undefined,args:process.env.WA_DOCKER==='true'?['--no-sandbox','--disable-setuid-sandbox']:[]}});
   client.onMessage(received);
-  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode!=='code')status='qr_required';}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
+  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
   await inspect();
 }
 async function inspect(){
   if(!client||!enabled)return;
   const phone=await authenticatedAccount();
   if(phone){
-    status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='qr';clearPair();
+    status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='idle';clearPair();
   }else if(mode==='code'){
     identity='';qr='';qr_created=0;
     await readPairCode();
     if(!pair_code){status='starting';detail='Gerando código de pareamento…';}
     else if(Date.now()/1000-pair_created>PAIR_TTL){clearPair();status='code_expired';detail='O código expirou. Gere um novo código.';}
     else{status='code_required';detail='Digite o código no WhatsApp do número final '+pair_phone.slice(-4)+'.';}
+  }else if(mode==='idle'||(mode==='qr'&&Date.now()-qrStarted>QR_WINDOW)){
+    if(mode==='qr'){mode='idle';lastCode='';}
+    identity='';qr='';qr_created=0;status='unpaired';detail=IDLE_DETAIL;
   }else{
     identity='';
     if(status==='connected')status='starting';
@@ -145,7 +149,7 @@ async function control(){
       let success=true,message='';
       try{
         if(cmd.action==='groups'){await syncGroups();message='Grupos sincronizados.';}else if(['pause','resume'].includes(cmd.action)){attendance=cmd.action==='resume';message=attendance?'Atendimento ativado.':'Atendimento pausado. Conta preservada.';}else if(['disconnect','reset'].includes(cmd.action)){
-          enabled=false;++epoch;qr='';qr_created=0;lastCode='';identity='';mode='qr';clearPair();status='disconnecting';await heartbeat();
+          enabled=false;++epoch;qr='';qr_created=0;lastCode='';identity='';mode='idle';clearPair();status='disconnecting';await heartbeat();
           if(client){const old=client;client=null;try{if(await old.isAuthenticated())await old.logout();}finally{await old.close();}}
           if(cmd.action==='reset'){for(const name of ['browser',process.env.WA_SESSION||'shelby-play',(process.env.WA_SESSION||'shelby-play')+'.data.json'])fs.rmSync(path.join(data,name),{recursive:true,force:true});}
           status='stopped';detail='Conta desconectada pelo administrador.';message='WhatsApp desconectado.';
@@ -165,15 +169,17 @@ async function control(){
           enabled=true;
           if(client?.page.isClosed()){client=null;}
           if(!client)await start();
-          if(mode==='code'){mode='qr';clearPair();try{await client.page.evaluate(()=>{try{window.WPP.conn.cancelLinkDeviceCode?.();}catch{}});}catch{}}
-          if(!await authenticatedAccount()){
+          if(mode==='code'){clearPair();try{await client.page.evaluate(()=>{try{window.WPP.conn.cancelLinkDeviceCode?.();}catch{}});}catch{}}
+          const wantsQR=cmd.action==='connect'||mode!=='idle';
+          if(wantsQR){mode='qr';qrStarted=Date.now();}
+          if(wantsQR&&!await authenticatedAccount()){
             qr='';qr_created=0;lastCode='';
             await client.page.evaluate(async()=>{await window.WPP.conn.refreshQR();});
             await readQR();
           }
-          await inspect();message=status==='connected'?'Conta já conectada.':'Novo código solicitado. Aguarde a atualização.';
+          await inspect();message=status==='connected'?'Conta já conectada.':mode==='idle'?'Status atualizado.':'Novo QR Code solicitado. Aguarde a atualização.';
         }
-      }catch{success=false;status='error';qr='';clearPair();detail=cmd.action==='pair'?'Não foi possível gerar o código. Confira o número (DDI+DDD) e tente de novo, ou use o QR Code.':'Não foi possível concluir a ação. Atualize a conexão e confira o serviço.';message=detail;if(cmd.action==='pair')mode='qr';}
+      }catch{success=false;status='error';qr='';clearPair();detail=cmd.action==='pair'?'Não foi possível gerar o código. Confira o número (DDI+DDD) e tente de novo, ou use o QR Code.':'Não foi possível concluir a ação. Atualize a conexão e confira o serviço.';message=detail;if(cmd.action==='pair')mode='idle';}
       await heartbeat();await backend(`/internal/commands/whatsapp/${cmd.id}/ack`,{success,message});
     }
     if(enabled&&!client&&status==='starting')await start();
