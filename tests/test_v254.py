@@ -110,7 +110,7 @@ def test_settings_api_hours_and_min_attempts():
                     {'support_hours_json': '{"seg":{"open":true,"start":"10:00","end":"09:00"}}'}, {'support_hours_json': '[]'}]:
             r = client.put('/api/config/settings', json=bad)
             assert r.status_code == 400, bad
-        assert client.get('/health').json()['version'] == '2.5.4'
+        assert client.get('/health').json()['version'] == '2.5.5'
         html = client.get('/').text
         assert 'panel.js?v=2.5.4' in html
     with db() as c:
