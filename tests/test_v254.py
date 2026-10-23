@@ -112,7 +112,7 @@ def test_settings_api_hours_and_min_attempts():
             assert r.status_code == 400, bad
         assert client.get('/health').json()['version'] == '2.5.6'
         html = client.get('/').text
-        assert 'panel.js?v=2.5.6' in html
+        assert 'panel.js?v=2.5.6.1' in html
     with db() as c:
         assert 'Seg a Sex: 08h às 17h' in hours.summary(c)
 
