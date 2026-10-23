@@ -124,7 +124,7 @@ async def secure_headers(request, call_next):
         response.headers['Strict-Transport-Security']='max-age=31536000'
     return response
 
-APP_VERSION='2.5.4'
+APP_VERSION='2.5.5'
 
 @app.get('/health')
 def health():
