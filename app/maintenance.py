@@ -61,6 +61,35 @@ def renewal_text(name, stage, expires_label):
     return f'🔒 {hello}Seu plano Shelby Play venceu ({expires_label}).\n\nRenove em poucos segundos pelo Pix e volte a assistir hoje mesmo.'
 
 
+def send_ticket_sla_alerts(now=None, limit=25):
+    """Avisa a equipe sobre chamados sem primeira resposta; nunca envia ao cliente."""
+    now = now or time.time()
+    sent = 0
+    from .notifications import notify
+    with db() as c:
+        rows = c.execute(
+            """SELECT t.id, t.category, t.created, COALESCE(cu.name, 'Cliente') AS name
+               FROM tickets t LEFT JOIN customers cu ON cu.id=t.customer_id
+               WHERE t.status='open' AND t.created<?
+                 AND NOT EXISTS (
+                   SELECT 1 FROM support_messages m
+                   WHERE m.ticket_id=t.id AND m.direction IN ('outgoing','ai')
+                 )
+               ORDER BY t.created LIMIT ?""",
+            (now - 15 * 60, limit),
+        ).fetchall()
+        for row in rows:
+            window = int(row['created'] // (15 * 60))
+            key = f"ticket-sla:{row['id']}:{window}"
+            if c.execute('SELECT 1 FROM settings WHERE key=?', (key,)).fetchone():
+                continue
+            notify(c, f"SLA de atendimento · chamado #{row['id']}",
+                   f"{row['name']} · {row['category']} está aberto há mais de 15 minutos sem primeira resposta.")
+            c.execute('INSERT INTO settings(key,value) VALUES(?,"sent")', (key,))
+            audit(c, 'system', 'ticket_sla_alert', row['id'])
+            sent += 1
+    return sent
+
 def send_renewal_reminders(now=None, limit=25):
     now = now or time.time()
     local = datetime.fromtimestamp(now, TZ)
@@ -184,6 +213,10 @@ def daily_backup_due(now=None):
 def tick():
     """Executado em thread pelo housekeeping a cada ciclo."""
     result = {}
+    try:
+        result['ticket_sla_alerts'] = send_ticket_sla_alerts()
+    except Exception as exc:
+        result['ticket_sla_error'] = str(exc)[:120]
     try:
         result['reminders'] = send_renewal_reminders()
     except Exception as exc:

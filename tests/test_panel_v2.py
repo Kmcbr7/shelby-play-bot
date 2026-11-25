@@ -47,6 +47,34 @@ def test_queries_filters_revenue_and_private_data():
         assert client.post('/api/ui/notifications/read',json={'keys':[x['key'] for x in n['items']]}).status_code==200
         assert client.get('/api/ui/notifications').json()['unread']==0
 
+def test_reports_require_admin_and_return_period_metrics():
+    a,b=seed()
+    with db() as c:
+        now=time.time()
+        c.execute('INSERT INTO orders(customer_id,channel,peer,amount,status,purpose,created) VALUES(?,"whatsapp","ana@c.us",12000,"paid","renewal",?)',(a,now))
+    with TestClient(app) as public:
+        assert public.get('/api/ui/reports').status_code==401
+    with admin() as client:
+        report=client.get('/api/ui/reports',params={'start':time.time()-86400,'end':time.time()+60})
+        assert report.status_code==200
+        data=report.json()
+        assert data['orders']['confirmed'] >= 1
+        assert data['orders']['renewals'] >= 1
+        assert data['orders']['revenue'] >= 12000
+        assert data['customers']['new'] >= 1
+
+def test_ticket_sla_alert_is_idempotent_and_internal_only():
+    from app.maintenance import send_ticket_sla_alerts
+    a,b=seed()
+    with db() as c:
+        old=time.time()-1800
+        c.execute('UPDATE tickets SET created=? WHERE customer_id=?',(old,a))
+        c.commit()
+        assert send_ticket_sla_alerts(now=time.time()) == 1
+        assert send_ticket_sla_alerts(now=time.time()) == 0
+        assert c.execute('SELECT count(*) FROM audit WHERE action="ticket_sla_alert"').fetchone()[0] == 1
+        assert c.execute('SELECT count(*) FROM outbox').fetchone()[0] == 0
+
 def test_marketing_optin_is_per_channel_and_never_sends():
     a,b=seed()
     with admin() as client:

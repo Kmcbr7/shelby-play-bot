@@ -276,6 +276,13 @@ def register(app,require_admin):
                     label={'orders':'Pedido','trials':'Teste','tickets':'Atendimento'}.get(table,'')[0:1]; title=r['name'] if table in ['customers','apps'] else (('Pedido' if table=='orders' else 'Teste' if table=='trials' else 'Atendimento')+' #'+str(r['id'])); subtitle=(('Cliente · ' if r['ever_client'] else 'Contato · ')+r['phone']) if table=='customers' else (r['name']+' · '+r['status'] if table in ['orders','trials','tickets'] else r['brands']) ; results.append({'page':table,'id':r['id'],'title':title,'subtitle':subtitle})
             return {'items':results}
 
+    @router.get('/reports')
+    def reports(start:float=Query(0,ge=0), end:float=Query(0,ge=0)):
+        now=time.time();start=start or now-30*86400;end=end or now
+        with db() as c:
+            orders=[dict(r) for r in c.execute('SELECT status,purpose,amount FROM orders WHERE created>=? AND created<? AND archived=0',(start,end)).fetchall()]
+            confirmed=[r for r in orders if r['status'] in ('paid','fulfilled')]
+            return {'period':{'start':start,'end':end},'orders':{'total':len(orders),'confirmed':len(confirmed),'pending':sum(r['status'] in ('review','awaiting_payment') for r in orders),'cancelled':sum(r['status']=='cancelled' for r in orders),'revenue':sum(r['amount'] or 0 for r in confirmed),'renewals':sum(r['purpose']=='renewal' for r in confirmed)},'customers':{'new':c.execute('SELECT count(DISTINCT customer_id) FROM orders WHERE created>=? AND created<?',(start,end)).fetchone()[0],'active':c.execute('SELECT count(*) FROM customers WHERE ever_client=1 AND archived=0').fetchone()[0]},'tickets':{'opened':c.execute('SELECT count(*) FROM tickets WHERE created>=? AND created<?',(start,end)).fetchone()[0],'open_now':c.execute('SELECT count(*) FROM tickets WHERE status="open"').fetchone()[0]}}
     @router.get('/customer/{customer_id}')
     def customer(customer_id:int):
         with db() as c:
