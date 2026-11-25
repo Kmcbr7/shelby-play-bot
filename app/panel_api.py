@@ -270,10 +270,10 @@ def register(app,require_admin):
         term='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         with db() as c:
             results=[]
-            for table,fields in [('customers',['name','phone','email']),('orders',['id','name','phone']),('trials',['id','name','phone'])]:
+            for table,fields in [('customers',['name','phone','email']),('orders',['id','name','phone']),('trials',['id','name','phone']),('apps',['name','brands','validity']),('tickets',['id','name','phone','category','summary'])]:
                 rows=c.execute('SELECT * FROM ('+base(table)+') WHERE '+' OR '.join('cast('+f+' as text) LIKE ? ESCAPE "\\"' for f in fields)+' ORDER BY id DESC LIMIT 8',[term]*len(fields)).fetchall()
                 for r in rows:
-                    results.append({'page':table,'id':r['id'],'title':r['name'] if table=='customers' else ('Pedido' if table=='orders' else 'Teste')+' #'+str(r['id']),'subtitle':('Cliente · ' if r['ever_client'] else 'Contato · ')+r['phone'] if table=='customers' else r['name']+' · '+r['status']})
+                    label={'orders':'Pedido','trials':'Teste','tickets':'Atendimento'}.get(table,'')[0:1]; title=r['name'] if table in ['customers','apps'] else (('Pedido' if table=='orders' else 'Teste' if table=='trials' else 'Atendimento')+' #'+str(r['id'])); subtitle=(('Cliente · ' if r['ever_client'] else 'Contato · ')+r['phone']) if table=='customers' else (r['name']+' · '+r['status'] if table in ['orders','trials','tickets'] else r['brands']) ; results.append({'page':table,'id':r['id'],'title':title,'subtitle':subtitle})
             return {'items':results}
 
     @router.get('/customer/{customer_id}')
@@ -281,8 +281,32 @@ def register(app,require_admin):
         with db() as c:
             r=c.execute('SELECT * FROM customers WHERE id=?',(customer_id,)).fetchone()
             if not r:raise HTTPException(404)
-            return {'customer':decorate('customers',[r])[0],'orders':decorate('orders',c.execute('SELECT * FROM ('+base('orders')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall()),'trials':decorate('trials',c.execute('SELECT * FROM ('+base('trials')+') WHERE customer_id=?',(customer_id,)).fetchall()),'tickets':decorate('tickets',c.execute('SELECT * FROM ('+base('tickets')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall())}
+            orders=decorate('orders',c.execute('SELECT * FROM ('+base('orders')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall())
+            trials=decorate('trials',c.execute('SELECT * FROM ('+base('trials')+') WHERE customer_id=? ORDER BY id DESC',(customer_id,)).fetchall())
+            tickets=decorate('tickets',c.execute('SELECT * FROM ('+base('tickets')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall())
+            identities=[dict(x) for x in c.execute('SELECT channel,peer FROM identities WHERE customer_id=? ORDER BY channel,peer',(customer_id,))]
+            conversations=[dict(x) for x in c.execute('SELECT channel,peer,last_seen,paused FROM conversations WHERE (channel,peer) IN (SELECT channel,peer FROM identities WHERE customer_id=?)',(customer_id,))]
+            messages=[dict(x) for x in c.execute('SELECT m.direction,m.text,m.created,t.id AS ticket_id FROM support_messages m JOIN tickets t ON t.id=m.ticket_id WHERE t.customer_id=? ORDER BY m.id DESC LIMIT 40',(customer_id,))]
+            plans=[dict(x) for x in c.execute('SELECT id,service,tier,devices,days,price FROM plans WHERE active=1 AND price>0 AND (tier=? OR service=?) AND devices=? ORDER BY days',(r['plan'],r['plan'],r['devices'] or 1))]
+            return {'customer':decorate('customers',[r])[0],'orders':orders,'trials':trials,'tickets':tickets,'identities':identities,'conversations':conversations,'messages':messages,'renew_plans':plans}
 
+    @router.post('/customer/{customer_id}/renew')
+    def customer_renew(customer_id:int, body:dict, s=Depends(require_admin)):
+        try:
+            plan_id=int(body.get('plan_id'))
+        except (TypeError,ValueError):
+            raise HTTPException(422,'Plano inválido')
+        from .client_area import renew
+        with db() as c:
+            customer=c.execute('SELECT * FROM customers WHERE id=? AND archived=0',(customer_id,)).fetchone()
+            if not customer: raise HTTPException(404,'Cliente não encontrado')
+            try:
+                result=renew(c,customer,plan_id)
+            except Exception as exc:
+                status=getattr(exc,'status',400)
+                raise HTTPException(status,str(getattr(exc,'detail',exc)))
+            audit(c,str(s['admin_id']),'admin_renewal_started',customer_id)
+            return result
     @router.get('/order/{order_id}')
     def order(order_id:int,s=Depends(require_admin)):
         with db() as c:
