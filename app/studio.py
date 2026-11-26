@@ -41,18 +41,18 @@ _PLANS_BACK = ['plans', '↩️ Voltar aos planos']
 # quando a etapa não tem personalização publicada.
 STEPS = {
     'welcome': {'label': 'Boas-vindas / Menu principal', 'hideable': True,
-                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.\n\n{aviso_master}Como posso ajudar?',
+                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.\n\n{aviso_master}Como posso ajudar?',
                 'buttons': [['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['client_area', '👤 Área do Cliente'], ['renew', '🔄 Renovar acesso'], ['apps', '📲 Apps premium'], ['support', '🛠 Suporte']]},
-    'about': {'label': 'Conhecer a Shelby Play',
-              'text': '✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n{horario}',
+    'about': {'label': 'Conhecer a Shelby Systems',
+              'text': '✨ Conheça a Shelby Systems\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n{horario}',
               'buttons': [_BACK]},
     'plans': {'label': 'Planos e contratação', 'text': '💳 Planos e contratação\nEscolha seu plano:',
               'buttons': [['tier:Start', '🌟 Start · 1 dispositivo'], ['tier:Premium', '💎 Premium · 1 a 2 dispositivos'], ['tier:Family', '👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'], _BACK]},
     'trial_start': {'label': 'Experimentar (teste grátis)',
-                    'text': '🎁 Experimente a Shelby Play\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',
+                    'text': '🎁 Experimente a Shelby Systems\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',
                     'buttons': [['trialdevice:tv', '📺 Smart TV'], ['trialdevice:mobile', '📱 Celular'], ['trialdevice:box', '📦 TV Box'], ['trialdevice:computer', '💻 Computador']]},
     'renew': {'label': 'Renovar acesso (cliente)',
-              'text': '📺 Seu acesso Shelby Play\n📦 Plano: {plano}\n📱 Dispositivos: {dispositivos}\n📅 Vencimento: {vencimento}\nSituação: {situacao}',
+              'text': '📺 Seu acesso Shelby Systems\n📦 Plano: {plano}\n📱 Dispositivos: {dispositivos}\n📅 Vencimento: {vencimento}\nSituação: {situacao}',
               'buttons': [['renew_current', '🔄 Renovar meu plano'], ['change_plan', '🔀 Solicitar troca de plano'], ['support:human', '👤 Falar com atendente'], _BACK]},
     'payment_manual': {'label': 'Pagamento Pix (chave manual)',
                        'text': '💳 Pagamento via Pix · Pedido #{pedido}\n\n{detalhes}\n💰 Total: {valor}\n\n🔑 Chave Pix: {chave_pix}\n👤 Favorecido: {favorecido}\n🏦 Instituição: {instituicao}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',
@@ -60,7 +60,7 @@ STEPS = {
     'proof_received': {'label': 'Comprovante recebido',
                        'text': '✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',
                        'buttons': [_BACK]},
-    'support': {'label': 'Suporte', 'text': '🛠 Suporte Shelby Play\nComo podemos ajudar?\n{horario}',
+    'support': {'label': 'Suporte', 'text': '🛠 Suporte Shelby Systems\nComo podemos ajudar?\n{horario}',
                 'buttons': [['support:access', '🔐 Problema com meu acesso'], ['support:playback', '📶 Travamentos ou conteúdo'], ['support:app', '📲 Ajuda com aplicativo'], ['support:payment', '💳 Pagamento ou pedido'], ['support:human', '👤 Falar com atendente'], _BACK]},
     'support_human': {'label': 'Falar com atendente',
                       'text': 'Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n{horario}',
@@ -265,7 +265,7 @@ SANDBOX = DATA / 'studio_sandbox'
 _SECRET = re.compile(r'(token|secret|password|senha|api|cert|_key$|^support_ai_key|webhook|trial_url_|welcome:|support_msg:|own_key)', re.I)
 DEMO_SETTINGS = {'payment_provider': 'manual', 'support_ai_enabled': 'false', 'master_enabled': 'false',
                  'master_whatsapp_phones': '', 'master_telegram_ids': '', 'admin_telegram_peer': '',
-                 'pix_key': 'demo@shelbyplay.simulacao', 'pix_name': 'Shelby Play (simulação)', 'pix_bank': 'Banco Demonstração'}
+                 'pix_key': 'demo@shelbyplay.simulacao', 'pix_name': 'Shelby Systems (simulação)', 'pix_bank': 'Banco Demonstração'}
 
 
 def _sandbox_path(sid):

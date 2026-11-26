@@ -95,7 +95,7 @@ def test_payment_not_released_on_proof():
 def test_provider_parser_text_and_unknown():
     cfg={'success_regex':r'Usuário:\s*\d+','expiry_regex':r'Vencimento:\s*([^\n]+)','expiry_format':'%d/%m/%Y %H:%M:%S'}
     text,expiry=parse_response('✅ *Usuário:* 123\n✅ *Senha:* 456\nVencimento: 04/01/2027 18:05:39\nEquipe Power','text',cfg)
-    assert 'Shelby Play' in text and expiry.startswith('2027-01-04')
+    assert 'Shelby Systems' in text and expiry.startswith('2027-01-04')
     import pytest
     with pytest.raises(ValueError):
         parse_response('Erro: saldo insuficiente','text',cfg)

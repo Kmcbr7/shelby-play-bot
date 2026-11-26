@@ -10,7 +10,7 @@ A IA responde primeiro em qualquer pedido de ajuda (planos, preços, Pix, instal
 
 Selecione cadastros individualmente ou todos os até 25 exibidos na página. Exclua da lista com confirmação e restaure pelo filtro “Excluídos da lista”. Pedidos cancelados e entregues também podem ser excluídos da lista individualmente ou em lote, com restauração. Histórico, faturamento e regra de teste único permanecem preservados. Veja [o guia da versão](docs/ATUALIZACAO_V2_2_12.md). Atualize somente o serviço API, preservando os volumes.
 
-# Shelby Play Bot Premium 2.2.11
+# Shelby Systems Premium 2.2.11
 
 **Atualização 2.2.11:** suporte ao campo `reply` com mensagem de acesso validada e diagnóstico específico para recusa de ID do plano. Leia `docs/ATUALIZACAO_V2_2_11.md`. Atualize somente a API e reanalise a captura salva, sem outra geração. A recusa de plano ainda depende de conferir o link/fornecedor.
 
@@ -90,7 +90,7 @@ Abra o bot Telegram com sua própria conta e envie `/me`. Cadastre o ID retornad
 
 ### Fluxo novo
 
-Conhecer a Shelby Play → apresentação, conteúdo, dispositivos e horários → somente Menu principal.
+Conhecer a Shelby Systems → apresentação, conteúdo, dispositivos e horários → somente Menu principal.
 
 Planos → Start/Premium/Family → dispositivos (quando necessário) → período → resumo → Entendi, continuar → Contratar; novo cliente elegível também vê Testar por 3 horas.
 
@@ -147,5 +147,5 @@ Refinamento visual do painel: docs/VISUAL_PREMIUM_V1_8_1.md
 ## Atualização V1.9.0 — login final aprovado
 - fundo do login trocado por arte limpa e centralizada no estilo da imagem aprovada
 - card de login encurtado/compactado para desktop e celular
-- mantida a logo dourada com o símbolo S acima do texto SHELBY PLAY
+- mantida a logo dourada com o símbolo S acima do texto SHELBY SYSTEMS
 - ajustes apenas na tela de login, sem alterar a lógica do sistema

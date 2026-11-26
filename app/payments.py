@@ -118,7 +118,7 @@ def snapshot(c):
         'efi_pix_key': setting(c, 'efi_pix_key') or setting(c, 'pix_key'),
         'minutes': expiration_minutes(c),
         'webhook_mp': webhook_url(c, 'mercadopago'),
-        'pix_name': setting(c, 'pix_name') or 'Shelby Play',
+        'pix_name': setting(c, 'pix_name') or 'Shelby Systems',
     }
 
 
@@ -417,8 +417,8 @@ def poll_pending(limit=15):
 
 # ---------------------------------------------------------------- rotas
 
-PIX_PAGE = '''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagamento Pix · Shelby Play</title><link rel="stylesheet" href="/static/shelby-play/pix.css?v=2.4.0"></head>
-<body><main class="pix-card"><span class="pix-eyebrow">SHELBY PLAY · PIX</span><h1>Pedido #{order}</h1><p class="pix-amount">{amount}</p>{status}
+PIX_PAGE = '''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pagamento Pix · Shelby Systems</title><link rel="stylesheet" href="/static/shelby-play/pix.css?v=2.4.0"></head>
+<body><main class="pix-card"><span class="pix-eyebrow">SHELBY SYSTEMS · PIX</span><h1>Pedido #{order}</h1><p class="pix-amount">{amount}</p>{status}
 {qr}<label>Pix copia e cola<textarea id="pix-code" readonly>{code}</textarea></label><button id="pix-copy" type="button">Copiar código Pix</button>
 <p class="pix-note">Pague no app do seu banco. A confirmação é automática e chega no seu WhatsApp ou Telegram.</p><p class="pix-foot">Favorecido: {name}</p></main><script src="/static/shelby-play/pix.js?v=2.4.0"></script></body></html>'''
 
@@ -432,7 +432,7 @@ def register(app, require_admin):
             charge = c.execute('SELECT * FROM pix_charges WHERE public_token=?', (token,)).fetchone()
             if not charge:
                 raise HTTPException(404, 'Cobrança não encontrada')
-            name = setting(c, 'pix_name') or 'Shelby Play'
+            name = setting(c, 'pix_name') or 'Shelby Systems'
         paid = charge['status'] == 'paid'
         expired = charge['status'] in ('expired', 'cancelled', 'replaced') or (charge['status'] == 'pending' and charge['expires'] < time.time())
         status = '<p class="pix-status ok">✅ Pagamento confirmado</p>' if paid else '<p class="pix-status off">Este código expirou. Volte ao chat e gere um novo.</p>' if expired else f'<p class="pix-status">Válido até {datetime.fromtimestamp(charge["expires"], TZ).strftime("%d/%m %H:%M")}</p>'

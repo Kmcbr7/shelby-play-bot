@@ -9,7 +9,7 @@ def notify(c, subject, detail):
     audit(c, 'system', 'notification', subject[:150])
     peer = setting(c, 'admin_telegram_peer')
     if peer and peer.lstrip('-').isdigit():
-        queue(c, 'telegram', peer, '🔔 Shelby Play\n'+subject+'\n\n'+detail)
+        queue(c, 'telegram', peer, '🔔 Shelby Systems\n'+subject+'\n\n'+detail)
 
 def _route(c, channel, peer):
     """Prefixo de conexão do WhatsApp para os avisos e o número conectado a ela.
@@ -57,7 +57,7 @@ def notice_text(c, ticket, update=False):
     name,phone=_ticket_identity(c,ticket)
     tid=ticket['id']
     offline=bool(ticket['offline'])
-    title=f'🔔 *Shelby Play · {"Novo recado no atendimento" if update else "Atendimento humano"} #{tid}*'
+    title=f'🔔 *Shelby Systems · {"Novo recado no atendimento" if update else "Atendimento humano"} #{tid}*'
     lines=[title]
     if offline:
         lines.append('🌙 *Fora do horário* — a equipe estava offline; o cliente deixou recado.')

@@ -14,7 +14,7 @@ from .db import setting, queue, audit
 DEFAULT_RESOLVED_MESSAGE=(
     '✅ *Atendimento finalizado*\n\n'
     'Olá, {nome}! Sua solicitação foi concluída pela nossa equipe.\n'
-    'Obrigado por escolher a Shelby Play. Foi um prazer atender você! 💙\n\n'
+    'Obrigado por escolher a Shelby Systems. Foi um prazer atender você! 💙\n\n'
     'Se precisar de algo mais, é só enviar *menu* que o Shelby, nosso assistente virtual, está pronto para ajudar.'
 )
 

@@ -17,4 +17,4 @@ def test_studio_default_welcome_uses_time_emoji():
 
 def test_whatsapp_menu_has_no_brand_header():
     js = open('workers/whatsapp/index.js', encoding='utf-8').read()
-    assert "title:'Shelby Play'" not in js
+    assert "title:'Shelby Systems'" not in js

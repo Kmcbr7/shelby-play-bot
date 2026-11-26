@@ -214,7 +214,7 @@ def test_premium_render_pacing_warmup_and_score():
  for _ in range(20):assert 60<=pace(60,True)<=96
  assert pace(60,False)==60
  now=time.time();assert warmup_limit({'marketing_since':now},now)==20 and warmup_limit({'marketing_since':now-2*86400},now)==50
- assert delivery_score('{Oi|Olá} {primeiro_nome}, chegou a nova grade do Shelby Play. Quer conhecer?')['score']>=85
+ assert delivery_score('{Oi|Olá} {primeiro_nome}, chegou a nova grade do Shelby Systems. Quer conhecer?')['score']>=85
  assert delivery_score('GRÁTIS!!! CLIQUE AQUI bit.ly/x http://a http://b')['score']<50
 
 def test_premium_schedule_flags_and_personalized_claim():

@@ -25,7 +25,7 @@ OTP_ATTEMPTS = 5
 OTP_COOLDOWN = 60
 OTP_PER_PHONE_HOUR = 5
 OTP_PER_IP_HOUR = 15
-GENERIC = 'Se este número tiver cadastro na Shelby Play, você receberá um código de 6 dígitos no WhatsApp (ou Telegram) em instantes.'
+GENERIC = 'Se este número tiver cadastro na Shelby Systems, você receberá um código de 6 dígitos no WhatsApp (ou Telegram) em instantes.'
 STATUSES = {'awaiting_payment': 'Aguardando Pix', 'review': 'Aguardando conferência', 'paid': 'Pagamento confirmado',
             'fulfilled': 'Entregue', 'cancelled': 'Cancelado'}
 
@@ -121,7 +121,7 @@ def request_otp(c, raw_phone, ip=''):
     if customer:
         channel, peer = delivery_target(c, customer)
         if channel:
-            queue(c, channel, peer, f'🔐 Seu código de acesso à Área do Cliente Shelby Play: {code}\n\nVálido por 5 minutos. Não compartilhe este código com ninguém, nem com a nossa equipe.')
+            queue(c, channel, peer, f'🔐 Seu código de acesso à Área do Cliente Shelby Systems: {code}\n\nVálido por 5 minutos. Não compartilhe este código com ninguém, nem com a nossa equipe.')
             audit(c, 'cliente', 'client_otp_sent', f'{customer["id"]}:{channel}')
     return {'ok': True, 'message': GENERIC}
 
@@ -242,7 +242,7 @@ def renew(c, customer, plan_id):
     result = {'order': order['id'], 'amount': order['amount'], 'plan': f'{plan["tier"]} · {plan["devices"]} dispositivo(s) · {plan["days"]} dias'}
     if automatic_enabled(c):
         try:
-            charge = charge_for_order(c, order, customer, f'Shelby Play pedido {order["id"]}')
+            charge = charge_for_order(c, order, customer, f'Shelby Systems pedido {order["id"]}')
             return {**result, 'mode': 'auto', 'copy_paste': charge['copy_paste'], 'qr_base64': charge['qr_base64'],
                     'expires': charge['expires'], 'minutes': expiration_minutes(c)}
         except Exception as exc:

@@ -1,4 +1,4 @@
-/* Shelby Play Bot 2.5.0 · Estúdio do Bot + Área do Cliente (administração). */
+/* Shelby Systems 2.5.0 · Estúdio do Bot + Área do Cliente (administração). */
 icons.studio='M4 20h4L19 9l-4-4L4 16z M14 6l4 4 M3 3l2 2 M21 3l-2 2';
 icons.portal='M4 4h16v12H4z M8 20h8 M12 16v4 M9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0';
 pageIcons.studio='studio';pageIcons.portal='portal';
@@ -10,7 +10,7 @@ titles.portal=['Área do Cliente','Portal com login por código, renovação via
 
 const SB={data:null,cfg:{steps:{}},step:'welcome',scope:'todos',dirty:false,sim:null,simDraft:true};
 const SB_SCOPE_LABEL={todos:'Todos',novo:'Novo',ativo:'Ativo',vencido:'Vencido',teste:'Teste',whatsapp:'WhatsApp',telegram:'Telegram'};
-const SB_SAMPLE={nome:'Maria Silva',primeiro_nome:'Maria',plano:'Premium',vencimento:'15/11/2026',valor:'R$ 35,00',link_area_cliente:location.origin+'/cliente',saudacao:'Boa noite',pedido:'1024',detalhes:'📺 Premium · 2 dispositivos · 30 dias',horario:'Nossa equipe atende agora.',aviso_master:'',chave_pix:'pix@shelbyplay.com',favorecido:'Shelby Play',instituicao:'Banco',situacao:'Ativo',dispositivos:'2'};
+const SB_SAMPLE={nome:'Maria Silva',primeiro_nome:'Maria',plano:'Premium',vencimento:'15/11/2026',valor:'R$ 35,00',link_area_cliente:location.origin+'/cliente',saudacao:'Boa noite',pedido:'1024',detalhes:'📺 Premium · 2 dispositivos · 30 dias',horario:'Nossa equipe atende agora.',aviso_master:'',chave_pix:'pix@shelbyplay.com',favorecido:'Shelby Systems',instituicao:'Banco',situacao:'Ativo',dispositivos:'2'};
 const sbFmt=t=>esc(t).replace(/\*([^*\n]+)\*/g,'<b>$1</b>').replace(/_([^_\n]+)_/g,'<i>$1</i>').replace(/\n/g,'<br>');
 const sbRender=t=>String(t).replace(/\{([a-z_]+)\}/g,(m,k)=>k in SB_SAMPLE?SB_SAMPLE[k]:m);
 function sbScopeData(step=SB.step,scope=SB.scope){return ((SB.cfg.steps[step]||{})[scope])||{text:null,buttons:{}};}
@@ -28,12 +28,12 @@ async function studioPage(){
  <div class="sb-actions"><button class="ghost" id="sb-save">Salvar rascunho</button><button class="ghost" id="sb-sim-open">${svg('chat')} Simular conversa</button><button class="primary" id="sb-publish">Publicar</button></div></section>
  <div class="sb-grid"><div class="sb-steps" role="navigation" aria-label="Etapas">${Object.entries(SB.data.steps).map(([k,s])=>`<button data-sb-step="${k}" class="${k===SB.step?'active':''}"><span>${esc(s.label)}</span>${SB.cfg.steps[k]?'<i title="Personalizada"></i>':''}</button>`).join('')}</div>
  <div class="sb-editor" id="sb-editor"></div>
- <div class="sb-preview"><div class="sb-phone"><header><span class="sb-avatar">S</span><div><strong>Shelby Play</strong><small>online</small></div></header><div class="sb-chat" id="sb-preview"></div></div><p class="sb-note">Prévia com dados de exemplo. Botões acima de 24 caracteres podem ser cortados nas listas do WhatsApp.</p></div></div>
+ <div class="sb-preview"><div class="sb-phone"><header><span class="sb-avatar">S</span><div><strong>Shelby Systems</strong><small>online</small></div></header><div class="sb-chat" id="sb-preview"></div></div><p class="sb-note">Prévia com dados de exemplo. Botões acima de 24 caracteres podem ser cortados nas listas do WhatsApp.</p></div></div>
  <section class="ui-surface sb-history"><div class="ui-section-head"><div><span class="ui-eyebrow">VERSÕES</span><h3>Histórico de publicações</h3></div>${SB.data.published?'<button class="ghost danger" id="sb-unpublish">Voltar ao fluxo padrão</button>':''}</div>
  ${SB.data.history.length?`<div class="sb-versions">${SB.data.history.map(v=>`<div class="sb-version"><span class="sb-pill ${v.status==='published'?'live':'default'}">#${v.id} · ${v.status==='published'?'Publicada':'Arquivada'}</span><span>${new Date((v.published||v.created)*1000).toLocaleString('pt-BR')}</span><small>${esc(v.note||'Sem observação')} · ${Object.keys(v.config.steps||{}).length} etapa(s)</small>${v.status!=='published'?`<button class="ghost" data-sb-rollback="${v.id}">Restaurar</button>`:''}</div>`).join('')}</div>`:'<p class="ui-muted">Nenhuma versão publicada ainda. Enquanto isso, o bot usa o fluxo padrão.</p>'}</section>
  <dialog id="sb-sim" class="sb-sim"><div class="sb-sim-head"><div><span class="ui-kicker">SIMULADOR</span><h3>Converse com o bot em ambiente isolado</h3><p>Banco de testes separado. Nenhuma mensagem é enviada a clientes, nenhum Pix real é gerado.</p></div><button class="ghost" id="sb-sim-close" aria-label="Fechar">✕</button></div>
  <div class="sb-sim-controls"><label>Público<select id="sb-sim-seg">${SB.data.segments.map(s=>`<option value="${s}">${SB_SCOPE_LABEL[s]}</option>`).join('')}</select></label><label>Canal<select id="sb-sim-ch"><option value="whatsapp">WhatsApp</option><option value="telegram">Telegram</option></select></label><label class="sb-check"><input type="checkbox" id="sb-sim-draft" checked> Usar alterações do editor</label><button class="primary" id="sb-sim-start">Reiniciar</button></div>
- <div class="sb-phone sb-sim-phone"><header><span class="sb-avatar">S</span><div><strong>Shelby Play</strong><small id="sb-sim-info">simulação</small></div></header><div class="sb-chat" id="sb-sim-chat"></div><form id="sb-sim-form" class="sb-sim-input"><input id="sb-sim-text" placeholder="Digite como cliente…" autocomplete="off" maxlength="500"><button class="primary" aria-label="Enviar">➤</button></form></div></dialog>`;
+ <div class="sb-phone sb-sim-phone"><header><span class="sb-avatar">S</span><div><strong>Shelby Systems</strong><small id="sb-sim-info">simulação</small></div></header><div class="sb-chat" id="sb-sim-chat"></div><form id="sb-sim-form" class="sb-sim-input"><input id="sb-sim-text" placeholder="Digite como cliente…" autocomplete="off" maxlength="500"><button class="primary" aria-label="Enviar">➤</button></form></div></dialog>`;
  sbEditor();
 }
 function sbEditor(){

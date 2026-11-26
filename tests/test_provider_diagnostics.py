@@ -114,7 +114,7 @@ Equipe Power'''
     for expected in ['DEMO_USER_229','DEMO_PASS_229','3 MESES COMPLETO S/ ADULTO','Conexões: 2','DNS XCIPTV','http://iptv.example.invalid:80','http://player.example.invalid','https://play.google.com/store/apps/details?id=demo.player','Código Downloader - 1234567','Magictv Player']:
         assert expected in clean
     assert expires.startswith('2027-01-04T18:05:39')
-    assert 'Equipe Shelby Play' in clean and '*' not in clean
+    assert 'Equipe Shelby Systems' in clean and '*' not in clean
     assert parse_response({'message':text},'json',cfg())==(clean,expires)
 
 

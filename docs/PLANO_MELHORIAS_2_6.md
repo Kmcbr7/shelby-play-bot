@@ -1,8 +1,8 @@
-# Plano de melhorias Shelby Play
+# Plano de melhorias Shelby Systems
 
 ## Objetivo
 
-Evoluir o painel e a operação do Shelby Play sem quebrar os fluxos existentes de WhatsApp, Telegram, testes, pedidos, atendimento e marketing.
+Evoluir o painel e a operação do Shelby Systems sem quebrar os fluxos existentes de WhatsApp, Telegram, testes, pedidos, atendimento e marketing.
 
 ## Fase 1 — Operação e experiência
 

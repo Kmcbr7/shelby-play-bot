@@ -2,7 +2,7 @@
 async function refreshProfile(){
  const p=await api('/api/profile');
  document.querySelector('.header-account strong').textContent=p.name;
- document.querySelector('.header-account small').textContent='MASTER · SHELBY PLAY';
+ document.querySelector('.header-account small').textContent='MASTER · SHELBY SYSTEMS';
  document.querySelector('.account-dropdown-heading strong').textContent=p.name;
  document.querySelector('.account-dropdown-heading small').textContent='Conta Master · Acesso administrativo';
  const initials=p.name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join('').toUpperCase();
