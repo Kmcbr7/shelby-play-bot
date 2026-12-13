@@ -42,7 +42,13 @@ _PLANS_BACK = ['plans', '↩️ Voltar aos planos']
 STEPS = {
     'welcome': {'label': 'Boas-vindas / Menu principal', 'hideable': True,
                 'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.\n\n{aviso_master}Como posso ajudar?',
-                'buttons': [['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['client_area', '👤 Área do Cliente'], ['renew', '🔄 Renovar acesso'], ['apps', '📲 Apps premium'], ['support', '🛠 Suporte']]},
+                'buttons': [['products', '🛍️ Produtos'], ['services', '💼 Serviços'], ['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']]},
+    'products': {'label': 'Produtos', 'text': '🛍️ Produtos\nEscolha uma categoria:',
+                 'buttons': [['apps', '📺 App TV'], ['modified_apps', '🛠️ Apps modificados'], ['ready_flows', '🔄 Fluxos prontos'], ['courses_ebooks', '🎓 Cursos e eBooks'], ['ai_prompts', '🤖 Prompts para IA'], ['scripts', '💻 Scripts'], _BACK]},
+    'services': {'label': 'Serviços', 'text': '💼 Serviços\nEscolha o que você precisa:',
+                 'buttons': [['tv_services', '📺 Serviços TV'], ['programming', '💻 Programação'], ['development', '🌐 Desenvolvimento'], ['web_design', '🎨 Web Design'], ['automation', '🤖 Bots e automações'], ['pc_maintenance', '🖥️ Manutenção de PC'], ['other_service', '🧩 Outro serviço'], _BACK]},
+    'tv_services': {'label': 'Serviços TV', 'text': '📺 Serviços TV\nEscolha uma opção:',
+                    'buttons': [['trial_start', '📺 TV Live'], ['plans', '💳 Planos'], ['client_shortcut', '👤 Sou cliente'], ['support', '🛠️ Suporte ao cliente'], _BACK]},
     'about': {'label': 'Conhecer a Shelby Play',
               'text': '✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n{horario}',
               'buttons': [_BACK]},
@@ -69,7 +75,7 @@ STEPS = {
                'text': '✅ Solicitação #{pedido} registrada. Nossa equipe continuará o atendimento nesta conversa.\n{horario}',
                'buttons': []},
     'expired': {'label': 'Etapa expirada', 'text': 'Essa etapa expirou. Escolha uma opção para continuar.',
-                'buttons': [['trial_start', '🎁 Experimentar'], ['plans', '💳 Planos e contratação'], ['client_area', '👤 Área do Cliente'], ['renew', '🔄 Renovar acesso'], ['apps', '📲 Apps premium'], ['support', '🛠 Suporte']]},
+                'buttons': [['products', '🛍️ Produtos'], ['services', '💼 Serviços'], ['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']]},
 }
 
 # Configuração em teste (simulador). Quando definida, substitui a publicada.

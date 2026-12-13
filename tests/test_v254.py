@@ -300,8 +300,9 @@ def test_client_suggestion_points_to_client_area_and_greetings_stay_menu():
 # ------------------------------------------------------------------ D · menu principal
 
 def test_main_menu_order_pitch_and_about_still_works():
-    assert [a for a, _ in HOME] == ['trial_start', 'plans', 'client_area', 'renew', 'apps', 'support']
-    assert dict(HOME)['apps'] == '📲 Apps premium'
+    assert [a for a, _ in HOME] == ['products', 'services', 'client_area', 'support']
+    assert dict(HOME)['products'] == '🛍️ Produtos'
+    assert dict(HOME)['services'] == '💼 Serviços'
     with db() as c:
         enable(c)
         ev(c, action='home')
@@ -373,7 +374,8 @@ def test_trial_lists_only_free_apps_and_no_license_price():
         ev(c, action='have_app')
         ev(c, action='other_app')
         ev(c, 'App Pago')
-        assert 'App Pago' in texts(c)[-1] and 'R$' not in texts(c)[-1] and '50,00' not in texts(c)[-1]
+        assert 'não participa do TV Live' in texts(c)[-1]
+        assert 'App TV' in texts(c)[-1] and 'R$' not in texts(c)[-1] and '50,00' not in texts(c)[-1]
 
 
 # ------------------------------------------------------------------ G · comandos Master

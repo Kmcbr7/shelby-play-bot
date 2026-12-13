@@ -31,7 +31,7 @@ def test_about_only_back_and_direct_test_on_home():
         assert [o[0] for o in p['options']]==['home']
         assert 'grupo de suporte' in p['text'] and 'Domingo' in p['text']
         _,p=call(c,'home')
-        assert 'trial_start' in [o[0] for o in p['options']]
+        assert [o[0] for o in p['options']]==['products','services','client_area','support']
 
 def test_summary_direct_choices_and_device_sequence():
     with db() as c:
@@ -162,7 +162,7 @@ def test_animated_welcome_only_on_opening_and_keeps_menu_and_trial_rules():
     with db() as c:
         call(c,'home',channel='telegram',peer='12345')
         payloads=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox ORDER BY id')]
-        assert payloads[0]['media']=='welcome' and payloads[1]['options'][0][0]=='trial_start'  # v2.5.4: menu sem 'Conhecer'
+        assert payloads[0]['media']=='welcome' and payloads[1]['options'][0][0]=='products'
         lines=payloads[1]['text'].splitlines()
         assert lines[0].split(' ')[0] in ('☀️','🌤️','🌙') and lines[0].endswith('Teste!')
         assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Play.'
@@ -190,7 +190,7 @@ def test_whatsapp_keeps_text_menu_without_animation_even_after_inactivity():
             call(c,'home')
             c.execute('UPDATE conversations SET last_seen=?',(time.time()-601,))
         payloads=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox')]
-        assert len(payloads)==2 and all('media' not in p and p['options'][0][0]=='trial_start' for p in payloads)
+        assert len(payloads)==2 and all('media' not in p and p['options'][0][0]=='products' for p in payloads)
         assert all(p['text'].splitlines()[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Play.' for p in payloads)
 
 

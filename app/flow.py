@@ -25,10 +25,61 @@ def greeting_parts(hour):
     if 12<=hour<18: return '🌤️','Boa tarde'
     return '🌙','Boa noite'
 
-# v2.5.4: "Conhecer a Shelby Play" saiu do menu (a ação 'about' continua funcionando) e entrou a Área do Cliente.
-HOME = [['trial_start','🎁 Experimentar'],['plans','💳 Planos e contratação'],['client_area','👤 Área do Cliente'],['renew','🔄 Renovar acesso'],['apps','📲 Apps premium'],['support','🛠 Suporte']]
-PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
 BACK = ['home','↩️ Menu principal']
+# Menu comercial reorganizado. Os identificadores dos fluxos antigos são preservados
+# para manter a segmentação de teste, planos, renovação, apps e suporte.
+HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
+PRODUCTS = [['apps','📺 App TV'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],BACK]
+SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],BACK]
+TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],['support','🛠️ Suporte ao cliente'],BACK]
+PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],['services','↩️ Serviços'],BACK]
+DEVELOPMENT = [['svc_development:system','⚙️ Sistemas e plataformas'],['svc_development:mobile','📱 Aplicativos mobile'],['svc_development:backend','🧠 Back-end e APIs'],['svc_development:frontend','🖥️ Front-end e painéis'],['svc_development:integration','🔗 Integrações de sistemas'],['svc_development:custom','🧩 Desenvolvimento personalizado'],['services','↩️ Serviços'],BACK]
+WEB_DESIGN = [['svc_web_design:landing','🚀 Landing pages'],['svc_web_design:website','🌐 Sites institucionais'],['svc_web_design:store','🛍️ Lojas virtuais'],['svc_web_design:visual','🎨 Identidade visual'],['svc_web_design:responsive','📱 Design responsivo'],['svc_web_design:custom','🧩 Projeto personalizado'],['services','↩️ Serviços'],BACK]
+AUTOMATION = [['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],['services','↩️ Serviços'],BACK]
+PC_MAINTENANCE = [['svc_pc_maintenance:diagnosis','🔎 Diagnóstico e orçamento'],['svc_pc_maintenance:format','💾 Formatação e instalação'],['svc_pc_maintenance:optimization','⚡ Otimização do computador'],['svc_pc_maintenance:network','🌐 Rede e conectividade'],['svc_pc_maintenance:security','🛡️ Segurança e limpeza'],['svc_pc_maintenance:remote','🖥️ Suporte remoto'],['services','↩️ Serviços'],BACK]
+OTHER_SERVICE = [['svc_other_service:consulting','💡 Consultoria'],['svc_other_service:setup','⚙️ Configuração'],['svc_other_service:technical','🛠️ Suporte técnico'],['svc_other_service:project','📋 Projeto sob medida'],['svc_other_service:partnership','🤝 Parcerias'],['svc_other_service:custom','🧩 Outro serviço'],['services','↩️ Serviços'],BACK]
+SERVICE_MENUS = {'programming': PROGRAMMING, 'development': DEVELOPMENT, 'web_design': WEB_DESIGN, 'automation': AUTOMATION, 'pc_maintenance': PC_MAINTENANCE, 'other_service': OTHER_SERVICE}
+SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'pc_maintenance':'🖥️ Manutenção de PC', 'other_service':'🧩 Outro serviço'}
+SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in menu if key.startswith('svc_')}
+SERVICE_DETAILS = {
+    'svc_programming:python':'Desenvolvimento em Python, scripts e ferramentas sob medida.',
+    'svc_programming:web':'Criação e manutenção de sistemas web para sua operação.',
+    'svc_programming:api':'Conexão entre sistemas, serviços externos e APIs.',
+    'svc_programming:database':'Estruturação, consultas, correções e organização de bancos de dados.',
+    'svc_programming:fix':'Análise de erros, ajustes e melhorias em projetos existentes.',
+    'svc_programming:custom':'Explique sua ideia e receba uma orientação para o desenvolvimento.',
+    'svc_development:system':'Sistemas completos para processos, clientes e operações.',
+    'svc_development:mobile':'Aplicativos e experiências para celulares e tablets.',
+    'svc_development:backend':'Serviços de back-end, regras de negócio e APIs.',
+    'svc_development:frontend':'Interfaces, painéis administrativos e experiências digitais.',
+    'svc_development:integration':'Integração entre plataformas, bancos e serviços.',
+    'svc_development:custom':'Desenvolvimento de uma solução conforme sua necessidade.',
+    'svc_web_design:landing':'Landing pages profissionais para apresentar e vender produtos ou serviços.',
+    'svc_web_design:website':'Sites institucionais modernos, responsivos e organizados.',
+    'svc_web_design:store':'Estrutura visual para lojas, catálogos e vendas online.',
+    'svc_web_design:visual':'Organização visual, cores, tipografia e identidade da marca.',
+    'svc_web_design:responsive':'Layout adaptado para celular, tablet e computador.',
+    'svc_web_design:custom':'Design pensado para o objetivo específico do seu projeto.',
+    'svc_automation:whatsapp':'Automação de atendimento, menus, respostas e processos no WhatsApp.',
+    'svc_automation:typebot':'Fluxos Typebot para atendimento, captação e organização de clientes.',
+    'svc_automation:n8n':'Workflows n8n, integrações e tarefas executadas automaticamente.',
+    'svc_automation:ai':'IA para responder, classificar, orientar e encaminhar atendimentos.',
+    'svc_automation:workflow':'Automação de rotinas e comunicação entre ferramentas.',
+    'svc_automation:custom':'Automação planejada para o seu processo específico.',
+    'svc_pc_maintenance:diagnosis':'Avaliação do problema e orientação do serviço necessário.',
+    'svc_pc_maintenance:format':'Formatação, instalação e configuração do sistema.',
+    'svc_pc_maintenance:optimization':'Melhoria de desempenho, inicialização e organização do computador.',
+    'svc_pc_maintenance:network':'Configuração e diagnóstico de rede, Wi-Fi e conexão.',
+    'svc_pc_maintenance:security':'Limpeza, atualização e orientações básicas de segurança.',
+    'svc_pc_maintenance:remote':'Atendimento remoto conforme a disponibilidade e o problema.',
+    'svc_other_service:consulting':'Conversa inicial para entender a melhor solução para o seu caso.',
+    'svc_other_service:setup':'Configuração de ferramentas, contas e recursos digitais.',
+    'svc_other_service:technical':'Ajuda técnica para uma necessidade que não esteja nas categorias.',
+    'svc_other_service:project':'Organização de uma demanda completa sob medida.',
+    'svc_other_service:partnership':'Converse sobre uma parceria ou trabalho conjunto.',
+    'svc_other_service:custom':'Descreva o que você precisa e a equipe analisará.',
+}
+PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
 PLANS_BACK = ['plans','↩️ Voltar aos planos']
 BRANDS = ['Samsung','LG','TCL','Philips','AOC','Sony','Hisense','Outra marca']
 PERIODS = {30:'30 dias',90:'3 meses',180:'6 meses',365:'12 meses'}
@@ -323,7 +374,7 @@ def handle(c,event):
         aid=state.get('trial_app_id')
         if aid:
             a=c.execute('SELECT * FROM apps WHERE id=? AND active=1',(aid,)).fetchone()
-            if not a or not app_matches(a,device,state.get('brand',''),state.get('platform','')):
+            if not a or a['license_type']=='paid' or not app_matches(a,device,state.get('brand',''),state.get('platform','')):
                 return False
         return bool(state.get('trial_started') and state.get('app_name') and
                     ((device=='tv' and state.get('brand') in BRANDS) or
@@ -523,7 +574,7 @@ def handle(c,event):
 
     if customer and phone and state.get('pending') and not action:
         action=state.pop('pending')
-    if action in ['home','plans','renew','apps','support','about','client_area'] or action.startswith('ca_'):
+    if action in ['home','products','services','tv_services','plans','renew','apps','support','about','client_area','client_shortcut','programming','development','web_design','automation','pc_maintenance','other_service','modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts'] or action.startswith('ca_'):
         state.pop('await',None)
         state.pop('pending',None)
     awaiting=state.get('await')
@@ -612,6 +663,30 @@ def handle(c,event):
         greeting_emoji,greeting=greeting_parts(h)
         display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
         send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n{PITCH}\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
+    elif action=='products':
+        send('🛍️ Produtos\nEscolha uma categoria:',PRODUCTS,key='products')
+    elif action=='services':
+        send('💼 Serviços\nEscolha o que você precisa:',SERVICES,key='services')
+    elif action=='tv_services':
+        send('📺 Serviços TV\nEscolha uma opção:',TV_SERVICES,key='tv_services')
+    elif action=='client_shortcut':
+        if customer and customer['ever_client']:
+            client_area('client_area')
+        else:
+            send('🔒 Esta opção é exclusiva para clientes com cadastro ativo.\n\nSe você já contratou, use o mesmo contato da compra ou fale com a equipe.',[['plans','💳 Planos e contratação'],['support:human','👤 Falar com atendente'],['tv_services','↩️ Serviços TV'],BACK])
+    elif action in ['modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts']:
+        labels={'modified_apps':'🛠️ Apps modificados','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
+        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[['support:human','👤 Falar com atendente'],['products','↩️ Produtos'],BACK])
+    elif action in ['programming','development','web_design','automation','pc_maintenance','other_service']:
+        send(f'{SERVICE_LABELS[action]}\n\nEscolha o tipo de serviço que você procura:',SERVICE_MENUS[action],key='services')
+    elif action in SERVICE_ITEMS:
+        label=SERVICE_ITEMS[action]
+        detail=SERVICE_DETAILS[action]
+        category=action.split(':',1)[0].replace('svc_','')
+        # A IA faz a triagem comercial e técnica primeiro; a equipe entra somente
+        # quando o escopo estiver claro ou a solicitação exigir desenvolvimento.
+        question=f'Quero solicitar o serviço {label}. {detail} Ainda preciso explicar melhor o que desejo.'
+        start_ai(question,f'Solicitação de serviço · {SERVICE_LABELS[category]}',f'Cliente selecionou {label}: {detail}')
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
@@ -813,7 +888,7 @@ def handle(c,event):
         send('📺 Vamos preparar sua TV '+state['brand']+'\nVocê já tem um aplicativo instalado?', [['have_app','✅ Já tenho aplicativo'],['install_app','📥 Preciso instalar'],['trialdevice:tv','↩️ Voltar às marcas'],BACK])
     elif action in ['have_app','install_app']:
         state['installing']=action=='install_app'
-        # v2.5.4: no teste grátis só aparecem aplicativos gratuitos; pagos ficam em 📲 Apps premium.
+        # TV Live oferece somente aplicativos gratuitos/configurados para teste.
         apps=[a for a in c.execute('SELECT * FROM apps WHERE active=1 AND coalesce(license_type,"paid")!="paid" ORDER BY name') if app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))]
         opts=[[f'trialapp:{a["id"]}','📲 '+a['name']] for a in apps]
         if state.get('trial_device')=='tv' and state.get('brand')=='TCL':
@@ -843,7 +918,7 @@ def handle(c,event):
     elif action in ['magic_app','android_app'] or action.startswith('trialapp:'):
         a=None if action in ['magic_app','android_app'] else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
         builtin=(action=='magic_app' and state.get('trial_device')=='tv' and state.get('brand')=='TCL') or (action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
-        if (a and app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))) or builtin:
+        if (a and a['license_type']!='paid' and app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))) or builtin:
             state['app_name']=a['name'] if a else 'MagicTV Player' if action=='magic_app' else 'Power Smarters V3'
             state['trial_app_id']=a['id'] if a else None
             state.pop('await',None)
@@ -853,9 +928,6 @@ def handle(c,event):
                 message+='Abra a loja oficial do aparelho, pesquise o nome acima, confira o desenvolvedor e a compatibilidade, selecione Instalar e abra o aplicativo. Se não encontrar, solicite ajuda.\n'
             if a:
                 message+=a['instructions']+'\n'
-                if a['license_type']=='paid':
-                    # Sem preço de licença no fluxo de teste (v2.5.4); a ativação paga fica em 📲 Apps premium.
-                    message+='\nEste aplicativo tem licença própria, separada do serviço Shelby Play. Confira a avaliação gratuita no próprio app.\n'
             elif action=='magic_app':
                 message+='Para TV TCL com Google Play. Após gerar o teste, insira o usuário e a senha recebidos. A disponibilidade e eventual licença devem ser conferidas na loja.\n'
             else:
@@ -866,6 +938,9 @@ def handle(c,event):
                 opts.append([url,'🛍 Abrir na loja'])
             opts.extend([['app_ready','✅ Instalei, escolher teste' if state.get('installing') else '✅ Escolher teste'],['install_human','👤 Preciso de ajuda para instalar'],['install_app','↩️ Voltar aos aplicativos'],BACK])
             send(message,opts)
+        else:
+            state.pop('await',None)
+            send('📲 Esse aplicativo não participa do TV Live gratuito.\n\nAplicativos pagos ficam em 🛍️ Produtos → 📺 App TV, onde você pode consultar a ativação e a licença.',[['apps','🛍️ Ver App TV'],['install_app','↩️ Aplicativos gratuitos'],BACK])
     elif action=='app_ready':
         trial_menu()
     elif action.startswith('trial_modes:'):
