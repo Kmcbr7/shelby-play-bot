@@ -55,10 +55,10 @@ def renewal_text(name, stage, expires_label):
     first = (name or '').split()[0] if name else ''
     hello = f'Olá, {first}! ' if first else 'Olá! '
     if stage == 'd3':
-        return f'⏰ {hello}Seu plano Shelby Flow vence em 3 dias ({expires_label}).\n\nRenove agora pelo Pix e continue assistindo sem interrupção.'
+        return f'⏰ {hello}Seu plano Shelby Systems vence em 3 dias ({expires_label}).\n\nRenove agora pelo Pix e continue assistindo sem interrupção.'
     if stage == 'd1':
-        return f'⏰ {hello}Seu plano Shelby Flow vence amanhã ({expires_label}).\n\nRenove agora e evite ficar sem acesso.'
-    return f'🔒 {hello}Seu plano Shelby Flow venceu ({expires_label}).\n\nRenove em poucos segundos pelo Pix e volte a assistir hoje mesmo.'
+        return f'⏰ {hello}Seu plano Shelby Systems vence amanhã ({expires_label}).\n\nRenove agora e evite ficar sem acesso.'
+    return f'🔒 {hello}Seu plano Shelby Systems venceu ({expires_label}).\n\nRenove em poucos segundos pelo Pix e volte a assistir hoje mesmo.'
 
 
 def send_renewal_reminders(now=None, limit=25):
@@ -147,7 +147,7 @@ def send_backup_telegram(path):
         return 'skipped'
     if path.stat().st_size > 45 * 1024 * 1024:
         return 'too_large'
-    caption = f'🗄️ Backup Shelby Flow · {datetime.now(TZ).strftime("%d/%m/%Y %H:%M")}\nGuarde também o .env (ENCRYPTION_KEY). Sem ele os segredos não podem ser lidos.'
+    caption = f'🗄️ Backup Shelby Systems · {datetime.now(TZ).strftime("%d/%m/%Y %H:%M")}\nGuarde também o .env (ENCRYPTION_KEY). Sem ele os segredos não podem ser lidos.'
     with open(path, 'rb') as fh:
         r = httpx.post(f'https://api.telegram.org/bot{token}/sendDocument', data={'chat_id': peer, 'caption': caption}, files={'document': (path.name, fh, 'application/gzip')}, timeout=60)
     return 'sent' if r.status_code < 300 and r.json().get('ok') else f'http_{r.status_code}'

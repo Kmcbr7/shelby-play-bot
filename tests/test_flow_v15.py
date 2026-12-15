@@ -165,8 +165,8 @@ def test_animated_welcome_only_on_opening_and_keeps_menu_and_trial_rules():
         assert payloads[0]['media']=='welcome' and payloads[1]['options'][0][0]=='products'
         lines=payloads[1]['text'].splitlines()
         assert lines[0].split(' ')[0] in ('☀️','🌤️','🌙') and lines[0].endswith('Teste!')
-        assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Flow.'
-        # v2.5.4: uma linha de apresentação da Shelby Flow no lugar do botão "Conhecer".
+        assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Systems.'
+        # v2.5.4: uma linha de apresentação da Shelby Systems no lugar do botão "Conhecer".
         assert lines[2].startswith('📺') and lines[3]=='' and lines[4]=='Como posso ajudar?'
         assert len(payloads[0]['media_id'])==32
         call(c,'about',channel='telegram',peer='12345');call(c,'home',channel='telegram',peer='12345');call(c,'home',channel='telegram',peer='12345')
@@ -191,7 +191,7 @@ def test_whatsapp_keeps_text_menu_without_animation_even_after_inactivity():
             c.execute('UPDATE conversations SET last_seen=?',(time.time()-601,))
         payloads=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox')]
         assert len(payloads)==2 and all('media' not in p and p['options'][0][0]=='products' for p in payloads)
-        assert all(p['text'].splitlines()[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Flow.' for p in payloads)
+        assert all(p['text'].splitlines()[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Systems.' for p in payloads)
 
 
 @__import__('pytest').mark.parametrize('channel,peer',[('whatsapp',PEER),('telegram','2026')])

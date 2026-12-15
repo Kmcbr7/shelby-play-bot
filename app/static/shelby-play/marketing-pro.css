@@ -1,5 +1,5 @@
 /* Marketing Pro 2.3.0 */
-.mk-hero{position:relative;display:grid;grid-template-columns:1fr auto;gap:24px;padding:28px;border-radius:22px;margin-bottom:20px;overflow:hidden;border:1px solid rgba(232,190,104,.28);background:radial-gradient(120% 140% at 100% 0,rgba(34,211,238,.18),transparent 55%),radial-gradient(90% 120% at 0 100%,rgba(139,92,246,.16),transparent 60%),linear-gradient(135deg,#0b1a3a,#081229)}
+.mk-hero{position:relative;display:grid;grid-template-columns:1fr auto;gap:24px;padding:28px;border-radius:22px;margin-bottom:20px;overflow:hidden;border:1px solid rgba(232,190,104,.28);background:radial-gradient(120% 140% at 100% 0,rgba(34,211,238,.18),transparent 55%),radial-gradient(90% 120% at 0 100%,rgba(34,211,238,.12),transparent 60%),linear-gradient(135deg,#0b1a3a,#081229)}
 .mk-hero:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(232,190,104,.08),transparent);animation:mkSweep 6s linear infinite;pointer-events:none}
 @keyframes mkSweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
 .mk-hero h2{font-size:30px;margin:6px 0 10px;color:#f4f7ff}.mk-hero h2 b{background:linear-gradient(90deg,#f6d38b,#e2a93b);-webkit-background-clip:text;background-clip:text;color:transparent}
@@ -18,7 +18,7 @@
 .mk-shield-item strong{display:block;color:#e8eefc;font-size:14px}.mk-shield-item small{color:#8fa3c8;font-size:12px}
 .mk-accounts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:14px}
 .mk-account{padding:14px;border-radius:12px;background:rgba(8,18,41,.7);border:1px solid rgba(232,190,104,.18)}.mk-account small{color:#8fa3c8}
-.mk-meter{--w:0%;height:6px;border-radius:9px;margin:10px 0 6px;background:linear-gradient(90deg,#22d3ee,#8b5cf6,#f6d38b) 0 0/var(--w) 100% no-repeat,rgba(120,160,230,.15)}
+.mk-meter{--w:0%;height:6px;border-radius:9px;margin:10px 0 6px;background:linear-gradient(90deg,#22d3ee,#1f8aa8,#f6d38b) 0 0/var(--w) 100% no-repeat,rgba(120,160,230,.15)}
 .mk-tokens{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0}.mk-tokens span{color:#8fa3c8;font-size:12px}
 .mk-tokens button{padding:5px 10px;font-size:12px;border-radius:999px;border:1px solid rgba(34,211,238,.35);background:rgba(34,211,238,.08);color:#9be7f5}
 .mk-score{display:flex;gap:14px;align-items:flex-start;padding:14px;border-radius:14px;background:rgba(8,18,41,.7);border:1px solid rgba(120,160,230,.18)}

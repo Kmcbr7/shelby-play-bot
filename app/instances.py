@@ -56,12 +56,12 @@ def marketing_incoming(c,acc,event,peer):
    c.execute('INSERT INTO marketing_consents VALUES(?,?,"opted_in",?,?) ON CONFLICT(customer_id,channel) DO UPDATE SET status="opted_in",source=excluded.source,updated=excluded.updated',(who['customer_id'],acc['channel'],source,time.time()))
    clear_suppression(c,who['customer_id'],acc['channel'])
    audit(c,'cliente','marketing_optin',str(who['customer_id'])+':'+acc['channel'])
-   reply('Autorização registrada para receber promoções da Shelby Flow neste canal. Para cancelar, envie SAIR.')
+   reply('Autorização registrada para receber promoções da Shelby Systems neste canal. Para cancelar, envie SAIR.')
   return True
  if acc['purpose']=='marketing':
   if not c.execute('INSERT OR IGNORE INTO events VALUES(?,?)',(acc['channel'],data['event_id'])).rowcount:return True
   who=c.execute('SELECT 1 FROM identities WHERE channel=? AND peer=?',(acc['channel'],peer)).fetchone()
-  reply('Olá! Este é o canal de novidades da Shelby Flow. Para autorizar promoções, envie QUERO RECEBER. Para cancelar, envie SAIR.'+(' Compartilhe seu próprio contato para se identificar.' if not who else ''),not bool(who))
+  reply('Olá! Este é o canal de novidades da Shelby Systems. Para autorizar promoções, envie QUERO RECEBER. Para cancelar, envie SAIR.'+(' Compartilhe seu próprio contato para se identificar.' if not who else ''),not bool(who))
   return True
  return False
 

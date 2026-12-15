@@ -38,7 +38,7 @@ def reset_payments():
 def enable_mp(c):
     c.execute("INSERT OR REPLACE INTO settings VALUES('mp_access_token',?)", (encrypt('APP_USR-test-token'),))
     c.execute("UPDATE settings SET value='mercadopago' WHERE key='payment_provider'")
-    c.execute("UPDATE settings SET value='Shelby Flow' WHERE key='pix_name'")
+    c.execute("UPDATE settings SET value='Shelby Systems' WHERE key='pix_name'")
 
 
 def fake_create(cfg, order_id, amount, description, email, name):

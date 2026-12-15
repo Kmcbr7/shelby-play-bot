@@ -85,7 +85,7 @@ def main():
             else:
                 secret=pyotp.random_base32()
                 print('Adicione uma conta no seu autenticador com a chave:',secret)
-                print(pyotp.TOTP(secret).provisioning_uri(email,issuer_name='Shelby Flow'))
+                print(pyotp.TOTP(secret).provisioning_uri(email,issuer_name='Shelby Systems'))
                 code=input('Código atual do autenticador: ').strip()
                 if not pyotp.TOTP(secret).verify(code):
                     raise SystemExit('Código incorreto. Nada foi alterado.')

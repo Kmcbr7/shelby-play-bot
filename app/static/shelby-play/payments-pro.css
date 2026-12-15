@@ -1,6 +1,6 @@
 /* Pix automático 2.4.0 */
 .pp-section{background:linear-gradient(160deg,rgba(14,32,66,.96),rgba(7,18,40,.98))!important;border:1px solid rgba(0,229,255,.22)!important;border-radius:22px!important;padding:24px!important;color:#e8f3ff;display:grid;gap:18px}
-.pp-section h3{margin:6px 0 8px;font-size:24px;color:#fff}.pp-section h3 b{background:linear-gradient(90deg,#00e5ff,#a77bff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.pp-section h3{margin:6px 0 8px;font-size:24px;color:#fff}.pp-section h3 b{background:linear-gradient(90deg,#00e5ff,#22d3ee);-webkit-background-clip:text;background-clip:text;color:transparent}
 .pp-section h4{margin:0 0 6px;color:#fff;font-size:16px}.pp-section p{color:#b9cbe4;font-size:13px;line-height:1.5;margin:4px 0}
 .pp-hero{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:center}.pp-kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
 .pp-kpis div{background:rgba(0,229,255,.06);border:1px solid rgba(0,229,255,.18);border-radius:14px;padding:12px}.pp-kpis strong{display:block;font-size:15px;color:#f5c542;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pp-kpis span{font-size:11px;color:#8fa8c8}
@@ -17,7 +17,7 @@
 .pp-webhook button{padding:8px 12px}
 .pp-row{display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:end}.pp-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .pp-essentials{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.pp-ess{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:18px;border-radius:16px;background:linear-gradient(160deg,rgba(167,123,255,.08),rgba(0,229,255,.05));border:1px solid rgba(167,123,255,.25)}
+.pp-ess{display:grid;grid-template-columns:44px 1fr;gap:12px;padding:18px;border-radius:16px;background:linear-gradient(160deg,rgba(34,211,238,.08),rgba(0,229,255,.05));border:1px solid rgba(34,211,238,.25)}
 .pp-ess>span svg{width:30px;height:30px;color:#f5c542}.pp-ess>div{display:grid;gap:8px;align-content:start}.pp-ess{align-items:start}
 .pp-switch{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:13px;color:#e8f3ff;cursor:pointer}.pp-switch em{color:#ffb15c;font-style:normal;font-size:12px}
 .pp-switch input{position:absolute;opacity:0;width:0;height:0}.pp-switch i{position:relative;width:42px;height:24px;border-radius:20px;background:#29405f;flex:none;transition:.2s}

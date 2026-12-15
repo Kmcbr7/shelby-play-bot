@@ -50,7 +50,7 @@ body:not(.login) #sidebar>nav,body:not(.login) #sidebar>.sidebar-help,body:not(.
 .ui-secret-field{display:flex;align-items:center;position:relative}.ui-secret-field input{padding-right:48px;width:100%;min-width:0}.ui-secret-eye{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:grid;place-items:center;padding:8px;background:transparent;border:0}.ui-secret-eye[aria-pressed=true]{color:#f3d69a;background:#253955}
 
 .ui-trial-catalog{padding:24px;border:1px solid #344b69;background:#102039;border-radius:16px;margin-bottom:28px}.ui-trial-catalog h3{margin:8px 0}.ui-trial-catalog>.ui-section-head{align-items:flex-start}.ui-trial-catalog p{font-size:12px;color:#acbfd8}.ui-trial-link-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0}.ui-trial-link-card{min-width:0;padding:20px;background:#0b192d;border:1px solid #30445e;border-radius:13px}.ui-trial-link-card h4{font-size:16px;color:#f3d69a;margin:15px 0 8px}.ui-trial-link-card .ui-supplier-title{font-size:10px;letter-spacing:.25px;color:#d3dceb;min-height:30px}.ui-trial-link-card label{font-size:11px}.ui-trial-link-card input{margin-top:8px;font-size:12px}.ui-trial-link-card .ui-secret-eye{top:calc(50% + 4px)}.ui-trial-link-actions{display:flex;gap:6px;flex-wrap:wrap}.ui-trial-link-actions button{font-size:11px;padding:8px 10px}.ui-trial-save{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}.ui-trial-save>span{font-size:11px;color:#a8bbd3}@media(max-width:800px){.ui-trial-link-grid{grid-template-columns:1fr}.ui-trial-catalog{padding:16px}.ui-trial-catalog>.ui-section-head{flex-wrap:wrap}.ui-trial-save .gold{width:100%}}
-/* Identidade aprovada Shelby Flow. */
+/* Identidade aprovada Shelby Systems. */
 body:not(.login) #sidebar .brand{height:180px!important;min-height:180px!important;max-height:180px!important}body:not(.login) #sidebar .brand .brand-image{width:175px!important;max-width:175px!important;height:175px!important;max-height:175px!important;flex-basis:175px!important;filter:none!important}.hero-bot-label{display:block;font-size:14px;letter-spacing:7px;text-align:center;line-height:1.2;color:#dbe5ef;margin:7px 0}.hero-copy .hero-subtitle{font-size:18px}.shelby-hero>img{object-fit:contain!important;max-height:190px!important;width:190px!important}.shelby-hero .hero-copy{min-width:0}@media(max-width:700px){body:not(.login) #sidebar .brand{height:150px!important;min-height:150px!important;max-height:150px!important}body:not(.login) #sidebar .brand .brand-image{width:145px!important;height:145px!important;max-height:145px!important;flex-basis:145px!important}}
 body.is-dashboard .shelby-hero{display:flex!important;aspect-ratio:auto!important;min-height:220px!important;padding:24px 30px!important;gap:18px!important;background:radial-gradient(ellipse at 72% 40%,#184f8055,transparent 45%),linear-gradient(115deg,#08172d,#0d2747 65%,#08192e)!important;border-color:#486685!important}body.is-dashboard .shelby-hero>*{visibility:visible!important}body.is-dashboard .shelby-hero .hero-copy{flex:1}body.is-dashboard .shelby-hero .hero-copy h2{font-size:clamp(26px,3vw,43px);margin-bottom:9px}body.is-dashboard .shelby-hero .hero-copy p{font-size:12px;max-width:340px;margin:10px 0 0}body.is-dashboard .shelby-hero>img{width:175px!important;height:175px!important;filter:none!important}body.is-dashboard .hero-benefits{display:none!important}@media(max-width:700px){body.is-dashboard .shelby-hero{padding:18px!important;min-height:170px!important}body.is-dashboard .shelby-hero>img{display:none!important}.hero-copy .hero-subtitle{font-size:16px}}
 
@@ -134,7 +134,7 @@ body:not(.login) .ui-chip{letter-spacing:.1px}
   body:not(.login) *,body:not(.login) *::before,body:not(.login) *::after{animation-duration:.01ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important;transition-duration:.01ms!important}
 }
 
-/* 2.2.15 — Shelby Flow: mascote aprovada e layout mais intuitivo. */
+/* 2.2.15 — Shelby Systems: mascote aprovada e layout mais intuitivo. */
 body:not(.login) .brand .brand-image{object-fit:contain;filter:drop-shadow(0 10px 18px rgba(24,151,255,.20))}
 body:not(.login) #sidebar .brand .brand-image{width:166px!important;height:166px!important;max-width:166px!important;max-height:166px!important}
 body:not(.login) .shelby-hero{isolation:isolate}
@@ -168,3 +168,8 @@ body:not(.login) .page-heading{max-width:1180px;margin-left:auto;margin-right:au
  body:not(.login) .hero-copy .hero-subtitle{line-height:1.25}
  body:not(.login) .premium-dashboard-grid{gap:12px}
 }
+
+/* SHELBY SYSTEMS 2.2.16 — shared navy/cyan/gold palette */
+:root{--bg:#061225;--surface:#0b1c34;--surface2:#102b48;--line:#1e4b68;--text:#eef7ff;--muted:#a7c0d4;--gold:#e8c36b;--ui-accent:#e8c36b;--ui-accent-soft:#f4d991;--ui-blue:#42d9f2;--ui-surface:#0b1c34;--ui-surface-raised:#102b48;--ui-border:#23526f;--ui-border-soft:#1a405b}
+body:not(.login) .top-search:focus-visible,body:not(.login) input:focus-visible,body:not(.login) textarea:focus-visible,body:not(.login) select:focus-visible{outline-color:#42d9f2!important;box-shadow:0 0 0 4px rgba(66,217,242,.13)!important}
+body:not(.login) .shelby-hero{border-color:#2d6b86!important}

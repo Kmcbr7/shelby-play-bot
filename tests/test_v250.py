@@ -66,7 +66,7 @@ def test_flow_byte_identical_without_publication():
         c.execute("INSERT INTO bot_studio_versions(status,config,created) VALUES('draft',?,?)", (json.dumps({'steps': {'about': {'todos': {'text': 'NOVO', 'buttons': {}}}}}), time.time()))
         handle(c, ev(action='about'))
     msg = outbox_texts()[-1]
-    assert msg['text'].startswith('✨ Conheça a Shelby Flow\n\nTrabalhamos')
+    assert msg['text'].startswith('✨ Conheça a Shelby Systems\n\nTrabalhamos')
     assert msg['options'] == [['home', '↩️ Menu principal']]
 
 
@@ -268,7 +268,7 @@ def test_renewal_manual_pix_and_proof():
         c.execute("UPDATE plans SET price=3500,active=1 WHERE tier='Start' AND devices=1 AND days=30")
         plan_id = c.execute("SELECT id FROM plans WHERE tier='Start' AND devices=1 AND days=30").fetchone()['id']
         c.execute("INSERT OR REPLACE INTO settings VALUES('pix_key','chave@shelby.com')")
-        c.execute("INSERT OR REPLACE INTO settings VALUES('pix_name','Shelby Flow')")
+        c.execute("INSERT OR REPLACE INTO settings VALUES('pix_name','Shelby Systems')")
     with TestClient(app) as client:
         login(client)
         me = client.get('/api/cliente/me').json()

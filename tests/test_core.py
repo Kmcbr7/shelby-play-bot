@@ -95,7 +95,7 @@ def test_payment_not_released_on_proof():
 def test_provider_parser_text_and_unknown():
     cfg={'success_regex':r'Usuário:\s*\d+','expiry_regex':r'Vencimento:\s*([^\n]+)','expiry_format':'%d/%m/%Y %H:%M:%S'}
     text,expiry=parse_response('✅ *Usuário:* 123\n✅ *Senha:* 456\nVencimento: 04/01/2027 18:05:39\nEquipe Power','text',cfg)
-    assert 'Shelby Flow' in text and expiry.startswith('2027-01-04')
+    assert 'Shelby Systems' in text and expiry.startswith('2027-01-04')
     import pytest
     with pytest.raises(ValueError):
         parse_response('Erro: saldo insuficiente','text',cfg)
@@ -172,7 +172,7 @@ def test_two_factor_required_and_no_replay():
 def test_namespaced_assets_and_login_layout():
     with TestClient(app) as client:
         page=client.get('/login')
-        assert '/static/shelby-play/login-bot.css?v=2.3.0' in page.text
+        assert '/static/shelby-play/login-bot.css?v=2.4.0' in page.text
         assert 'login-lockup' in page.text
         assert 'Cache-Control' in page.headers and page.headers['Cache-Control']=='no-store'
         asset=client.get('/static/shelby-play/panel.css?v=1.5')

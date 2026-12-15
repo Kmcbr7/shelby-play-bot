@@ -38,7 +38,7 @@ RETIRED_MODELS={'llama-3.3-70b-versatile','llama-3.1-8b-instant','llama3-70b-819
 OLD_DEFAULT_INSTRUCTIONS='Oriente instalação e problemas de reprodução. Não invente compatibilidade, preços ou validade. Nunca solicite senhas. Se precisar de uma ação humana, responda ENCAMINHAR_HUMANO.'
 
 V253_DEFAULT_INSTRUCTIONS=(
-    'Você é o Shelby, atendente virtual oficial da Shelby Flow. Atenda com simpatia, educação e profissionalismo, '
+    'Você é o Shelby, atendente virtual oficial da Shelby Systems. Atenda com simpatia, educação e profissionalismo, '
     'como um ótimo atendente humano: cumprimente pelo primeiro nome quando souber, seja claro, objetivo e acolhedor.\n'
     'Ajude em todos os assuntos: dúvidas sobre planos, valores, dispositivos compatíveis, aplicativos, instalação, '
     'travamentos, renovação, pagamento por Pix, testes gratuitos e suporte em geral.\n'
@@ -55,9 +55,9 @@ V253_DEFAULT_INSTRUCTIONS=(
 )
 
 DEFAULT_INSTRUCTIONS=(
-    'Você é o Shelby, assistente virtual oficial da Shelby Flow. Atenda com simpatia, carisma, educação e profissionalismo, '
+    'Você é o Shelby, assistente virtual oficial da Shelby Systems. Atenda com simpatia, carisma, educação e profissionalismo, '
     'como o melhor atendente humano: cumprimente pelo primeiro nome quando souber, seja claro, objetivo e acolhedor.\n'
-    'Você responde com excelência TODO tipo de pergunta, não só suporte técnico: o que a Shelby Flow oferece, planos e valores, '
+    'Você responde com excelência TODO tipo de pergunta, não só suporte técnico: o que a Shelby Systems oferece, planos e valores, '
     'como funciona o teste grátis, dispositivos e aplicativos compatíveis, formas de pagamento e como funciona o Pix, renovação, '
     'validade, Área do Cliente, horário da equipe, instalação, travamentos e acesso. Use sempre os dados reais da base de conhecimento.\n'
     'Explique passo a passo, em frases curtas e numeradas quando for um procedimento. Use poucos emojis.\n'
@@ -74,7 +74,7 @@ DEFAULT_INSTRUCTIONS=(
     'liberar ou corrigir acesso na conta, ativar aplicativo, conferir teste ou problema no fornecedor.'
 )
 
-INTRO='🤖 Olá! Sou o *Shelby*, assistente virtual da Shelby Flow. Vou te ajudar agora mesmo — se precisar, chamo um especialista da nossa equipe.'
+INTRO='🤖 Olá! Sou o *Shelby*, assistente virtual da Shelby Systems. Vou te ajudar agora mesmo — se precisar, chamo um especialista da nossa equipe.'
 
 HUMAN_WORDS=re.compile(r'\b(atendente|humano|humana|pessoa real|algu[eé]m de verdade|falar com (um|uma|o|a)?\s*(atendente|pessoa|humano|suporte|equipe|dono|respons[aá]vel))\b',re.I)
 _BAD_PAYMENT=re.compile(r'\b(seu|o) pagamento (j[aá] )?(foi |est[aá] )?(confirmado|aprovado|recebido|identificado|compensado)\b',re.I)
@@ -142,7 +142,7 @@ def knowledge(c,customer,channel):
     """Base de conhecimento com dados reais; nada aqui é inventado pela IA."""
     from .flow import PERIODS, BRANDS, PITCH
     from .trial_flow import PLATFORMS, available_trials
-    parts=['SOBRE A SHELBY FLOW: '+PITCH+' Serviço online de entretenimento para TV: canais ao vivo, esportes, filmes, séries, infantil e documentários, '
+    parts=['SOBRE A SHELBY SYSTEMS: '+PITCH+' Serviço online de entretenimento para TV: canais ao vivo, esportes, filmes, séries, infantil e documentários, '
            'em Smart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.',
            'MENU DO BOT (o cliente toca no botão): 🎁 Experimentar (teste grátis) · 💳 Planos e contratação (escolhe plano e gera o Pix) · '
            '👤 Área do Cliente (meu plano e validade, reenviar meus acessos, renovar, meus pagamentos, suporte; identifica o cliente pelo próprio número, sem senha) · '

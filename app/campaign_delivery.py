@@ -128,7 +128,7 @@ def claim(c,id,now=None):
    if job['customer_id']:
     row=c.execute('SELECT name FROM customers WHERE id=?',(job['customer_id'],)).fetchone();name=row['name'] if row else ''
    text=render(run['content'],name)
-   if not job['group_id']:text+='\n\nShelby Flow · Para deixar de receber promoções, envie SAIR.'
+   if not job['group_id']:text+='\n\nShelby Systems · Para deixar de receber promoções, envie SAIR.'
    return {'id':job['id'],'peer':job['peer'],'payload':{'text':text,'options':[]}}
   complete(c,run['campaign_id'])
  return None
