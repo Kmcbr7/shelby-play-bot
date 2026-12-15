@@ -3,40 +3,40 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#061323">
+<meta name="theme-color" content="#031326">
 <title>Acesso · Shelby Systems</title>
-<link rel="icon" type="image/png" href="/static/shelby-play/shelby-systems-favicon.png?v=3.1">
-<link rel="stylesheet" href="/static/shelby-play/login-bot.css?v=3.1.0">
-<link rel="preload" as="image" href="/static/shelby-play/login-bot-background.webp?v=3.1.0">
+<link rel="icon" type="image/png" href="/static/shelby-play/shelby-systems-favicon.png?v=3.2">
+<link rel="stylesheet" href="/static/shelby-play/login-bot.css?v=4.0.0">
 <script src="/static/shelby-play/login.js?v=1.9.0" defer></script>
 </head>
 <body class="login">
 <main class="login-shell">
   <header class="login-brand" aria-label="Shelby Systems">
-    <div class="login-brand-caption">SHELBY <span>SYSTEMS</span></div>
+    <div class="login-brand-mark" aria-hidden="true">S</div>
+    <div class="login-brand-caption">SHELBY SYSTEMS</div>
     <p>CENTRAL DE ATENDIMENTO E VENDAS</p>
   </header>
 
   <div class="login-mascot-wrap" aria-hidden="true">
-    <img class="login-mascot" src="/static/shelby-play/login-mascot-v191.png" alt="" fetchpriority="high">
+    <img class="login-mascot" src="/static/shelby-play/shelby-systems-mascot.webp?v=4.0.0" alt="" fetchpriority="high">
   </div>
 
   <section class="login-card" aria-labelledby="login-title">
     <div class="login-card-top">
-      <span class="login-lock-icon" aria-hidden="true">♙</span>
+      <span class="login-lock-icon" aria-hidden="true">▣</span>
       <span class="eyebrow">ACESSO PRIVADO</span>
     </div>
     <h1 id="login-title">Bem-vindo de volta</h1>
     <p class="login-description">Acesse sua central de atendimento e vendas.</p>
 
     <form id="login-form">
-      <label for="email">E-mail</label>
+      <label for="email"><span class="label-icon" aria-hidden="true">✉</span>E-mail</label>
       <div class="input-wrap email-wrap">
         <span class="field-icon" aria-hidden="true">✉</span>
         <input id="email" name="email" type="email" placeholder="seu@email.com" autocomplete="username" required>
       </div>
 
-      <label for="password">Senha</label>
+      <label for="password"><span class="label-icon" aria-hidden="true">▣</span>Senha</label>
       <div class="input-wrap password-field">
         <span class="field-icon" aria-hidden="true">▣</span>
         <input id="password" name="password" type="password" placeholder="Sua senha de acesso" autocomplete="current-password" required>
@@ -49,14 +49,9 @@
         <input id="otp" name="otp" inputmode="numeric" pattern="[0-9]{6}" autocomplete="one-time-code" maxlength="6" placeholder="000000">
       </details>
 
-      <button class="login-submit" type="submit"><span class="submit-lock" aria-hidden="true">♙</span>Entrar na central</button>
+      <button class="login-submit" type="submit"><span class="submit-lock" aria-hidden="true">▣</span>Entrar na central</button>
       <p id="error" role="alert"></p>
     </form>
-
-    <div class="secure-note">
-      <svg width="17" height="19" viewBox="0 0 17 19" fill="none" aria-hidden="true"><path d="M8.5 1.5 14.5 4v5.2c0 4-2.5 6.5-6 8.3-3.5-1.8-6-4.3-6-8.3V4l6-2.5Z" stroke="currentColor" stroke-width="1.4"/><path d="m5.5 9.3 2 2 4-4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Sessão privada e acesso protegido</span>
-    </div>
   </section>
 </main>
 </body>
