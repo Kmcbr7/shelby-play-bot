@@ -36,11 +36,11 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 .login-hero{display:flex;flex-direction:column;align-items:center;width:100%}
 .login-brand{text-align:center;text-shadow:0 3px 20px #00101f}
 .login-brand-mark{
-  display:block;height:clamp(44px,7dvh,62px);width:auto;margin:0 auto;
+  display:block;height:clamp(40px,6.2dvh,56px);width:auto;margin:0 auto;
   filter:drop-shadow(0 0 14px rgba(0,174,255,.60)) drop-shadow(0 6px 14px rgba(0,0,0,.45));
 }
 .login-brand-caption{
-  font-size:clamp(29px,7.4vw,44px);font-weight:850;letter-spacing:1px;line-height:1.05;
+  font-size:clamp(27px,7vw,42px);font-weight:850;letter-spacing:1px;line-height:1.05;
   background:linear-gradient(180deg,#ffffff 8%,#cfeaff 42%,#7fb6d9 72%,#eaf7ff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   filter:drop-shadow(0 3px 14px rgba(0,170,255,.45));
@@ -53,27 +53,46 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   content:"";width:clamp(18px,6vw,44px);height:2px;border-radius:4px;
   background:var(--neon);box-shadow:0 0 10px var(--neon);
 }
-/* v3: personagens com a MESMA largura do card e base assentada na borda
-   superior do formulário — eles ficam ATRÁS do card (z-index menor), então
-   a borda de cima do card é a linha exata onde a base termina: sem flutuar,
-   sem fade solto e com as laterais alinhadas às laterais do formulário. */
+/* v4 (referência do usuário): personagens MAIORES que o formulário —
+   envergadura ~116% da largura do card (card com 88% da coluna, personagens
+   com 102%), ultrapassando as laterais do card sem estourar a tela.
+   Eles ficam ATRÁS do card, com a base escondida atrás da borda superior,
+   e as garras douradas da coruja vêm numa camada separada NA FRENTE,
+   agarrando a borda de cima do formulário, como na referência. */
 .login-mascot-wrap{
-  position:relative;z-index:1;width:100%;margin:6px auto -46px;
+  --mascot-sink:24px;
+  position:relative;width:104%;margin:4px auto calc(-1 * var(--mascot-sink));
   pointer-events:none;
 }
-/* brilho neon atrás dos personagens, fundindo com o fundo da página */
+/* halo/anel neon brilhante atrás dos personagens, como na referência */
 .login-mascot-wrap::before{
-  content:"";position:absolute;inset:4% -6% 8%;z-index:-1;border-radius:50%;
+  content:"";position:absolute;inset:-23% 1% -17%;z-index:0;border-radius:50%;
+  border:3px solid rgba(35,205,255,.55);
+  box-shadow:0 0 26px rgba(0,190,255,.55),0 0 70px rgba(0,140,255,.35),
+             inset 0 0 46px rgba(0,160,255,.30);
+  -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 96%);
+          mask-image:linear-gradient(180deg,#000 62%,transparent 96%);
+}
+.login-mascot-wrap::after{
+  content:"";position:absolute;inset:2% -6% 6%;z-index:0;border-radius:50%;
   background:radial-gradient(ellipse 62% 58% at 50% 46%,rgba(0,170,255,.34),rgba(0,110,255,.12) 55%,transparent 72%);
   filter:blur(6px);
 }
 .login-mascot{
+  position:relative;z-index:1;
   display:block;width:100%;height:auto;aspect-ratio:801/494;margin:0 auto;
   filter:drop-shadow(0 0 20px rgba(0,170,255,.30));
 }
+/* garras da coruja NA FRENTE do card (z-index acima do formulário),
+   alinhadas com os pés da camada de trás: pontas abaixo da borda superior */
+.login-claws{
+  position:absolute;z-index:3;left:56.5%;width:22.5%;height:auto;
+  bottom:calc(var(--mascot-sink) - 13px);
+  filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));
+}
 .login-card{
-  position:relative;z-index:2;width:100%;
-  padding:26px clamp(20px,6vw,40px) 24px;
+  position:relative;z-index:2;width:90%;
+  padding:26px clamp(18px,5vw,34px) 24px;
   border:1.5px solid rgba(107,220,255,.85);border-radius:30px;
   background:linear-gradient(150deg,rgba(10,44,78,.72),rgba(3,22,44,.80));
   box-shadow:0 0 18px rgba(0,190,255,.40),0 0 54px rgba(0,126,255,.18),
@@ -89,7 +108,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   letter-spacing:-.8px;margin:4px 0 2px;color:var(--ink);
   text-shadow:0 0 20px rgba(0,177,255,.35);
 }
-.login-description{text-align:center;color:var(--muted);font-size:15px;margin:0 0 6px}
+.login-description{text-align:center;color:var(--muted);font-size:clamp(13px,3.55vw,14.5px);white-space:nowrap;margin:0 0 6px}
 .login-noscript{
   margin:12px 0 0;padding:10px 14px;border-radius:14px;text-align:center;
   background:rgba(255,120,120,.14);border:1px solid rgba(255,150,150,.55);color:#ffd7d7;font-size:14px;
@@ -162,7 +181,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-brand-caption{font-size:clamp(25px,6.4vw,34px)}
   /* tela baixa: afunda mais atrás do card em vez de encolher a largura,
      mantendo laterais alinhadas e a base na borda superior */
-  .login-mascot-wrap{margin-top:2px;margin-bottom:-78px}
+  .login-mascot-wrap{--mascot-sink:52px;margin-top:2px}
   .login-card{padding-top:20px;padding-bottom:18px}
   .login-card h1{font-size:26px}
   .login-description{font-size:14px}
@@ -184,8 +203,8 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-hero::before{
     content:"";position:absolute;left:50%;bottom:-4%;transform:translateX(-50%);
     width:min(620px,104%);aspect-ratio:1;border-radius:50%;z-index:-1;
-    border:2px solid rgba(25,215,255,.28);
-    box-shadow:0 0 60px rgba(0,170,255,.20),inset 0 0 60px rgba(0,170,255,.14);
+    border:3px solid rgba(35,205,255,.50);
+    box-shadow:0 0 34px rgba(0,190,255,.45),0 0 80px rgba(0,140,255,.28),inset 0 0 60px rgba(0,170,255,.22);
     -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
             mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
   }
@@ -196,13 +215,17 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   /* personagens ocupam toda a largura da coluna e a base desce até a
      mesma linha da base do formulário, apoiada numa linha neon que
      continua até encostar no card */
-  .login-mascot-wrap{width:100%;margin:auto auto 0}
+  .login-mascot-wrap{width:114%;margin:auto auto 0;transform:translateX(3%)}
+  /* no desktop as garras agarram a linha neon da base, na frente do card */
+  .login-claws{bottom:-11px}
+  .login-mascot-wrap::before{display:none}
+  .login-description{font-size:15px}
   .login-mascot-wrap::after{
     content:"";position:absolute;left:0;right:-56px;bottom:0;height:2px;
     background:linear-gradient(90deg,transparent,rgba(25,215,255,.85) 18%,rgba(25,215,255,.85) 82%,rgba(25,215,255,.85));
     box-shadow:0 0 14px rgba(0,190,255,.65),0 6px 22px rgba(0,150,255,.35);
   }
-  .login-card{padding:42px 44px 32px}
+  .login-card{width:100%;padding:42px 44px 32px}
   .login-card h1{font-size:36px}
 }
 
@@ -215,7 +238,8 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-brand-mark{height:34px}
   .login-brand-caption{font-size:27px}
   .login-mascot-wrap{width:min(100%,52dvh);margin:auto auto 0}
-  .login-card{padding:20px 26px 16px}
+  .login-card{width:100%;padding:20px 26px 16px}
+  .login-claws{bottom:-9px}
   .login-card h1{font-size:24px}
   .login-card label{margin-top:8px}
   .login-card input{height:46px}
