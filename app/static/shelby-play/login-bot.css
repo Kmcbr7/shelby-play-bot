@@ -1,9 +1,43 @@
-:root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#eef5ff;background:#061323}*{box-sizing:border-box}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:28px 18px;background:#061323 url('/static/shelby-play/login-bot-background.webp?v=2.2.0') center center/cover fixed no-repeat;font-size:14px;line-height:1.5}body::before{content:"";position:fixed;inset:0;background:linear-gradient(90deg,#030c1710,#040e2020 45%,#030d1b15);pointer-events:none}.login-shell{position:relative;isolation:isolate;width:min(100%,470px);padding:22px 32px 18px;background:linear-gradient(145deg,#071b31f5,#061426f7);border:1px solid #a7bcce;border-radius:22px;box-shadow:0 0 18px #23a6ff30,0 28px 90px #000a,inset 0 1px 0 #d2a64f75}.login-lockup{display:flex;justify-content:center;height:174px;margin:0 0 8px}.login-emblem{display:block;width:auto;height:100%;max-width:100%;object-fit:contain}.login-card-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.eyebrow{color:#bdd7ec;font-size:9px;font-weight:600;letter-spacing:1.8px}.login-security-dot{width:6px;height:6px;background:#e3bf72;border-radius:50%}h1{text-align:center;font-size:25px;font-weight:600;letter-spacing:-.7px;margin:0 0 6px}.login-description{text-align:center;color:#afc2d6;font-size:12px;margin:0 0 20px}label{display:block;font-size:12px;font-weight:550;color:#e5eff8;margin:14px 0 7px}input,button{font:inherit}input{display:block;width:100%;height:46px;border:1px solid #4c7296;background:#061729;color:#eff7ff;border-radius:10px;padding:0 13px;outline-offset:3px}input::placeholder{color:#8fa6bc}input:focus{outline:2px solid #51b5e9;border-color:#65cbff}input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:0 0 0 1000px #061729 inset}.password-field{position:relative}.password-field input{padding-right:78px}.password-field button{position:absolute;right:7px;top:50%;transform:translateY(-50%);padding:7px;border:0;background:transparent;color:#aec9df;font-size:11px;cursor:pointer}.login-2fa{margin:16px 0;color:#b6c7d9;font-size:11px}.login-2fa summary{cursor:pointer}.login-2fa input{max-width:200px}.gold{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:47px;background:linear-gradient(180deg,#ffe4a0,#d7a345);border:1px solid #f7da98;color:#1d1b16;border-radius:10px;padding:10px 15px;font-size:14px;font-weight:700;cursor:pointer;box-shadow:0 5px 20px #e6b45e15}.gold:hover{background:linear-gradient(#ffebbb,#e6b65b)}.gold:disabled{opacity:.6;cursor:wait}#error{color:#ffb8b8;font-size:12px;overflow-wrap:anywhere;margin:12px 0 0}#error:empty{display:none}.secure-note{display:flex;justify-content:center;align-items:center;gap:8px;border-top:1px solid #32485d;margin-top:20px;padding-top:14px;color:#acbfd2;font-size:10px}.login-footer{text-align:center;margin:14px 0 0;color:#8ca3b9;font-size:9px}@media(max-width:700px){body{padding:18px 12px;background-attachment:scroll;background-position:56% center}body::before{background:#020c1d77}.login-shell{padding:18px 24px;width:min(100%,410px);border-radius:19px}.login-lockup{height:160px}h1{font-size:23px}.login-description{font-size:11px}}@media(max-height:720px) and (min-width:701px){body{padding:14px}.login-shell{padding-top:14px;padding-bottom:12px}.login-lockup{height:136px}.login-description{margin-bottom:12px}label{margin-top:11px}.secure-note{margin-top:14px}}
-
-/* 2.3.0 — Shelby Systems mascot identity. */
-body.login .login-lockup{height:205px!important;flex-direction:column;align-items:center;justify-content:center;gap:0}
-body.login .login-emblem{width:150px!important;height:158px!important;max-width:150px!important;object-fit:contain!important;filter:drop-shadow(0 12px 18px rgba(0,151,255,.26))!important}
-body.login .login-brand-caption{display:block;color:#f4d37e;font-size:24px;letter-spacing:2px;line-height:1;margin-top:-8px;text-shadow:0 2px 8px rgba(0,0,0,.35)}
-body.login .login-brand-caption span{color:#cbe8ff}
-body.login::after{display:none!important}
-@media(max-width:700px){body.login .login-lockup{height:175px!important}body.login .login-emblem{width:124px!important;height:132px!important}body.login .login-brand-caption{font-size:20px}}
+:root{color-scheme:dark;font-family:Inter,"Segoe UI",Arial,sans-serif;color:#eef7ff;background:#061323}
+*{box-sizing:border-box}
+html{min-height:100%;background:#061323}
+body.login{position:relative;margin:0;min-height:100vh;min-height:100dvh;display:flex;justify-content:center;align-items:center;overflow-x:hidden;padding:30px 18px;background:#061323 url('/static/shelby-play/login-bot-background.webp?v=3.1.0') center center/cover fixed no-repeat;font-size:14px;line-height:1.5}
+body.login:before{content:"";position:fixed;inset:0;z-index:0;background:linear-gradient(180deg,rgba(2,10,23,.36),rgba(2,10,23,.12) 42%,rgba(2,10,23,.52));pointer-events:none}
+.login-shell{position:relative;z-index:1;width:min(100%,540px);display:flex;flex-direction:column;align-items:center}
+.login-brand{text-align:center;margin:0 0 0;text-shadow:0 3px 18px #00101f}
+.login-brand-caption{font-size:clamp(25px,5vw,39px);font-weight:800;letter-spacing:1.5px;line-height:1.15;color:#eaf7ff;text-shadow:0 2px 0 #507b9d,0 5px 16px #009cff75}
+.login-brand-caption span{color:#c6e8ff}
+.login-brand p{margin:7px 0 0;color:#d4eaff;font-size:clamp(9px,2vw,12px);font-weight:600;letter-spacing:3px}
+.login-mascot-wrap{height:270px;width:100%;display:flex;justify-content:center;align-items:flex-end;margin-top:4px;overflow:visible}
+.login-mascot{display:block;width:min(78%,330px);height:100%;object-fit:contain;object-position:center bottom;filter:drop-shadow(0 12px 24px rgba(0,157,255,.28))}
+.login-card{position:relative;width:min(100%,450px);margin-top:-12px;padding:27px 34px 25px;border:1px solid rgba(111,213,255,.78);border-radius:25px;background:linear-gradient(145deg,rgba(7,31,55,.91),rgba(4,18,35,.94));box-shadow:0 0 22px rgba(0,174,255,.24),0 25px 70px rgba(0,0,0,.52),inset 0 1px 0 rgba(220,244,255,.18);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.login-card:before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:linear-gradient(135deg,rgba(48,190,255,.09),transparent 38%,rgba(36,130,255,.07))}
+.login-card-top{position:relative;display:flex;flex-direction:column;align-items:center;gap:7px;margin-bottom:12px}
+.login-lock-icon{display:grid;place-items:center;width:28px;height:28px;color:#4eeaff;font-size:23px;text-shadow:0 0 13px #00d9ff}
+.eyebrow{color:#c5e1f5;font-size:10px;font-weight:600;letter-spacing:3.2px}
+.login-card h1{position:relative;text-align:center;font-size:clamp(25px,5vw,34px);font-weight:600;letter-spacing:-.8px;margin:0 0 5px;color:#f2f8ff;text-shadow:0 0 18px rgba(0,177,255,.45)}
+.login-description{position:relative;text-align:center;color:#c1d3e4;font-size:13px;margin:0 0 22px}
+.login-card label{position:relative;display:block;font-size:13px;font-weight:550;color:#e6f3ff;margin:14px 0 7px}
+.login-card input,.login-card button{font:inherit}
+.input-wrap{position:relative}
+.login-card input{display:block;width:100%;height:47px;border:1px solid #4e83aa;background:rgba(7,35,59,.88);color:#f3f9ff;border-radius:25px;padding:0 45px;outline-offset:3px;box-shadow:inset 0 2px 8px rgba(0,0,0,.2)}
+.login-card input::placeholder{color:#9fb6cb}
+.login-card input:focus{outline:2px solid #42caff;border-color:#73e2ff;box-shadow:0 0 15px rgba(0,190,255,.17)}
+.login-card input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:0 0 0 1000px #08233b inset}
+.field-icon{position:absolute;left:17px;top:50%;transform:translateY(-50%);z-index:1;color:#c5e8ff;font-size:19px}
+.password-field input{padding-right:52px}
+.password-field button{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:30px;height:32px;border:0;background:transparent;color:#c5e8ff;font-size:20px;cursor:pointer}
+.login-2fa{position:relative;margin:15px 0;color:#c2d5e7;font-size:11px}
+.login-2fa summary{cursor:pointer}
+.login-2fa input{max-width:200px}
+.login-submit{position:relative;display:flex;justify-content:center;align-items:center;gap:13px;width:100%;min-height:51px;margin-top:23px;border:1px solid #36caff;border-radius:28px;background:linear-gradient(180deg,#073b70,#061e46);color:#fff;font-size:15px;font-weight:700;cursor:pointer;box-shadow:0 0 8px #00aaff,0 0 22px rgba(0,145,255,.5),inset 0 1px 0 rgba(255,255,255,.25);transition:filter .18s,transform .18s}
+.login-submit:hover{filter:brightness(1.2);transform:translateY(-1px)}
+.login-submit:disabled{opacity:.6;cursor:wait;transform:none}
+.submit-lock{color:#58f1ff;font-size:23px;text-shadow:0 0 12px #00eaff}
+#error{position:relative;color:#ffb8b8;font-size:12px;overflow-wrap:anywhere;margin:12px 0 0;text-align:center}
+#error:empty{display:none}
+.secure-note{position:relative;display:flex;justify-content:center;align-items:center;gap:9px;margin-top:20px;padding-top:16px;color:#c0d4e6;font-size:11px}
+.secure-note svg{color:#58efff;filter:drop-shadow(0 0 5px rgba(0,224,255,.35))}
+@media(max-width:600px){body.login{align-items:center;padding:22px 13px;background-attachment:scroll;background-position:center center}.login-shell{width:min(100%,440px)}.login-brand-caption{font-size:clamp(24px,7vw,34px)}.login-brand p{letter-spacing:2px;font-size:9px}.login-mascot-wrap{height:clamp(185px,31vh,245px);margin-top:2px}.login-mascot{width:min(82%,300px)}.login-card{width:100%;margin-top:-8px;padding:22px 22px 21px;border-radius:22px}.login-card h1{font-size:26px}.login-description{font-size:12px;margin-bottom:17px}}
+@media(max-height:760px){body.login{padding-top:15px;padding-bottom:15px}.login-mascot-wrap{height:clamp(145px,25vh,205px)}.login-card{padding-top:19px;padding-bottom:17px}.login-card-top{margin-bottom:8px}.login-description{margin-bottom:13px}.login-card label{margin-top:10px}.login-submit{margin-top:17px}.secure-note{margin-top:13px;padding-top:11px}}
+@media(prefers-reduced-motion:reduce){.login-submit{transition:none}}
