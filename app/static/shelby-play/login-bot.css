@@ -53,24 +53,27 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   content:"";width:clamp(18px,6vw,44px);height:2px;border-radius:4px;
   background:var(--neon);box-shadow:0 0 10px var(--neon);
 }
+/* v3: personagens com a MESMA largura do card e base assentada na borda
+   superior do formulário — eles ficam ATRÁS do card (z-index menor), então
+   a borda de cima do card é a linha exata onde a base termina: sem flutuar,
+   sem fade solto e com as laterais alinhadas às laterais do formulário. */
 .login-mascot-wrap{
-  position:relative;z-index:3;width:min(94%,460px);margin:0 auto -34px;
+  position:relative;z-index:1;width:100%;margin:6px auto -46px;
   pointer-events:none;
 }
 /* brilho neon atrás dos personagens, fundindo com o fundo da página */
 .login-mascot-wrap::before{
-  content:"";position:absolute;inset:6% -8% -4%;z-index:-1;border-radius:50%;
+  content:"";position:absolute;inset:4% -6% 8%;z-index:-1;border-radius:50%;
   background:radial-gradient(ellipse 62% 58% at 50% 46%,rgba(0,170,255,.34),rgba(0,110,255,.12) 55%,transparent 72%);
   filter:blur(6px);
 }
 .login-mascot{
-  display:block;width:100%;height:clamp(150px,24dvh,222px);margin:0 auto;
-  object-fit:contain;object-position:center bottom;
-  filter:drop-shadow(0 14px 26px rgba(0,0,0,.45)) drop-shadow(0 0 20px rgba(0,170,255,.30));
+  display:block;width:100%;height:auto;aspect-ratio:801/494;margin:0 auto;
+  filter:drop-shadow(0 0 20px rgba(0,170,255,.30));
 }
 .login-card{
   position:relative;z-index:2;width:100%;
-  padding:42px clamp(20px,6vw,40px) 24px;
+  padding:26px clamp(20px,6vw,40px) 24px;
   border:1.5px solid rgba(107,220,255,.85);border-radius:30px;
   background:linear-gradient(150deg,rgba(10,44,78,.72),rgba(3,22,44,.80));
   box-shadow:0 0 18px rgba(0,190,255,.40),0 0 54px rgba(0,126,255,.18),
@@ -157,9 +160,10 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 @media (max-height:720px){
   .login-brand-mark{height:38px}
   .login-brand-caption{font-size:clamp(25px,6.4vw,34px)}
-  .login-mascot{height:clamp(104px,20dvh,160px)}
-  .login-mascot-wrap{margin-bottom:-20px}
-  .login-card{padding-top:26px;padding-bottom:18px}
+  /* tela baixa: afunda mais atrás do card em vez de encolher a largura,
+     mantendo laterais alinhadas e a base na borda superior */
+  .login-mascot-wrap{margin-top:2px;margin-bottom:-78px}
+  .login-card{padding-top:20px;padding-bottom:18px}
   .login-card h1{font-size:26px}
   .login-description{font-size:14px}
   .login-card label{margin-top:10px}
@@ -171,9 +175,11 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 @media (min-width:920px){
   .login-shell{
     width:min(100%,1140px);display:grid;grid-template-columns:1.12fr .88fr;
-    align-items:center;column-gap:clamp(24px,3.5vw,52px);
+    align-items:stretch;column-gap:clamp(24px,3.5vw,52px);
   }
-  .login-hero{align-self:center;position:relative}
+  /* v3 desktop: topo da marca alinhado ao topo do card e base dos
+     personagens alinhada à base do card (mesma linha), sem flutuar */
+  .login-hero{position:relative}
   /* anel neon atrás dos personagens no desktop */
   .login-hero::before{
     content:"";position:absolute;left:50%;bottom:-4%;transform:translateX(-50%);
@@ -183,11 +189,19 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
     -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
             mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
   }
+  .login-brand{margin-top:10px}
   .login-brand-mark{height:72px}
   .login-brand-caption{font-size:clamp(42px,4.4vw,60px)}
   .login-brand p{font-size:12.5px}
-  .login-mascot-wrap{width:min(100%,640px);margin:10px auto 0}
-  .login-mascot{height:clamp(280px,46dvh,430px)}
+  /* personagens ocupam toda a largura da coluna e a base desce até a
+     mesma linha da base do formulário, apoiada numa linha neon que
+     continua até encostar no card */
+  .login-mascot-wrap{width:100%;margin:auto auto 0}
+  .login-mascot-wrap::after{
+    content:"";position:absolute;left:0;right:-56px;bottom:0;height:2px;
+    background:linear-gradient(90deg,transparent,rgba(25,215,255,.85) 18%,rgba(25,215,255,.85) 82%,rgba(25,215,255,.85));
+    box-shadow:0 0 14px rgba(0,190,255,.65),0 6px 22px rgba(0,150,255,.35);
+  }
   .login-card{padding:42px 44px 32px}
   .login-card h1{font-size:36px}
 }
@@ -200,8 +214,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   }
   .login-brand-mark{height:34px}
   .login-brand-caption{font-size:27px}
-  .login-mascot{height:clamp(120px,38dvh,190px)}
-  .login-mascot-wrap{margin-bottom:0}
+  .login-mascot-wrap{width:min(100%,52dvh);margin:auto auto 0}
   .login-card{padding:20px 26px 16px}
   .login-card h1{font-size:24px}
   .login-card label{margin-top:8px}
