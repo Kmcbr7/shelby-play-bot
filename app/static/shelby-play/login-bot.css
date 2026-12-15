@@ -20,14 +20,6 @@ body.login{
     linear-gradient(160deg,#020b18 0%,#06203f 48%,#020b19 100%);
   font-size:16px;line-height:1.45;
 }
-/* anéis neon de fundo */
-body.login::before,body.login::after{
-  content:"";position:fixed;left:50%;transform:translateX(-50%);
-  border:2px solid rgba(25,215,255,.20);border-radius:50%;
-  pointer-events:none;z-index:0;
-}
-body.login::before{top:-38vmin;width:96vmin;height:96vmin;box-shadow:0 0 44px rgba(0,170,255,.16) inset}
-body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(25,215,255,.13)}
 
 .login-shell{
   position:relative;z-index:1;width:min(100%,520px);
@@ -53,7 +45,9 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   content:"";width:clamp(18px,6vw,44px);height:2px;border-radius:4px;
   background:var(--neon);box-shadow:0 0 10px var(--neon);
 }
-/* v5 (fino, fiel à referência no celular): personagens LEVANTADOS —
+/* v6: removidos os círculos/anel atrás dos personagens e em volta da
+   logomarca (feedback do usuário); fica só o glow radial suave.
+   v5 (fino, fiel à referência no celular): personagens LEVANTADOS —
    sink 0, a base (braços cruzados do robô inteiros e pés da coruja)
    coincide com a borda superior do card, apoiada nela como na referência,
    sem afundar atrás do formulário. Envergadura ~92% da tela (99% da
@@ -65,15 +59,6 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   --mascot-sink:0px;
   position:relative;width:99%;margin:2px auto calc(-1 * var(--mascot-sink));
   pointer-events:none;
-}
-/* halo/anel neon brilhante atrás dos personagens, como na referência */
-.login-mascot-wrap::before{
-  content:"";position:absolute;inset:9% 3% 4%;z-index:0;border-radius:50%;
-  border:4px solid rgba(60,220,255,.75);
-  box-shadow:0 0 22px rgba(0,200,255,.75),0 0 64px rgba(0,150,255,.45),
-             inset 0 0 40px rgba(0,170,255,.35);
-  -webkit-mask-image:linear-gradient(180deg,#000 68%,transparent 97%);
-          mask-image:linear-gradient(180deg,#000 68%,transparent 97%);
 }
 .login-mascot-wrap::after{
   content:"";position:absolute;inset:2% -6% 6%;z-index:0;border-radius:50%;
@@ -201,15 +186,6 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   /* v3 desktop: topo da marca alinhado ao topo do card e base dos
      personagens alinhada à base do card (mesma linha), sem flutuar */
   .login-hero{position:relative}
-  /* anel neon atrás dos personagens no desktop */
-  .login-hero::before{
-    content:"";position:absolute;left:50%;bottom:-18%;transform:translateX(-50%);
-    width:min(540px,92%);aspect-ratio:1;border-radius:50%;z-index:-1;
-    border:4px solid rgba(60,220,255,.65);
-    box-shadow:0 0 34px rgba(0,190,255,.45),0 0 80px rgba(0,140,255,.28),inset 0 0 60px rgba(0,170,255,.22);
-    -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
-            mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
-  }
   .login-brand{margin-top:10px}
   .login-brand-mark{height:78px}
   .login-brand-caption{font-size:clamp(42px,4.4vw,60px)}
@@ -220,7 +196,6 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-mascot-wrap{width:114%;margin:auto auto 0;transform:translateX(3%)}
   /* no desktop as garras agarram a linha neon da base, na frente do card */
   .login-claws{bottom:-11px}
-  .login-mascot-wrap::before{display:none}
   .login-description{font-size:15px}
   .login-mascot-wrap::after{
     content:"";position:absolute;left:0;right:-56px;bottom:0;height:2px;
