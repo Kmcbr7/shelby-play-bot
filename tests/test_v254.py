@@ -112,7 +112,7 @@ def test_settings_api_hours_and_min_attempts():
             assert r.status_code == 400, bad
         assert client.get('/health').json()['version'] == '2.5.6'
         html = client.get('/').text
-        assert 'panel.js?v=2.5.6.2' in html
+        assert 'panel.js?v=2.5.7' in html
     with db() as c:
         assert 'Seg a Sex: 08h às 17h' in hours.summary(c)
 
@@ -122,7 +122,7 @@ def test_ai_knowledge_has_hours_general_info_and_client_area():
         seed_plan(c)
         k = support_ai.knowledge(c, None, 'whatsapp')
         assert 'HORÁRIO DA EQUIPE HUMANA' in k and 'Sábado: 09h às 15h' in k and 'ONLINE' in k
-        assert 'Área do Cliente' in k and 'SOBRE A SHELBY PLAY' in k and 'R$ 45,00' in k and 'RENOVAÇÃO' in k and 'PAGAMENTO' in k
+        assert 'Área do Cliente' in k and 'SOBRE A SHELBY FLOW' in k and 'R$ 45,00' in k and 'RENOVAÇÃO' in k and 'PAGAMENTO' in k
         prompt = support_ai.system_prompt(c, None, 'whatsapp')
         assert 'Não encaminhe só porque o cliente insiste' in prompt and 'horário' in prompt
 
@@ -310,7 +310,7 @@ def test_main_menu_order_pitch_and_about_still_works():
         assert [o[0] for o in msg['options']] == [a for a, _ in HOME] and '📺' in msg['text'].splitlines()[2]
         assert not any(o[0] == 'about' for o in msg['options'])
         ev(c, action='about')
-        assert 'Conheça a Shelby Play' in texts(c)[-1] and 'Sábado: 09h às 15h' in texts(c)[-1]
+        assert 'Conheça a Shelby Flow' in texts(c)[-1] and 'Sábado: 09h às 15h' in texts(c)[-1]
         ev(c, action='home', peer=MASTER_PEER, phone=MASTER_PHONE)
         assert last(c, MASTER_PEER)['options'][-1][0] == 'master_home'
         c.execute('INSERT INTO apps(name,price,validity,brands,instructions,active,license_type) VALUES("IBO Pro",3000,"1 ano","LG","",1,"paid")')

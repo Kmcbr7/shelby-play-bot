@@ -83,7 +83,7 @@ async def housekeeping():
                 key=f'reminder:{trial["id"]}:{trial["channel"]}:{stage}'
                 if c.execute('SELECT 1 FROM settings WHERE key=?',(key,)).fetchone():
                     continue
-                text={'check':'Conseguiu acessar e assistir?','soon':'⏰ Seu teste termina em até 15 minutos. Gostou da experiência? Escolha um plano para continuar.','end':'⏰ Seu teste foi encerrado. Conheça os planos para continuar com a Shelby Play.'}[stage]
+                text={'check':'Conseguiu acessar e assistir?','soon':'⏰ Seu teste termina em até 15 minutos. Gostou da experiência? Escolha um plano para continuar.','end':'⏰ Seu teste foi encerrado. Conheça os planos para continuar com a Shelby Flow.'}[stage]
                 queue(c,trial['channel'],trial['peer'],text,[['access_ok','✅ Estou assistindo'],['support','🛠️ Preciso de ajuda'],['plans','💳 Contratar agora']] if stage=='check' else [['plans','💳 Contratar agora'],['support','🛠️ Tirar uma dúvida']])
                 c.execute('INSERT INTO settings VALUES(?,"sent")',(key,))
                 if stage=='end':
@@ -100,7 +100,7 @@ async def lifespan(app):
     yield
     task.cancel()
 
-app=FastAPI(title='Shelby Play',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
+app=FastAPI(title='Shelby Flow',docs_url=None,redoc_url=None,openapi_url=None,lifespan=lifespan)
 app.mount('/static',StaticFiles(directory=ROOT/'app/static'),name='static')
 templates=Jinja2Templates(directory=ROOT/'app/templates')
 
@@ -410,7 +410,7 @@ def trial_link_remove(kind:str,body:dict,s=Depends(require_admin)):
         audit(c,str(s['admin_id']),'trial_link_removed',kind)
     return {'ok':True}
 
-# Chaves próprias do Shelby Play: não são credenciais de terceiros.
+# Chaves próprias do Shelby Flow: não são credenciais de terceiros.
 @app.get('/api/integrations/own-keys')
 def own_keys_status(s=Depends(require_admin)):
     with db() as c:

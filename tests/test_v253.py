@@ -311,7 +311,7 @@ def test_provider_defaults_for_existing_and_new_installs():
     init_db()
     with db() as c:
         assert setting(c,'support_ai_provider')=='openai'
-        assert 'assistente virtual oficial da Shelby Play' in setting(c,'support_ai_instructions')
+        assert 'assistente virtual oficial da Shelby Flow' in setting(c,'support_ai_instructions')
         assert setting(c,'support_ai_max_rounds')=='6' and setting(c,'notify_connected_number')=='true'
 
 def test_settings_validation_and_public_fields():

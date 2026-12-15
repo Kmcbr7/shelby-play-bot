@@ -515,7 +515,7 @@ def handle(c,event):
         state['human_requested']=True
         state['category']=state.get('category') or 'Atendimento'
         send(f'{emoji} {greet}{", "+name if name else ""}! Que bom ter você por aqui. 😊\n'
-             'Eu sou o *Shelby*, assistente virtual da Shelby Play. Vou me dedicar pessoalmente para resolver sua solicitação '
+             'Eu sou o *Shelby*, assistente virtual da Shelby Flow. Vou me dedicar pessoalmente para resolver sua solicitação '
              '— e, se eu não conseguir, chamo na hora um dos nossos especialistas.\n\n'
              '✍️ Me conte com detalhes o que está acontecendo: aparelho, aplicativo e o que aparece na tela.\n'+support_hours(c),[BACK])
 
@@ -662,7 +662,7 @@ def handle(c,event):
         h=datetime.now(ZoneInfo('America/Sao_Paulo')).hour
         greeting_emoji,greeting=greeting_parts(h)
         display_name=re.sub(r'\s+',' ',str(event.get("name") or "Cliente")).strip()[:60]
-        send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Play.\n{PITCH}\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
+        send(f'{greeting_emoji} {greeting}, {display_name}!\n🤖 Sou o Shelby, assistente virtual da Shelby Flow.\n{PITCH}\n\n'+('👑 Seu contato tem acesso Master.\n' if master else '')+'Como posso ajudar?',HOME+([['master_home','👑 Área Master']] if master else []),key='welcome')
     elif action=='products':
         send('🛍️ Produtos\nEscolha uma categoria:',PRODUCTS,key='products')
     elif action=='services':
@@ -719,7 +719,7 @@ def handle(c,event):
             info='\n'.join(('📱 WhatsApp' if r['channel']=='whatsapp' else '✈️ Telegram')+': '+(r['status'] if time.time()-r['updated']<90 else 'sem atualização recente') for r in rows)
             send('👑 Diagnóstico\n\n'+(info or 'Nenhuma conexão registrada.')+'\n🎁 Modalidades disponíveis: '+str(len(available_trials(c,include_disabled=master)))+'\n🔒 Segredos e links internos permanecem no painel.',[['master_home','↩️ Área Master'],BACK])
     elif action=='about':
-        send('✨ Conheça a Shelby Play\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕘 Equipe humana: '+hours.summary(c)+' (Brasília). Fora do horário, deixe seu recado que retornamos.',[BACK],key='about')
+        send('✨ Conheça a Shelby Flow\n\nTrabalhamos com serviço online para TV, reunindo entretenimento em um único app.\n\n📺 O que assistir\nCanais ao vivo, esportes, filmes, séries, conteúdo infantil, documentários e muito mais.\n\n📱 Onde usar\nSmart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.\n\n🤝 Suporte ao cliente\nTemos um grupo de suporte exclusivo para clientes.\n🕘 Equipe humana: '+hours.summary(c)+' (Brasília). Fora do horário, deixe seu recado que retornamos.',[BACK],key='about')
     elif action=='plans':
         state.clear()
         state['purpose']='purchase'
@@ -797,7 +797,7 @@ def handle(c,event):
             if automatic_enabled(c):
                 order_row=c.execute('SELECT * FROM orders WHERE id=?',(state['order'],)).fetchone()
                 try:
-                    charge=charge_for_order(c,order_row,customer,f'Shelby Play pedido {state["order"]}')
+                    charge=charge_for_order(c,order_row,customer,f'Shelby Flow pedido {state["order"]}')
                 except Exception as exc:
                     notify(c,f'Falha ao gerar Pix automático · pedido #{state["order"]}',f'{str(exc)[:200]}\nO cliente recebeu a chave Pix manual, se configurada.')
             if charge:
@@ -827,7 +827,7 @@ def handle(c,event):
         else:
             v=validity(customer['expires'])
             status='Ativo' if v is True else 'Vencido' if v is False else 'A confirmar'
-            send(f'📺 Seu acesso Shelby Play\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK],key='renew',extra={'situacao':status,'dispositivos':customer['devices']})
+            send(f'📺 Seu acesso Shelby Flow\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK],key='renew',extra={'situacao':status,'dispositivos':customer['devices']})
     elif action=='change_plan':
         state['category']='Troca de plano'
         state['await']='human'
@@ -850,7 +850,7 @@ def handle(c,event):
                 state.pop('profile_ready',None)
                 if available_trials(c,include_disabled=master):
                     tail=[['understood','↩️ Resumo do plano'],BACK] if get_plan() else [BACK]
-                    send('🎁 Experimente a Shelby Play\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail,key='trial_start')
+                    send('🎁 Experimente a Shelby Flow\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail,key='trial_start')
                 else:
                     send('Os testes automáticos estão indisponíveis no momento. Nenhum teste foi solicitado neste passo.',[['support:human','👤 Consultar disponibilidade'],BACK])
             else:
@@ -932,7 +932,7 @@ def handle(c,event):
                 message+='Para TV TCL com Google Play. Após gerar o teste, insira o usuário e a senha recebidos. A disponibilidade e eventual licença devem ser conferidas na loja.\n'
             else:
                 message+='Para aparelhos Android compatíveis. Após receber os dados, siga a orientação de login enviada. No Fire TV, confirme a disponibilidade na loja do aparelho.\n'
-            message+='\nA duração do teste será indicada na modalidade escolhida e nos dados de acesso. A avaliação/licença do aplicativo é independente da assinatura Shelby Play.'
+            message+='\nA duração do teste será indicada na modalidade escolhida e nos dados de acesso. A avaliação/licença do aplicativo é independente da assinatura Shelby Flow.'
             opts=[]
             if url:
                 opts.append([url,'🛍 Abrir na loja'])
@@ -998,7 +998,7 @@ def handle(c,event):
         state['purpose']='activation'
         apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
         if apps:
-            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Play.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
+            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Flow.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
         else:
             send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[['support:human','👤 Atendimento'],BACK])
     elif action.startswith('app:'):
@@ -1027,7 +1027,7 @@ def handle(c,event):
         opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','👤 Falar com atendente']]
         if customer and customer['ever_client'] and setting(c,'support_group_url'):
             opts.append([setting(c,'support_group_url'),'🤝 Grupo de suporte'])
-        send('🛠 Suporte Shelby Play\nComo podemos ajudar?\n'+support_hours(c),opts+[BACK],key='support')
+        send('🛠 Suporte Shelby Flow\nComo podemos ajudar?\n'+support_hours(c),opts+[BACK],key='support')
     elif action in ['support:access','support:playback'] and identified(action):
         t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         v=validity(customer['expires']) if customer['ever_client'] else validity(t['expires']) if t else None

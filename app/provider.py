@@ -58,7 +58,7 @@ def parse_response(raw, mode, cfg):
         match = re.search(cfg['expiry_regex'], text, re.I) if cfg['expiry_regex'] else None
         expiry = match.group(1).strip() if match else ''
     # Remove assinatura/marca técnica sem remover URLs necessárias ao acesso.
-    text = re.sub(r'(?im)^.*Equipe Power.*$', 'Equipe Shelby Play', text)
+    text = re.sub(r'(?im)^.*Equipe Power.*$', 'Equipe Shelby Flow', text)
     # Marca comercial não pode alterar DNS, URLs ou o nome técnico XCIPTV.
     chunks=re.split(r'(https?://[^\s<>]+)',text,flags=re.I)
     text=''.join(chunk if re.match(r'https?://',chunk,re.I) else re.sub(r'(?i)(?<!\w)IPTV(?:/P2P)?(?!\w)','Streaming',chunk) for chunk in chunks)

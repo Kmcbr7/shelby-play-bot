@@ -1,4 +1,4 @@
-/* Shelby Play · Área do Cliente 2.5.0 */
+/* Shelby Flow · Área do Cliente 2.5.0 */
 (()=>{
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -21,13 +21,13 @@ const fmtPhone=v=>{const d=v.replace(/\D/g,'').slice(0,13);if(d.length<=2)return
 function showLogin(step='phone'){
  clearInterval(countdown);clearInterval(poll);$('#cl-logout').hidden=true;
  app.innerHTML=`<section class="cl-login">
- <div class="cl-login-art"><span class="cl-kicker">ÁREA DO CLIENTE</span><h1>Seu acesso Shelby Play, <b>na palma da mão</b></h1>
+ <div class="cl-login-art"><span class="cl-kicker">ÁREA DO CLIENTE</span><h1>Seu acesso Shelby Flow, <b>na palma da mão</b></h1>
  <ul><li><i>⏳</i>Validade e contagem regressiva</li><li><i>⚡</i>Renovação por Pix em segundos</li><li><i>🛟</i>Suporte com histórico</li></ul></div>
  <div class="cl-card cl-login-card">${step==='phone'?`
   <h2>Entrar</h2><p class="cl-muted">Informe o número cadastrado. Enviaremos um código de 6 dígitos pelo nosso bot no WhatsApp (ou Telegram).</p>
   <form id="cl-phone-form" novalidate><label for="cl-phone">Telefone com DDD</label><input id="cl-phone" inputmode="tel" autocomplete="tel" placeholder="(62) 99999-9999" value="${esc(fmtPhone(phone))}" required>
   <button class="cl-primary" type="submit">Receber código</button></form>`:`
-  <h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Play. Válido por 5 minutos.</p>
+  <h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Flow. Válido por 5 minutos.</p>
   <form id="cl-code-form" novalidate><label for="cl-code">Código de 6 dígitos</label><input id="cl-code" class="cl-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="••••••" required>
   <button class="cl-primary" type="submit">Entrar</button></form>
   <div class="cl-row"><button class="cl-link" id="cl-change">Trocar número</button><button class="cl-link" id="cl-resend" disabled>Reenviar em <span>60</span>s</button></div>`}
@@ -49,7 +49,7 @@ async function loadDashboard(){
 function renderDashboard(){
  const c=me.customer,[st,cls]=STATUS[c.status]||[c.status,'muted'];const first=(c.name||'Cliente').split(' ')[0];
  const pct=c.expires_ts?Math.max(0,Math.min(100,(c.expires_ts-Date.now()/1000)/(30*86400)*100)):0;
- app.innerHTML=`<section class="cl-hello"><div><span class="cl-kicker">OLÁ, ${esc(first.toUpperCase())}</span><h1>Seu acesso Shelby Play</h1></div><nav class="cl-tabs" role="tablist"><button data-tab="inicio" class="active">Início</button><button data-tab="renovar">Renovar</button><button data-tab="suporte">Suporte</button></nav></section>
+ app.innerHTML=`<section class="cl-hello"><div><span class="cl-kicker">OLÁ, ${esc(first.toUpperCase())}</span><h1>Seu acesso Shelby Flow</h1></div><nav class="cl-tabs" role="tablist"><button data-tab="inicio" class="active">Início</button><button data-tab="renovar">Renovar</button><button data-tab="suporte">Suporte</button></nav></section>
  <div id="cl-view"></div>`;
  view('inicio');
 }
@@ -62,7 +62,7 @@ function view(tab){
   <span class="cl-label">${c.expires_ts&&c.expires_ts<Date.now()/1000?'VENCEU EM':'VENCE EM'}</span><p class="cl-exp">${esc(c.expires||'A confirmar com a equipe')}</p>
   ${c.expires_ts?'<div class="cl-countdown" id="cl-countdown"></div>':''}
   <div class="cl-actions">${me.renew_plans.length?'<button class="cl-primary" data-tab-go="renovar">⚡ Renovar agora</button>':''}<button class="cl-ghost" data-tab-go="suporte">🛟 Preciso de ajuda</button>${me.support_group_url?`<a class="cl-ghost" href="${esc(me.support_group_url)}" target="_blank" rel="noopener">🤝 Grupo de suporte</a>`:''}</div></section>
-  <section class="cl-card"><h3>Histórico de pedidos</h3>${me.orders.length?`<ul class="cl-list">${me.orders.map(o=>`<li><div><strong>Pedido #${o.id}</strong><small>${esc(o.service||'Shelby Play')}${o.days?' · '+o.days+' dias':''} · ${new Date(o.created*1000).toLocaleDateString('pt-BR')}</small></div><div class="cl-right"><b>${money(o.amount)}</b><span class="cl-badge ${o.status==='paid'||o.status==='fulfilled'?'ok':o.status==='cancelled'?'muted':'info'}">${esc(o.status_label)}</span></div></li>`).join('')}</ul>`:'<p class="cl-muted">Nenhum pedido ainda.</p>'}</section></div>`;
+  <section class="cl-card"><h3>Histórico de pedidos</h3>${me.orders.length?`<ul class="cl-list">${me.orders.map(o=>`<li><div><strong>Pedido #${o.id}</strong><small>${esc(o.service||'Shelby Flow')}${o.days?' · '+o.days+' dias':''} · ${new Date(o.created*1000).toLocaleDateString('pt-BR')}</small></div><div class="cl-right"><b>${money(o.amount)}</b><span class="cl-badge ${o.status==='paid'||o.status==='fulfilled'?'ok':o.status==='cancelled'?'muted':'info'}">${esc(o.status_label)}</span></div></li>`).join('')}</ul>`:'<p class="cl-muted">Nenhum pedido ainda.</p>'}</section></div>`;
   tick();countdown=setInterval(tick,1000);
  }else if(tab==='renovar'){
   v.innerHTML=me.renew_plans.length&&me.payment_mode!=='off'?`<section class="cl-card"><h3>Renovar ${esc(c.plan||'meu plano')} · ${esc(c.devices||1)} dispositivo(s)</h3><p class="cl-muted">Escolha o período. ${me.payment_mode==='auto'?'O pagamento é confirmado automaticamente pelo banco.':'Após pagar, envie o comprovante para conferência.'}</p>
@@ -71,7 +71,7 @@ function view(tab){
  }else{
   v.innerHTML=`<div class="cl-grid"><section class="cl-card"><h3>Novo chamado</h3><form id="cl-ticket-form"><label for="cl-subject">Assunto</label><input id="cl-subject" name="subject" maxlength="120" placeholder="Ex.: Canal travando na TV" required><label for="cl-text">Descreva o problema</label><textarea id="cl-text" name="text" rows="5" maxlength="4000" placeholder="Aparelho, aplicativo e mensagem de erro. Nunca envie senhas." required></textarea><button class="cl-primary">Enviar chamado</button></form></section>
   <section class="cl-card"><h3>Meus chamados</h3>${me.tickets.length?me.tickets.map(t=>`<details class="cl-ticket" ${t.status==='open'?'open':''}><summary><span>#${t.id} · ${esc(t.subject||t.category||'Atendimento')}</span><span class="cl-badge ${t.status==='open'?'info':'muted'}">${t.status==='open'?'Aberto':'Encerrado'}</span></summary>
-  <div class="cl-thread">${(t.messages.length?t.messages:[{direction:'incoming',text:t.summary,created:t.created}]).map(m=>`<div class="cl-msg ${m.direction==='incoming'?'me':'team'}"><small>${m.direction==='outgoing'?'Equipe Shelby Play':m.direction==='ai'?'Assistente IA Shelby':'Você'} · ${new Date(m.created*1000).toLocaleString('pt-BR')}</small><p>${esc(m.text)}</p></div>`).join('')}</div>
+  <div class="cl-thread">${(t.messages.length?t.messages:[{direction:'incoming',text:t.summary,created:t.created}]).map(m=>`<div class="cl-msg ${m.direction==='incoming'?'me':'team'}"><small>${m.direction==='outgoing'?'Equipe Shelby Flow':m.direction==='ai'?'Assistente IA Shelby':'Você'} · ${new Date(m.created*1000).toLocaleString('pt-BR')}</small><p>${esc(m.text)}</p></div>`).join('')}</div>
   ${t.status==='open'&&t.origin==='cliente'?`<form class="cl-reply" data-ticket="${t.id}"><input name="text" maxlength="4000" placeholder="Escreva uma mensagem…" required><button class="cl-primary">Enviar</button></form>`:''}</details>`).join(''):'<p class="cl-muted">Você ainda não abriu chamados.</p>'}</section></div>`;
  }
 }

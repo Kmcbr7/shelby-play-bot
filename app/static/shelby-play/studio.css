@@ -1,4 +1,4 @@
-/* Shelby Play Bot 2.5.0 · Estúdio do Bot + Área do Cliente (admin) */
+/* Shelby Flow 2.5.0 · Estúdio do Bot + Área do Cliente (admin) */
 .sb-hero{display:flex;gap:24px;justify-content:space-between;align-items:flex-start;padding:26px 28px;margin-bottom:18px;border:1px solid #2b3b66;border-radius:20px;background:radial-gradient(ellipse at 100% 0%,#22d3ee22,transparent 55%),radial-gradient(ellipse at 0% 100%,#edc16c1c,transparent 55%),linear-gradient(145deg,#111c38,#0b1226);box-shadow:0 0 0 1px #22d3ee14 inset,0 18px 50px #0006}
 .sb-hero h3{margin:6px 0 8px;font-size:1.45rem;color:#f3f5ff}.sb-hero h3 b{color:#edc16c;text-shadow:0 0 18px #edc16c55}
 .sb-hero p{margin:0;color:#a7b1d1;max-width:640px;line-height:1.5}
