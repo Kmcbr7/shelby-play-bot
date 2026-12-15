@@ -36,42 +36,44 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 .login-hero{display:flex;flex-direction:column;align-items:center;width:100%}
 .login-brand{text-align:center;text-shadow:0 3px 20px #00101f}
 .login-brand-mark{
-  display:block;height:clamp(40px,6.2dvh,56px);width:auto;margin:0 auto;
-  filter:drop-shadow(0 0 14px rgba(0,174,255,.60)) drop-shadow(0 6px 14px rgba(0,0,0,.45));
+  display:block;height:clamp(48px,7dvh,64px);width:auto;margin:0 auto;
+  filter:drop-shadow(0 0 18px rgba(0,190,255,.75)) drop-shadow(0 6px 14px rgba(0,0,0,.45));
 }
 .login-brand-caption{
-  font-size:clamp(27px,7vw,42px);font-weight:850;letter-spacing:1px;line-height:1.05;
-  background:linear-gradient(180deg,#ffffff 8%,#cfeaff 42%,#7fb6d9 72%,#eaf7ff 100%);
+  font-size:clamp(30px,8.2vw,44px);font-weight:900;letter-spacing:1px;line-height:1.05;
+  background:linear-gradient(180deg,#ffffff 0%,#eaf7ff 34%,#a8d4f2 58%,#ffffff 82%,#cfeaff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
-  filter:drop-shadow(0 3px 14px rgba(0,170,255,.45));
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.55)) drop-shadow(0 3px 16px rgba(0,190,255,.65));
 }
 .login-brand p{
-  display:flex;align-items:center;justify-content:center;gap:12px;margin:7px 0 0;
+  display:flex;align-items:center;justify-content:center;gap:12px;margin:5px 0 0;
   color:#cceaff;font-size:clamp(9px,2.6vw,12px);font-weight:650;letter-spacing:3px;white-space:nowrap;
 }
 .login-brand p::before,.login-brand p::after{
   content:"";width:clamp(18px,6vw,44px);height:2px;border-radius:4px;
   background:var(--neon);box-shadow:0 0 10px var(--neon);
 }
-/* v4 (referência do usuário): personagens MAIORES que o formulário —
-   envergadura ~116% da largura do card (card com 88% da coluna, personagens
-   com 102%), ultrapassando as laterais do card sem estourar a tela.
-   Eles ficam ATRÁS do card, com a base escondida atrás da borda superior,
-   e as garras douradas da coruja vêm numa camada separada NA FRENTE,
-   agarrando a borda de cima do formulário, como na referência. */
+/* v5 (fino, fiel à referência no celular): personagens LEVANTADOS —
+   sink 0, a base (braços cruzados do robô inteiros e pés da coruja)
+   coincide com a borda superior do card, apoiada nela como na referência,
+   sem afundar atrás do formulário. Envergadura ~92% da tela (99% da
+   coluna) contra ~84% do card (90% da coluna): ultrapassa pouco as
+   laterais do card, com margem confortável até as bordas da tela.
+   As garras douradas da coruja vêm numa camada separada NA FRENTE,
+   agarrando a borda de cima do formulário. */
 .login-mascot-wrap{
-  --mascot-sink:24px;
-  position:relative;width:104%;margin:4px auto calc(-1 * var(--mascot-sink));
+  --mascot-sink:0px;
+  position:relative;width:99%;margin:2px auto calc(-1 * var(--mascot-sink));
   pointer-events:none;
 }
 /* halo/anel neon brilhante atrás dos personagens, como na referência */
 .login-mascot-wrap::before{
-  content:"";position:absolute;inset:-23% 1% -17%;z-index:0;border-radius:50%;
-  border:3px solid rgba(35,205,255,.55);
-  box-shadow:0 0 26px rgba(0,190,255,.55),0 0 70px rgba(0,140,255,.35),
-             inset 0 0 46px rgba(0,160,255,.30);
-  -webkit-mask-image:linear-gradient(180deg,#000 62%,transparent 96%);
-          mask-image:linear-gradient(180deg,#000 62%,transparent 96%);
+  content:"";position:absolute;inset:9% 3% 4%;z-index:0;border-radius:50%;
+  border:4px solid rgba(60,220,255,.75);
+  box-shadow:0 0 22px rgba(0,200,255,.75),0 0 64px rgba(0,150,255,.45),
+             inset 0 0 40px rgba(0,170,255,.35);
+  -webkit-mask-image:linear-gradient(180deg,#000 68%,transparent 97%);
+          mask-image:linear-gradient(180deg,#000 68%,transparent 97%);
 }
 .login-mascot-wrap::after{
   content:"";position:absolute;inset:2% -6% 6%;z-index:0;border-radius:50%;
@@ -92,7 +94,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 }
 .login-card{
   position:relative;z-index:2;width:90%;
-  padding:26px clamp(18px,5vw,34px) 24px;
+  padding:21px clamp(18px,5vw,34px) 20px;
   border:1.5px solid rgba(107,220,255,.85);border-radius:30px;
   background:linear-gradient(150deg,rgba(10,44,78,.72),rgba(3,22,44,.80));
   box-shadow:0 0 18px rgba(0,190,255,.40),0 0 54px rgba(0,126,255,.18),
@@ -108,12 +110,12 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   letter-spacing:-.8px;margin:4px 0 2px;color:var(--ink);
   text-shadow:0 0 20px rgba(0,177,255,.35);
 }
-.login-description{text-align:center;color:var(--muted);font-size:clamp(13px,3.55vw,14.5px);white-space:nowrap;margin:0 0 6px}
+.login-description{text-align:center;color:var(--muted);font-size:clamp(13px,3.55vw,14.5px);white-space:nowrap;margin:0 0 3px}
 .login-noscript{
   margin:12px 0 0;padding:10px 14px;border-radius:14px;text-align:center;
   background:rgba(255,120,120,.14);border:1px solid rgba(255,150,150,.55);color:#ffd7d7;font-size:14px;
 }
-.login-card label{display:block;font-size:15px;font-weight:700;color:var(--ink);margin:14px 0 7px}
+.login-card label{display:block;font-size:15px;font-weight:700;color:var(--ink);margin:11px 0 6px}
 .login-card input,.login-card button{font:inherit}
 .input-wrap{position:relative}
 .login-card input{
@@ -153,7 +155,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
 .login-2fa input{max-width:240px;padding:0 22px;letter-spacing:4px;text-align:center}
 .login-submit{
   display:flex;justify-content:center;align-items:center;gap:13px;
-  width:100%;min-height:58px;margin-top:18px;
+  width:100%;min-height:57px;margin-top:14px;
   border:2px solid #23d8ff;border-radius:32px;
   background:linear-gradient(180deg,#07508f,#03224f);
   color:#fff;font-size:20px;font-weight:800;cursor:pointer;
@@ -181,7 +183,7 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-brand-caption{font-size:clamp(25px,6.4vw,34px)}
   /* tela baixa: afunda mais atrás do card em vez de encolher a largura,
      mantendo laterais alinhadas e a base na borda superior */
-  .login-mascot-wrap{--mascot-sink:52px;margin-top:2px}
+  .login-mascot-wrap{--mascot-sink:30px;width:96%;margin-top:2px}
   .login-card{padding-top:20px;padding-bottom:18px}
   .login-card h1{font-size:26px}
   .login-description{font-size:14px}
@@ -201,15 +203,15 @@ body.login::after{bottom:-62vmin;width:130vmin;height:130vmin;border-color:rgba(
   .login-hero{position:relative}
   /* anel neon atrás dos personagens no desktop */
   .login-hero::before{
-    content:"";position:absolute;left:50%;bottom:-4%;transform:translateX(-50%);
-    width:min(620px,104%);aspect-ratio:1;border-radius:50%;z-index:-1;
-    border:3px solid rgba(35,205,255,.50);
+    content:"";position:absolute;left:50%;bottom:-18%;transform:translateX(-50%);
+    width:min(540px,92%);aspect-ratio:1;border-radius:50%;z-index:-1;
+    border:4px solid rgba(60,220,255,.65);
     box-shadow:0 0 34px rgba(0,190,255,.45),0 0 80px rgba(0,140,255,.28),inset 0 0 60px rgba(0,170,255,.22);
     -webkit-mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
             mask-image:linear-gradient(180deg,#000 55%,transparent 92%);
   }
   .login-brand{margin-top:10px}
-  .login-brand-mark{height:72px}
+  .login-brand-mark{height:78px}
   .login-brand-caption{font-size:clamp(42px,4.4vw,60px)}
   .login-brand p{font-size:12.5px}
   /* personagens ocupam toda a largura da coluna e a base desce até a
