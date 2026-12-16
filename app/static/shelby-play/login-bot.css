@@ -591,3 +591,15 @@ body.login-final .final-toast{left:19%;width:62%}
 @media (orientation:landscape) and (max-height:560px) and (min-width:640px){
   body.login-final .login-mascot-robot{left:auto;width:72%;margin:0 auto}
 }
+
+/* link discreto de recuperação de senha (prévia 6.3.1) */
+body.login-final .login-forgot-row{display:flex;justify-content:flex-end;margin-top:2px}
+body.login-final .login-forgot{
+  color:#9fd8e8;font-size:12.5px;font-weight:600;text-decoration:none;
+  padding:6px 2px;border-radius:8px;transition:color .18s;
+}
+body.login-final .login-forgot:hover{color:#fff;text-decoration:underline;text-underline-offset:3px}
+body.login-final .login-forgot:focus-visible{outline:2px solid #5fe6ff;outline-offset:2px;color:#fff}
+@media (min-width:920px){
+  body.login-final .login-forgot{font-size:13.5px}
+}
