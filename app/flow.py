@@ -15,6 +15,7 @@ from . import support_ai as sai
 from . import hours
 from .textsafe import ignored_peer, clean, media_label
 from .notifications import add_recado
+from .segmentation import record_interest
 
 # Assuntos que sempre exigem uma pessoa da equipe (a IA não resolve).
 HUMAN_ONLY = {'Troca de plano','Conferência de pagamento'}
@@ -170,7 +171,7 @@ def handle(c,event):
             if owner:
                 customer=owner
             else:
-                cid=c.execute('INSERT INTO customers(phone,name,contact_phone) VALUES(?,?,?)',(phone,event.get('name','Cliente')[:100],phone)).lastrowid
+                cid=c.execute('INSERT INTO customers(phone,name,contact_phone,first_seen) VALUES(?,?,?,?)',(phone,event.get('name','Cliente')[:100],phone,time.time())).lastrowid
                 customer=c.execute('SELECT * FROM customers WHERE id=?',(cid,)).fetchone()
         elif customer['phone']!=phone:
             queue(c,channel,peer,'Esse contato não corresponde ao cadastro vinculado. Fale com a equipe.',[['support','🛠 Suporte']])
@@ -179,7 +180,7 @@ def handle(c,event):
     elif not customer and channel in ('telegram', 'whatsapp'):
         # Cria um cadastro identificado pelo canal; telefone continua não verificado
         # quando o provedor não o disponibiliza (ex.: identificador LID).
-        cid=c.execute('INSERT INTO customers(phone,name) VALUES(NULL,?)',((event.get('name') or 'Cliente')[:100],)).lastrowid
+        cid=c.execute('INSERT INTO customers(phone,name,first_seen) VALUES(NULL,?,?)',((event.get('name') or 'Cliente')[:100],time.time())).lastrowid
         c.execute('INSERT INTO identities(channel,peer,customer_id) VALUES(?,?,?)',(channel,peer,cid))
         customer=c.execute('SELECT * FROM customers WHERE id=?',(cid,)).fetchone()
     if customer and channel=='whatsapp' and customer['name']=='Cliente' and event.get('name') and event['name']!='Cliente':
@@ -294,7 +295,7 @@ def handle(c,event):
         if channel=='telegram':
             send('🔐 Para liberar seu teste gratuito, precisamos verificar seu telefone uma única vez. O Telegram não compartilha esse dado automaticamente.',[PLANS_BACK,BACK],True)
         else:
-            send('🔐 Para liberar um teste gratuito, precisamos confirmar seu número. Solicite a vinculação à equipe.',[['support:human','👤 Falar com atendente'],BACK])
+            send('🔐 Para liberar um teste gratuito, precisamos confirmar seu número. Solicite a vinculação à equipe.',[['support:human','🛠️ Suporte'],BACK])
         return False
 
     def eligible():
@@ -458,7 +459,7 @@ def handle(c,event):
             if v is False:
                 send('⚠️ Seu plano está vencido. Renove para voltar a usar seus acessos.',[['renew','🔄 Renovar'],['client_area','↩️ Área do Cliente'],BACK])
             elif not data.strip():
-                send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support:human','👤 Falar com atendente'],['client_area','↩️ Área do Cliente'],BACK])
+                send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support:human','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
             else:
                 audit(c,'bot','client_access_resent',customer['id'])
                 send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['client_area','↩️ Área do Cliente'],BACK])
@@ -641,7 +642,7 @@ def handle(c,event):
             send('Descreva o problema por texto, incluindo dispositivo e aplicativo. Não envie senhas.',[BACK])
     elif not action and awaiting:
         if awaiting=='ai_pending':
-            send('Aguarde a orientação ou solicite um atendente.',[['support:human','👤 Falar com atendente']])
+            send('Aguarde a orientação ou solicite um atendente.',[['support:human','🛠️ Suporte']])
     elif not action:
         # Texto livre que o menu não entende: a IA responde (se ligada); senão, menu principal.
         if ai_on and sai.wants_human(text) and text.casefold().strip('!?. ') not in GREETINGS:
@@ -653,6 +654,18 @@ def handle(c,event):
         else:
             action='home'
 
+    if customer and not master:
+        _interests={'tv_services':'interesse:tv','plans':'interesse:tv','apps':'interesse:tv','trial_start':'interesse:tv',
+        'modified_apps':'interesse:produto:apps-modificados','ready_flows':'interesse:produto:fluxos-prontos',
+        'courses_ebooks':'interesse:produto:cursos-ebooks','ai_prompts':'interesse:produto:prompts-ia','scripts':'interesse:produto:scripts',
+        'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento',
+        'web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes',
+        'pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}
+        _interest=_interests.get(action)
+        if not _interest and action.startswith('svc_'):
+            _cat=action.split(':',1)[0].replace('svc_','')
+            _interest={'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento','web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}.get(_cat)
+        if _interest:record_interest(c,customer['id'],_interest)
     if action=='home':
         welcome_key='welcome:'+channel+':'+peer
         if channel=='telegram' and (not setting(c,welcome_key) or expired):
@@ -673,10 +686,10 @@ def handle(c,event):
         if customer and customer['ever_client']:
             client_area('client_area')
         else:
-            send('🔒 Esta opção é exclusiva para clientes com cadastro ativo.\n\nSe você já contratou, use o mesmo contato da compra ou fale com a equipe.',[['plans','💳 Planos e contratação'],['support:human','👤 Falar com atendente'],['tv_services','↩️ Serviços TV'],BACK])
+            send('🔒 Esta opção é exclusiva para clientes com cadastro ativo.\n\nSe você já contratou, use o mesmo contato da compra ou fale com a equipe.',[['plans','💳 Planos e contratação'],['support:human','🛠️ Suporte'],['tv_services','↩️ Serviços TV'],BACK])
     elif action in ['modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts']:
         labels={'modified_apps':'🛠️ Apps modificados','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
-        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[['support:human','👤 Falar com atendente'],['products','↩️ Produtos'],BACK])
+        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[['support:human','🛠️ Suporte'],['products','↩️ Produtos'],BACK])
     elif action in ['programming','development','web_design','automation','pc_maintenance','other_service']:
         send(f'{SERVICE_LABELS[action]}\n\nEscolha o tipo de serviço que você procura:',SERVICE_MENUS[action],key='services')
     elif action in SERVICE_ITEMS:
@@ -823,11 +836,11 @@ def handle(c,event):
         send('Envie o comprovante como imagem ou PDF de até 5 MB. A confirmação do pagamento será feita pela equipe.',[PLANS_BACK,BACK])
     elif action=='renew' and identified('renew'):
         if not customer['ever_client']:
-            send('Não encontramos uma assinatura para renovar. Se você utilizou um teste, escolha um plano para contratar.',[['plans','💳 Contratar um plano'],['support:human','👤 Falar com atendente'],BACK])
+            send('Não encontramos uma assinatura para renovar. Se você utilizou um teste, escolha um plano para contratar.',[['plans','💳 Contratar um plano'],['support:human','🛠️ Suporte'],BACK])
         else:
             v=validity(customer['expires'])
             status='Ativo' if v is True else 'Vencido' if v is False else 'A confirmar'
-            send(f'📺 Seu acesso Shelby Systems\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','👤 Falar com atendente'],BACK],key='renew',extra={'situacao':status,'dispositivos':customer['devices']})
+            send(f'📺 Seu acesso Shelby Systems\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"]}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {status}',[['renew_current','🔄 Renovar meu plano'],['change_plan','🔀 Solicitar troca de plano'],['support:human','🛠️ Suporte'],BACK],key='renew',extra={'situacao':status,'dispositivos':customer['devices']})
     elif action=='change_plan':
         state['category']='Troca de plano'
         state['await']='human'
@@ -978,7 +991,7 @@ def handle(c,event):
             send('⏳ Estamos preparando seu teste. Aguarde; não é necessário clicar novamente.')
             audit(c,'bot','trial_reserved',tid)
         else:
-            send('Não foi possível liberar este teste. Ele pode já ter sido solicitado ou a modalidade pode estar indisponível. Solicite ajuda para conferência.',[['contract','💳 Contratar'],['support:human','👤 Falar com atendente'],BACK])
+            send('Não foi possível liberar este teste. Ele pode já ter sido solicitado ou a modalidade pode estar indisponível. Solicite ajuda para conferência.',[['contract','💳 Contratar'],['support:human','🛠️ Suporte'],BACK])
     elif action=='access_instructions' and customer:
         t=c.execute('SELECT context FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         ctx=json.loads(t['context']) if t else {}
@@ -998,9 +1011,9 @@ def handle(c,event):
         state['purpose']='activation'
         apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
         if apps:
-            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','👤 Ajuda para escolher'],BACK])
+            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','🛠️ Suporte'],BACK])
         else:
-            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[['support:human','👤 Atendimento'],BACK])
+            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[['support:human','🛠️ Suporte'],BACK])
     elif action.startswith('app:'):
         a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(action.split(':',1)[1],)).fetchone()
         if a:
@@ -1024,7 +1037,7 @@ def handle(c,event):
     elif action=='client_area' or action.startswith('ca_'):
         client_area(action)
     elif action=='support':
-        opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','👤 Falar com atendente']]
+        opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','🛠️ Suporte']]
         if customer and customer['ever_client'] and setting(c,'support_group_url'):
             opts.append([setting(c,'support_group_url'),'🤝 Grupo de suporte'])
         send('🛠 Suporte Shelby Systems\nComo podemos ajudar?\n'+support_hours(c),opts+[BACK],key='support')
@@ -1032,12 +1045,12 @@ def handle(c,event):
         t=c.execute('SELECT * FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         v=validity(customer['expires']) if customer['ever_client'] else validity(t['expires']) if t else None
         if v is False:
-            send('Sua assinatura venceu. Você pode renovar para continuar.' if customer['ever_client'] else 'Seu teste terminou. Escolha um plano para continuar; não será liberado outro teste.',[['renew','🔄 Renovar acesso'] if customer['ever_client'] else ['plans','💳 Contratar um plano'],['support:human','👤 Falar com atendente'],BACK])
+            send('Sua assinatura venceu. Você pode renovar para continuar.' if customer['ever_client'] else 'Seu teste terminou. Escolha um plano para continuar; não será liberado outro teste.',[['renew','🔄 Renovar acesso'] if customer['ever_client'] else ['plans','💳 Contratar um plano'],['support:human','🛠️ Suporte'],BACK])
         elif v is None:
             humans('Conferir validade','Não foi possível confirmar a validade do acesso no cadastro.')
         else:
             state['await']='support_problem'
-            send('Seu acesso está dentro da validade. Descreva o problema por texto, incluindo dispositivo, aplicativo e mensagem de erro. Não envie senhas.',[['support:human','👤 Falar com atendente'],BACK])
+            send('Seu acesso está dentro da validade. Descreva o problema por texto, incluindo dispositivo, aplicativo e mensagem de erro. Não envie senhas.',[['support:human','🛠️ Suporte'],BACK])
     elif action=='support:payment' and identified('support:payment'):
         orders=c.execute('SELECT id,status,amount FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
         statuses={'awaiting_payment':'Aguardando Pix','review':'Aguardando conferência','paid':'Pagamento confirmado','fulfilled':'Entregue','cancelled':'Cancelado'}

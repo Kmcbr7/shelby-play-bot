@@ -21,6 +21,7 @@ from .config import BASE_URL
 from .db import db, setting, audit, queue
 from .notifications import notify
 from .security import encrypt, decrypt
+from .email_smtp import enqueue_receipt
 
 TZ = ZoneInfo('America/Sao_Paulo')
 PROVIDERS = {
@@ -363,7 +364,10 @@ def confirm(c, charge, paid_amount):
         notify(c, f'Pix com valor menor · pedido #{order["id"]}', f'Cliente: {order["name"]}\nRecebido: {value} via {provider}\nEsperado: R$ {order["amount"] / 100:.2f}\nConfira antes de entregar.')
         queue(c, order['channel'], order['peer'], '⚠️ Recebemos um Pix com valor diferente do pedido. Nossa equipe vai conferir e falar com você.', [['support', '🛠️ Suporte']])
         return True
-    c.execute('UPDATE orders SET status="paid" WHERE id=?', (order['id'],))
+    cur=c.execute('UPDATE orders SET status="paid" WHERE id=? AND status IN ("awaiting_payment","review")', (order['id'],))
+    if not cur.rowcount:
+        return False
+    enqueue_receipt(c, order['id'])
     audit(c, 'system', 'order_paid_automatic', order['id'])
     notify(c, f'💰 Pix confirmado · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nConfirmado automaticamente pelo banco. Entregue o acesso em Pedidos.')
     queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']])

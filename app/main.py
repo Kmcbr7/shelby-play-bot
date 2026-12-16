@@ -40,6 +40,9 @@ def require_admin(request: Request):
 async def essentials(cycle):
     from .payments import poll_pending
     from .maintenance import tick
+    from .email_smtp import process_outbox
+    try:await asyncio.to_thread(process_outbox)
+    except Exception:pass
     try:await asyncio.to_thread(poll_pending)
     except Exception:pass
     if cycle%15==0:
@@ -212,6 +215,8 @@ from .studio import register as register_studio
 register_studio(app,require_admin)
 from .client_area import register as register_client_area
 register_client_area(app,require_admin,templates)
+from .email_smtp import register as register_email
+register_email(app,require_admin)
 
 TABLES={'customers','orders','plans','tickets','apps','audit','trials','conversations'}
 @app.get('/api/{table}')

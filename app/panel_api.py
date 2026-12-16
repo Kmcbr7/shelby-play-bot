@@ -10,6 +10,7 @@ from pydantic import BaseModel,Field
 from .db import db,audit
 from .flow import validity
 from .security import decrypt,encrypt
+from .segmentation import tags_for,labeled,TAG_LABELS
 
 TZ=ZoneInfo('America/Sao_Paulo')
 TABLES={'customers','orders','plans','trials','apps','audit','tickets'}
@@ -47,11 +48,13 @@ def base(table):
         return 'SELECT t.*,c.name,c.phone,coalesce(v.paused,0) AS paused,v.state AS conversation_state FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id LEFT JOIN conversations v ON v.channel=t.channel AND v.peer=t.peer'
     return 'SELECT * FROM '+table
 
-def decorate(table,rows):
+def decorate(table,rows,c=None):
     result=[]
     for row in rows:
         r=plain(row)
-        if table=='customers':r['customer_status']=customer_status(r)
+        if table=='customers':
+            r['customer_status']=customer_status(r)
+            if c is not None:r['tags']=labeled(tags_for(c,r))
         if table=='tickets':
             state=json.loads(r.pop('conversation_state',None) or '{}')
             r['handling']='closed' if r['status']=='closed' else 'human' if r['paused'] else 'ai' if state.get('await') in ['support_problem','ai_pending'] else 'bot'
@@ -200,6 +203,10 @@ def register(app,require_admin):
         with db() as c:
             return {'counts':{r['status']:r['n'] for r in c.execute('SELECT status,count(*) AS n FROM outbox WHERE channel=? AND connection_id=0 GROUP BY status',(channel,))},'items':[dict(r) for r in c.execute('SELECT id,peer,status,attempts,created FROM outbox WHERE channel=? AND connection_id=0 ORDER BY id DESC LIMIT 50',(channel,))]}
 
+    @router.get('/tags')
+    def tag_list():
+        return {'tags':[{'key':k,'label':v} for k,v in TAG_LABELS.items()]}
+
     @router.get('/overview')
     def overview():
         with db() as c:
@@ -223,7 +230,7 @@ def register(app,require_admin):
             return {'customers':len(customers),'active':active,'expired':expired,'expiring':soon,'review':c.execute('SELECT count(*) FROM orders WHERE status="review"').fetchone()[0],'tickets':c.execute('SELECT count(*) FROM tickets WHERE status="open"').fetchone()[0],'series':series,'revenue':sum(r['amount'] for r in series),'recent':sorted(customers,key=lambda r:r['id'],reverse=True)[:5],'distribution':distribution,'connections':[dict(r) for r in c.execute('SELECT channel,status,updated FROM connections')],'delivery_errors':c.execute('SELECT count(*) FROM outbox WHERE status="failed"').fetchone()[0]}
 
     @router.get('/list/{table}')
-    def listing(table:str,q:str=Query('',max_length=200),status:str='',start:str='',end:str='',limit:int=Query(25,ge=1,le=100),offset:int=Query(0,ge=0),segment:str=Query('clients',pattern='^(clients|contacts)$')):
+    def listing(table:str,q:str=Query('',max_length=200),status:str='',start:str='',end:str='',limit:int=Query(25,ge=1,le=100),offset:int=Query(0,ge=0),segment:str=Query('clients',pattern='^(clients|contacts)$'),tags:str=Query('',max_length=500)):
         if table not in TABLES:raise HTTPException(404)
         with db() as c:
             sql='SELECT * FROM ('+base(table)+') AS records'
@@ -248,8 +255,10 @@ def register(app,require_admin):
                     conditions.append('created'+op+'?');params.append(d.timestamp())
             if conditions:sql+=' WHERE '+' AND '.join(conditions)
             # Datas de clientes podem ser ISO ou formato do fornecedor; calculamos status em Python.
-            if table=='customers' and status:
-                data=decorate(table,c.execute(sql+' ORDER BY id DESC',params).fetchall())
+            wanted=[t.strip() for t in tags.split(',') if t.strip()][:12] if table=='customers' else []
+            if table=='customers' and (status or wanted):
+                data=decorate(table,c.execute(sql+' ORDER BY id DESC',params).fetchall(),c)
+                if wanted:data=[r for r in data if all(t in {x['key'] for x in r.get('tags',[])} for t in wanted)]
                 if status=='trial':
                     ids={r[0] for r in c.execute('SELECT customer_id FROM trials')}
                     data=[r for r in data if r['id'] in ids and not r['ever_client']]
@@ -258,11 +267,11 @@ def register(app,require_admin):
                     data=[r for r in data if r['id'] not in ids]
                 elif status=='archived':pass
                 elif status=='expiring':data=[r for r in data if expiring_soon(r)]
-                else:data=[r for r in data if r['customer_status']==status]
+                elif status:data=[r for r in data if r['customer_status']==status]
                 return {'items':data[offset:offset+limit],'total':len(data)}
             total=c.execute('SELECT count(*) FROM ('+sql+')',params).fetchone()[0]
             rows=c.execute(sql+' ORDER BY id DESC LIMIT ? OFFSET ?',params+[limit,offset]).fetchall()
-            return {'items':decorate(table,rows),'total':total}
+            return {'items':decorate(table,rows,c if table=='customers' else None),'total':total}
 
     @router.get('/search')
     def search(q:str=Query('',max_length=200)):
@@ -281,7 +290,7 @@ def register(app,require_admin):
         with db() as c:
             r=c.execute('SELECT * FROM customers WHERE id=?',(customer_id,)).fetchone()
             if not r:raise HTTPException(404)
-            return {'customer':decorate('customers',[r])[0],'orders':decorate('orders',c.execute('SELECT * FROM ('+base('orders')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall()),'trials':decorate('trials',c.execute('SELECT * FROM ('+base('trials')+') WHERE customer_id=?',(customer_id,)).fetchall()),'tickets':decorate('tickets',c.execute('SELECT * FROM ('+base('tickets')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall())}
+            return {'customer':decorate('customers',[r],c)[0],'orders':decorate('orders',c.execute('SELECT * FROM ('+base('orders')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall()),'trials':decorate('trials',c.execute('SELECT * FROM ('+base('trials')+') WHERE customer_id=?',(customer_id,)).fetchall()),'tickets':decorate('tickets',c.execute('SELECT * FROM ('+base('tickets')+') WHERE customer_id=? ORDER BY id DESC LIMIT 30',(customer_id,)).fetchall())}
 
     @router.get('/order/{order_id}')
     def order(order_id:int,s=Depends(require_admin)):

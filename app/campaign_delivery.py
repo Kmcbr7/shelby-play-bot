@@ -8,6 +8,7 @@ from pydantic import BaseModel,Field
 from .db import db,audit
 from .instances import account
 from .panel_api import customer_status
+from .segmentation import parse_filters,matches
 TZ=ZoneInfo('America/Sao_Paulo')
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS campaign_runs(campaign_id INTEGER PRIMARY KEY REFERENCES marketing_campaigns(id),account_id INTEGER REFERENCES service_accounts(id),start_at REAL,interval INTEGER,daily_limit INTEGER,hour_start INTEGER,hour_end INTEGER,weekdays TEXT,target TEXT,status TEXT,next_at REAL DEFAULT 0);
@@ -70,7 +71,9 @@ def recipients(c,campaign,acc,target,groups):
  result={}
  for r in rows:
   peer=r['peer'].split(':',2)[2]
+  if r['archived'] or r['blocked']:continue
   if campaign['audience']!='all' and customer_status(r)!=campaign['audience']:continue
+  if not matches(c,r,parse_filters(campaign['audience_filters'] if 'audience_filters' in campaign.keys() else None)):continue
   if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],peer,r['peer'])).fetchone():continue
   result[r['id']]={'peer':peer,'customer_id':r['id'],'group_id':None}
  return list(result.values())
@@ -100,7 +103,7 @@ def claim(c,id,now=None):
  local=datetime.fromtimestamp(now,TZ);day_start=local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
  if acc['marketing'] and not acc.get('marketing_since'):
   c.execute('UPDATE service_accounts SET marketing_since=? WHERE id=?',(now,id));acc['marketing_since']=now
- runs=c.execute('SELECT r.*,m.content,m.channel,m.audience FROM campaign_runs r JOIN marketing_campaigns m ON m.id=r.campaign_id WHERE r.account_id=? AND r.status="running" AND r.start_at<=? AND r.next_at<=? ORDER BY r.next_at,r.campaign_id',(id,now,now)).fetchall()
+ runs=c.execute('SELECT r.*,m.content,m.channel,m.audience,m.audience_filters FROM campaign_runs r JOIN marketing_campaigns m ON m.id=r.campaign_id WHERE r.account_id=? AND r.status="running" AND r.start_at<=? AND r.next_at<=? ORDER BY r.next_at,r.campaign_id',(id,now,now)).fetchall()
  for run in runs:
   if local.weekday() not in json.loads(run['weekdays']) or not run['hour_start']<=local.hour<run['hour_end']:continue
   policy=c.execute('SELECT min(daily_limit),max(interval) FROM campaign_runs WHERE account_id=? AND status IN ("running","paused")',(id,)).fetchone()
@@ -117,8 +120,8 @@ def claim(c,id,now=None):
    if job['group_id']:
     g=c.execute('SELECT * FROM marketing_groups WHERE id=? AND account_id=?',(job['group_id'],id)).fetchone();valid=bool(g and g['authorized'] and g['available'])
    else:
-    m=c.execute('SELECT m.status,c.ever_client,c.expires FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.customer_id=? AND m.channel=?',(job['customer_id'],run['channel'])).fetchone()
-    valid=bool(m and m['status']=='opted_in' and (run['audience']=='all' or customer_status(m)==run['audience']))
+    m=c.execute('SELECT m.status,c.* FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.customer_id=? AND m.channel=?',(job['customer_id'],run['channel'])).fetchone()
+    valid=bool(m and m['status']=='opted_in' and not m['archived'] and not m['blocked'] and (run['audience']=='all' or customer_status(m)==run['audience']) and matches(c,m,parse_filters(run['audience_filters'])))
     valid=valid and not c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(run['channel'],job['peer'],'conn:'+str(id)+':'+job['peer'])).fetchone()
    if not valid:c.execute('UPDATE marketing_deliveries SET status="skipped",error="Permissão ou disponibilidade alterada" WHERE id=?',(job['id'],));continue
    c.execute('UPDATE marketing_deliveries SET status="sending",started=? WHERE id=?',(now,job['id']))

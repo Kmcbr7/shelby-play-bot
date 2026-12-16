@@ -1,0 +1,386 @@
+"""E-mail profissional Shelby: SMTP configurável no painel, recibo e recuperação.
+
+- Senha SMTP salva criptografada (Fernet), nunca devolvida ao painel.
+- Recibo e recuperação saem por fila (email_outbox) com chave de deduplicação:
+  reprocessar pagamento não duplica recibo; SMTP nunca roda dentro da transação.
+- Recuperação de senha do admin: token de uso único, validade curta, resposta
+  genérica (não vaza se o e-mail existe) e 2FA preservado.
+"""
+import html
+import re
+import secrets
+import smtplib
+import ssl
+import time
+from datetime import datetime
+from email.message import EmailMessage
+from zoneinfo import ZoneInfo
+
+from fastapi import Depends, HTTPException, Request
+from fastapi.responses import HTMLResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from .config import BASE_URL
+from .db import db, setting, audit
+from .security import encrypt, decrypt, hash_password, token_hash
+
+TZ = ZoneInfo('America/Sao_Paulo')
+EMAIL_RE = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
+PUBLIC_KEYS = ('smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_security',
+               'smtp_username', 'smtp_from_email', 'smtp_from_name',
+               'email_receipt_enabled', 'email_recovery_enabled')
+DEFAULTS = {'smtp_enabled': 'false', 'smtp_host': '', 'smtp_port': '587',
+            'smtp_security': 'starttls', 'smtp_username': '', 'smtp_from_email': '',
+            'smtp_from_name': 'Shelby Systems', 'email_receipt_enabled': 'true',
+            'email_recovery_enabled': 'true'}
+RESET_TTL = 1800  # 30 minutos
+GENERIC_RESET = {'ok': True, 'message': 'Se este e-mail estiver cadastrado, você receberá um link para redefinir a senha.'}
+
+SCHEMA = '''
+CREATE TABLE IF NOT EXISTS email_outbox(
+ id INTEGER PRIMARY KEY, kind TEXT, dedupe_key TEXT UNIQUE, recipient TEXT,
+ subject TEXT, body_text TEXT, body_html TEXT DEFAULT '', status TEXT DEFAULT 'pending',
+ attempts INTEGER DEFAULT 0, available REAL DEFAULT 0, created REAL,
+ sent_at REAL DEFAULT 0, detail TEXT DEFAULT '');
+CREATE INDEX IF NOT EXISTS email_outbox_status ON email_outbox(status, available);
+CREATE TABLE IF NOT EXISTS admin_password_resets(
+ token_hash TEXT PRIMARY KEY, admin_id INTEGER REFERENCES admins(id) ON DELETE CASCADE,
+ created REAL, expires REAL, used INTEGER DEFAULT 0, ip TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS email_attempts(key TEXT PRIMARY KEY, failures INTEGER DEFAULT 0, until REAL DEFAULT 0);
+'''
+
+
+def _secret(c):
+    value = setting(c, 'smtp_password')
+    if not value:
+        return ''
+    try:
+        return decrypt(value)
+    except Exception:
+        return ''
+
+
+def snapshot(c):
+    cfg = {k: setting(c, k, DEFAULTS[k]) for k in PUBLIC_KEYS}
+    cfg['smtp_password'] = _secret(c)
+    try:
+        cfg['smtp_port'] = int(cfg['smtp_port'] or 587)
+    except (TypeError, ValueError):
+        cfg['smtp_port'] = 587
+    return cfg
+
+
+def configured(cfg):
+    return bool(cfg.get('smtp_host') and cfg.get('smtp_from_email')
+                and EMAIL_RE.match(cfg.get('smtp_from_email') or ''))
+
+
+def enabled(cfg):
+    return cfg.get('smtp_enabled') == 'true' and configured(cfg)
+
+
+def valid_email(value):
+    return bool(value and len(value) <= 254 and EMAIL_RE.match(value.strip()))
+
+
+def send_email(cfg, recipient, subject, body_text, body_html=''):
+    """Envio SMTP síncrono (chamar fora de transação). Levanta Exception em falha."""
+    if not configured(cfg):
+        raise ValueError('E-mail não configurado')
+    if not valid_email(recipient):
+        raise ValueError('Destinatário inválido')
+    msg = EmailMessage()
+    msg['From'] = f"{cfg['smtp_from_name'] or 'Shelby Systems'} <{cfg['smtp_from_email']}>"
+    msg['To'] = recipient
+    msg['Subject'] = subject
+    msg.set_content(body_text)
+    if body_html:
+        msg.add_alternative(body_html, subtype='html')
+    host, port, security = cfg['smtp_host'], int(cfg['smtp_port']), cfg.get('smtp_security') or 'starttls'
+    context = ssl.create_default_context()
+    if security == 'ssl':
+        server = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+    else:
+        server = smtplib.SMTP(host, port, timeout=15)
+    try:
+        server.ehlo()
+        if security == 'starttls':
+            server.starttls(context=context)
+            server.ehlo()
+        if cfg.get('smtp_username'):
+            server.login(cfg['smtp_username'], cfg.get('smtp_password') or '')
+        server.send_message(msg)
+    finally:
+        try:
+            server.quit()
+        except Exception:
+            pass
+
+
+def friendly_error(exc):
+    if isinstance(exc, smtplib.SMTPAuthenticationError):
+        return 'Usuário ou senha do e-mail recusados pelo servidor. Confira os dados e tente de novo.'
+    if isinstance(exc, (smtplib.SMTPConnectError, ConnectionRefusedError, TimeoutError, OSError)):
+        return 'Não foi possível conectar ao servidor de e-mail. Confira servidor, porta e segurança (TLS/SSL).'
+    if isinstance(exc, smtplib.SMTPRecipientsRefused):
+        return 'O servidor recusou o destinatário. Confira o e-mail de destino.'
+    if isinstance(exc, ssl.SSLError):
+        return 'Falha de segurança (TLS/SSL). Confira se a opção de segurança combina com a porta.'
+    return 'Falha ao enviar o e-mail. Confira a configuração e tente novamente.'
+
+
+def enqueue(c, kind, dedupe_key, recipient, subject, body_text, body_html=''):
+    cur = c.execute(
+        'INSERT OR IGNORE INTO email_outbox(kind,dedupe_key,recipient,subject,body_text,body_html,created) '
+        'VALUES(?,?,?,?,?,?,?)', (kind, dedupe_key, recipient, subject, body_text, body_html, time.time()))
+    return bool(cur.rowcount)
+
+
+def money(cents):
+    return ('R$ %.2f' % (cents / 100)).replace('.', ',')
+
+
+def enqueue_receipt(c, order_id):
+    """Recibo de compra aprovada. Idempotente por pedido; sem e-mail, só registra."""
+    cfg = snapshot(c)
+    if not enabled(cfg) or cfg.get('email_receipt_enabled') != 'true':
+        return False
+    order = c.execute(
+        'SELECT o.*,cu.name,cu.email,coalesce(p.tier,a.name,p.service) AS service,p.days '
+        'FROM orders o JOIN customers cu ON cu.id=o.customer_id '
+        'LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id WHERE o.id=?',
+        (order_id,)).fetchone()
+    if not order or not valid_email(order['email'] or ''):
+        return False
+    service = order['service'] or 'Produto Shelby Systems'
+    if order['days']:
+        service += f" · {order['days']} dias"
+    date = datetime.now(TZ).strftime('%d/%m/%Y às %H:%M')
+    area = f'{BASE_URL}/cliente' if BASE_URL.startswith('https://') else ''
+    text = (f"Olá, {order['name']}!\n\nPagamento confirmado na Shelby Systems.\n\n"
+            f"Pedido: #{order['id']}\nProduto/serviço: {service}\nValor: {money(order['amount'])}\nData: {date}\n\n"
+            + (f"Sua entrega fica guardada na Área do Cliente: {area}\n\n" if area else '')
+            + 'Precisa de ajuda? Toque em Suporte no atendimento Shelby.\n\nShelby Systems')
+    body_html = (
+        '<div style="font-family:Arial,sans-serif;background:#061225;color:#eef7ff;padding:32px;border-radius:16px;max-width:560px;margin:auto">'
+        '<div style="color:#e8c36b;font-weight:bold;letter-spacing:2px">SHELBY SYSTEMS</div>'
+        '<h2 style="margin:12px 0">✅ Pagamento confirmado</h2>'
+        f"<p>Olá, {html.escape(order['name'])}! Seu pagamento foi aprovado.</p>"
+        '<table style="width:100%;border-collapse:collapse;margin:16px 0">'
+        f"<tr><td style='padding:8px;border-bottom:1px solid #1d3a5f'>Pedido</td><td style='padding:8px;border-bottom:1px solid #1d3a5f'><b>#{order['id']}</b></td></tr>"
+        f"<tr><td style='padding:8px;border-bottom:1px solid #1d3a5f'>Produto/serviço</td><td style='padding:8px;border-bottom:1px solid #1d3a5f'>{html.escape(service)}</td></tr>"
+        f"<tr><td style='padding:8px;border-bottom:1px solid #1d3a5f'>Valor</td><td style='padding:8px;border-bottom:1px solid #1d3a5f'><b>{money(order['amount'])}</b></td></tr>"
+        f"<tr><td style='padding:8px'>Data</td><td style='padding:8px'>{date}</td></tr></table>"
+        + (f'<p><a href="{area}" style="background:#42d9f2;color:#04101f;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Acessar minha Área do Cliente</a></p>' if area else '')
+        + '<p style="color:#9fc3e8">Sua entrega fica guardada na Área do Cliente. Precisa de ajuda? Toque em <b>Suporte</b> no atendimento Shelby.</p></div>')
+    return enqueue(c, 'receipt', f'receipt:order:{order_id}', order['email'].strip(),
+                   f'Pagamento confirmado · Pedido #{order_id} · Shelby Systems', text, body_html)
+
+
+def process_outbox(limit=10):
+    """Drena a fila (housekeeping). Retry com espera crescente, até 5 tentativas."""
+    now = time.time()
+    with db() as c:
+        cfg = snapshot(c)
+        if not enabled(cfg):
+            return 0
+        rows = c.execute(
+            'SELECT * FROM email_outbox WHERE status IN ("pending","failed") AND available<=? AND attempts<5 '
+            'ORDER BY id LIMIT ?', (now, limit)).fetchall()
+        ids = [r['id'] for r in rows]
+        for row in rows:
+            c.execute('UPDATE email_outbox SET status="sending",attempts=attempts+1 WHERE id=?', (row['id'],))
+    sent = 0
+    for row in rows:
+        try:
+            send_email(cfg, row['recipient'], row['subject'], row['body_text'], row['body_html'])
+            with db() as c:
+                c.execute('UPDATE email_outbox SET status="sent",sent_at=?,detail="" WHERE id=?', (time.time(), row['id']))
+            sent += 1
+        except Exception as exc:
+            attempts = row['attempts'] + 1
+            with db() as c:
+                c.execute('UPDATE email_outbox SET status=?,available=?,detail=? WHERE id=?',
+                          ('failed' if attempts >= 5 else 'pending',
+                           time.time() + min(3600, 60 * (2 ** attempts)),
+                           friendly_error(exc)[:300], row['id']))
+    return sent
+
+
+class EmailConfig(BaseModel):
+    smtp_enabled: bool = False
+    smtp_host: str = Field(default='', max_length=200)
+    smtp_port: int = Field(default=587, ge=1, le=65535)
+    smtp_security: str = Field(default='starttls', max_length=10)
+    smtp_username: str = Field(default='', max_length=200)
+    smtp_password: str = Field(default='', max_length=500)
+    smtp_from_email: str = Field(default='', max_length=254)
+    smtp_from_name: str = Field(default='Shelby Systems', max_length=80)
+    email_receipt_enabled: bool = True
+    email_recovery_enabled: bool = True
+    clear_password: bool = False
+
+
+class TestBody(BaseModel):
+    recipient: str = Field(default='', max_length=254)
+
+
+class ResetRequest(BaseModel):
+    email: str = Field(max_length=254)
+
+
+class ResetConfirm(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+    new_password: str = Field(min_length=12, max_length=200)
+    confirm_password: str = Field(min_length=12, max_length=200)
+
+
+RECOVER_PAGE = '''<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Recuperar senha · Shelby Systems</title>
+<style>body{margin:0;font-family:Inter,"Segoe UI",Arial;background:#061225;color:#eef7ff;display:grid;place-items:center;min-height:100vh}
+.card{width:min(92vw,420px);background:#0b1c34;border:1px solid #1d3a5f;border-radius:18px;padding:28px}
+.brand{color:#e8c36b;font-weight:800;letter-spacing:2px}label{display:block;margin:14px 0 6px;color:#9fc3e8}
+input{width:100%;box-sizing:border-box;padding:12px;border-radius:10px;border:1px solid #2b4a73;background:#07142e;color:#fff;font-size:16px}
+button{width:100%;margin-top:18px;padding:13px;border:0;border-radius:11px;background:#42d9f2;color:#04101f;font-weight:800;cursor:pointer}
+#msg{min-height:22px;color:#9fc3e8}</style></head><body><main class="card">
+<div class="brand">SHELBY SYSTEMS</div><h1>Recuperar senha</h1>
+<div id="request"><p>Informe o e-mail do administrador. Se ele estiver cadastrado, enviaremos um link seguro.</p>
+<label>E-mail</label><input id="email" type="email" autocomplete="email">
+<button id="send">Enviar link de recuperação</button></div>
+<div id="confirm" hidden><p>Defina uma nova senha (mínimo 12 caracteres). Se você usa autenticação em duas etapas, ela continua valendo.</p>
+<label>Nova senha</label><input id="pw" type="password" autocomplete="new-password">
+<label>Confirmar senha</label><input id="pw2" type="password" autocomplete="new-password">
+<button id="save">Salvar nova senha</button></div><p id="msg" role="status"></p></main>
+<script>
+const q=new URLSearchParams(location.search),token=q.get('token')||'';
+if(token){history.replaceState(null,'',location.pathname);document.getElementById('request').hidden=true;document.getElementById('confirm').hidden=false}
+const msg=t=>document.getElementById('msg').textContent=t;
+async function post(url,body){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.detail||'Não foi possível concluir. Tente novamente.');return d}
+document.getElementById('send').onclick=async()=>{try{const d=await post('/auth/password-reset/request',{email:document.getElementById('email').value});msg(d.message)}catch(e){msg(e.message)}};
+document.getElementById('save').onclick=async()=>{try{await post('/auth/password-reset/confirm',{token,new_password:document.getElementById('pw').value,confirm_password:document.getElementById('pw2').value});msg('Senha alterada. Volte à tela de login para entrar.')}catch(e){msg(e.message)}};
+</script></body></html>'''
+
+
+def register(app, require_admin):
+    @app.get('/api/email/config')
+    def email_config(s=Depends(require_admin)):
+        with db() as c:
+            cfg = snapshot(c)
+            result = {k: cfg[k] for k in PUBLIC_KEYS}
+            result['smtp_port'] = cfg['smtp_port']
+            for k in ('smtp_enabled', 'email_receipt_enabled', 'email_recovery_enabled'):
+                result[k] = cfg[k] == 'true'
+            result['password_configured'] = bool(setting(c, 'smtp_password'))
+            result['configured'] = configured(cfg)
+            admin = c.execute('SELECT email FROM admins WHERE id=?', (s['admin_id'],)).fetchone()
+            result['admin_email'] = admin['email'] if admin else ''
+            result['queue'] = {r['status']: r['n'] for r in c.execute(
+                'SELECT status,count(*) n FROM email_outbox GROUP BY status')}
+        return JSONResponse(result, headers={'Cache-Control': 'no-store'})
+
+    @app.put('/api/email/config')
+    def email_config_put(body: EmailConfig, s=Depends(require_admin)):
+        host = body.smtp_host.strip()
+        if host and (any(ch.isspace() for ch in host) or '://' in host or '/' in host):
+            raise HTTPException(422, 'Servidor SMTP inválido. Use só o endereço, ex.: smtp.seuprovedor.com')
+        if body.smtp_security not in ('starttls', 'ssl', 'none'):
+            raise HTTPException(422, 'Segurança inválida. Escolha TLS, SSL ou nenhuma.')
+        if body.smtp_from_email and not valid_email(body.smtp_from_email):
+            raise HTTPException(422, 'E-mail do remetente inválido.')
+        if body.smtp_enabled and not (host and valid_email(body.smtp_from_email)):
+            raise HTTPException(422, 'Para ligar o e-mail, preencha servidor SMTP e e-mail do remetente.')
+        values = {'smtp_enabled': str(body.smtp_enabled).lower(), 'smtp_host': host,
+                  'smtp_port': str(body.smtp_port), 'smtp_security': body.smtp_security,
+                  'smtp_username': body.smtp_username.strip(),
+                  'smtp_from_email': body.smtp_from_email.strip().lower(),
+                  'smtp_from_name': body.smtp_from_name.strip() or 'Shelby Systems',
+                  'email_receipt_enabled': str(body.email_receipt_enabled).lower(),
+                  'email_recovery_enabled': str(body.email_recovery_enabled).lower()}
+        with db() as c:
+            for key, value in values.items():
+                c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)', (key, value))
+            if body.clear_password:
+                c.execute("DELETE FROM settings WHERE key='smtp_password'")
+            elif body.smtp_password:
+                c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',
+                          ('smtp_password', encrypt(body.smtp_password)))
+            audit(c, str(s['admin_id']), 'email_config_updated',
+                  'ligado' if body.smtp_enabled else 'desligado')
+        return {'ok': True}
+
+    @app.post('/api/email/test')
+    def email_test(body: TestBody, s=Depends(require_admin)):
+        with db() as c:
+            cfg = snapshot(c)
+            admin = c.execute('SELECT email FROM admins WHERE id=?', (s['admin_id'],)).fetchone()
+            recipient = (body.recipient or '').strip().lower() or (admin['email'] if admin else '')
+            if not configured(cfg):
+                raise HTTPException(422, 'Configure servidor SMTP e e-mail do remetente antes de testar.')
+            if not valid_email(recipient):
+                raise HTTPException(422, 'Informe um e-mail de destino válido para o teste.')
+            audit(c, str(s['admin_id']), 'email_test_sent', recipient)
+        try:
+            send_email(cfg, recipient, 'Teste de e-mail · Shelby Systems',
+                       'Este é um e-mail de teste da Shelby Systems.\n\n'
+                       'Se você recebeu esta mensagem, o envio de recibos e recuperação de senha está funcionando.')
+        except Exception as exc:
+            raise HTTPException(400, friendly_error(exc))
+        return {'ok': True, 'message': f'E-mail de teste enviado para {recipient}. Confira a caixa de entrada e o spam.'}
+
+    @app.get('/recuperar-senha', response_class=HTMLResponse)
+    def recover_page():
+        return HTMLResponse(RECOVER_PAGE)
+
+    @app.post('/auth/password-reset/request')
+    def reset_request(body: ResetRequest, request: Request):
+        email = body.email.strip().lower()
+        ip = request.client.host if request.client else 'unknown'
+        with db() as c:
+            cfg = snapshot(c)
+            key = f'reset:{ip}:{email}'
+            attempt = c.execute('SELECT * FROM email_attempts WHERE key=?', (key,)).fetchone()
+            limited = bool(attempt and attempt['until'] > time.time())
+            count = (attempt['failures'] if attempt and attempt['until'] > time.time() - 3600 else 0) + 1
+            c.execute('INSERT OR REPLACE INTO email_attempts VALUES(?,?,?)',
+                      (key, count, time.time() + 3600 if count >= 5 else time.time()))
+            admin = c.execute('SELECT id,email FROM admins WHERE email=?', (email,)).fetchone()
+            if (admin and not limited and enabled(cfg)
+                    and cfg.get('email_recovery_enabled') == 'true'
+                    and BASE_URL.startswith('https://')):
+                c.execute('UPDATE admin_password_resets SET used=1 WHERE admin_id=? AND used=0', (admin['id'],))
+                token = secrets.token_urlsafe(32)
+                c.execute('INSERT INTO admin_password_resets VALUES(?,?,?,?,0,?)',
+                          (token_hash(token), admin['id'], time.time(), time.time() + RESET_TTL, ip))
+                link = f'{BASE_URL}/recuperar-senha?token={token}'
+                enqueue(c, 'password_reset', f'reset:{token_hash(token)[:24]}', admin['email'],
+                        'Recuperação de senha · Shelby Systems',
+                        'Recebemos um pedido para redefinir a senha do painel Shelby Systems.\n\n'
+                        f'Abra este link em até 30 minutos: {link}\n\n'
+                        'Se não foi você, ignore este e-mail. Sua autenticação em duas etapas continua valendo.')
+                audit(c, 'system', 'password_reset_requested', admin['id'])
+        # Fila drena já, fora da transação; resposta é sempre a mesma.
+        try:
+            process_outbox(5)
+        except Exception:
+            pass
+        return GENERIC_RESET
+
+    @app.post('/auth/password-reset/confirm')
+    def reset_confirm(body: ResetConfirm):
+        if body.new_password != body.confirm_password:
+            raise HTTPException(422, 'As senhas não conferem.')
+        with db() as c:
+            row = c.execute(
+                'SELECT * FROM admin_password_resets WHERE token_hash=? AND used=0 AND expires>?',
+                (token_hash(body.token), time.time())).fetchone()
+            if not row:
+                raise HTTPException(400, 'Link inválido ou expirado. Peça um novo link de recuperação.')
+            cur = c.execute('UPDATE admin_password_resets SET used=1 WHERE token_hash=? AND used=0',
+                            (row['token_hash'],))
+            if not cur.rowcount:
+                raise HTTPException(400, 'Link inválido ou expirado. Peça um novo link de recuperação.')
+            c.execute('UPDATE admins SET password=? WHERE id=?',
+                      (hash_password(body.new_password), row['admin_id']))
+            c.execute('DELETE FROM sessions WHERE admin_id=?', (row['admin_id'],))
+            audit(c, 'system', 'password_reset_completed', row['admin_id'])
+        return {'ok': True, 'message': 'Senha alterada. Entre novamente no painel.'}

@@ -303,8 +303,8 @@ def assist(channel,peer,job,question,waiting=False):
             state['ai_attempts']=int(state.get('ai_attempts',0))+1
             state['await']='support_problem'
             rounds,limit=int(state.get('ai_rounds',0)),max_rounds(c)
-            options=suggestions(c,customer,question+' '+answer)+[['ai_ok','✅ Resolvido, obrigado'],['support:human','👤 Falar com atendente'],['home','↩️ Menu principal']]
-            footer='Ficou alguma dúvida? É só responder aqui.' if rounds<limit else 'Se ainda não resolveu, toque em 👤 Falar com atendente que um especialista continua daqui.'
+            options=suggestions(c,customer,question+' '+answer)+[['ai_ok','✅ Resolvido, obrigado'],['support:human','🛠️ Suporte'],['home','↩️ Menu principal']]
+            footer='Ficou alguma dúvida? É só responder aqui.' if rounds<limit else 'Se ainda não resolveu, toque em 🛠️ Suporte que um especialista continua daqui.'
             text=answer+'\n\n'+footer
             state['options']=options
             c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))

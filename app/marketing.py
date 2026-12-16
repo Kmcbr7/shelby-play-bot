@@ -1,11 +1,12 @@
 """Marketing isolado: consentimentos, rascunhos e simulação, sem disparos."""
-import time,re
+import time,re,json
 import unicodedata
 from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from .db import db, audit
 from .panel_api import customer_status
+from .segmentation import parse_filters,matches
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS marketing_campaigns(id INTEGER PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,audience TEXT NOT NULL,content TEXT NOT NULL,status TEXT DEFAULT 'draft',created REAL,updated REAL);
@@ -18,6 +19,7 @@ class Campaign(BaseModel):
     channel: Literal['whatsapp','telegram']
     audience: Literal['all','active','expired','prospect'] = 'all'
     content: str = Field(min_length=5,max_length=3000)
+    audience_filters: dict = Field(default_factory=dict)
 
 class Consent(BaseModel):
     customer_id: int = Field(gt=0)
@@ -32,6 +34,7 @@ class ScoreBody(BaseModel):
 class Preview(BaseModel):
     channel: Literal['whatsapp','telegram']
     audience: Literal['all','active','expired','prospect'] = 'all'
+    audience_filters: dict = Field(default_factory=dict)
 
 
 SPAM_WORDS=['gratis','grátis','clique aqui','urgente','ultima chance','última chance','100%','garantido','dinheiro facil','dinheiro fácil','promoção imperdível','imperdivel','imperdível','só hoje','ganhe','sorteio','aproveite já']
@@ -55,12 +58,13 @@ def delivery_score(text):
     level='excelente' if score>=85 else 'bom' if score>=70 else 'atenção' if score>=50 else 'alto risco'
     return {'score':score,'level':level,'tips':tips or ['Mensagem pronta: clara, personalizada e com baixo risco.']}
 
-def audience_preview(c,channel,audience):
+def audience_preview(c,channel,audience,filters=None):
     records=c.execute('''SELECT m.status,c.id,c.ever_client,c.expires,
         EXISTS(SELECT 1 FROM identities i WHERE i.customer_id=c.id AND i.channel=m.channel AND NOT EXISTS(SELECT 1 FROM marketing_suppressions s WHERE s.channel=i.channel AND s.peer=i.peer)) AS reachable
         FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.channel=?''',(channel,)).fetchall()
     authorized=[r for r in records if r['status']=='opted_in']
-    matching=[r for r in authorized if audience=='all' or customer_status(r)==audience]
+    wanted=parse_filters(filters)
+    matching=[r for r in authorized if (audience=='all' or customer_status(r)==audience) and matches(c,r,wanted)]
     return {'authorized':len(authorized),'opted_out':sum(r['status']=='opted_out' for r in records),'eligible':sum(bool(r['reachable']) for r in matching),'without_channel':sum(not r['reachable'] for r in matching),'segment':len(matching),'sending_enabled':True}
 
 def clear_suppression(c,customer_id,channel):
@@ -89,7 +93,9 @@ def register(app,require_admin):
     @router.get('')
     def listing(q:str=Query('',max_length=200),offset:int=Query(0,ge=0)):
         with db() as c:
-            items=[dict(r) for r in c.execute('SELECT * FROM marketing_campaigns ORDER BY updated DESC LIMIT 100')]
+            items=[]
+            for r in c.execute('SELECT * FROM marketing_campaigns ORDER BY updated DESC LIMIT 100'):
+                item=dict(r);item['audience_filters']={'tags':parse_filters(item.get('audience_filters'))};items.append(item)
             term='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
             query='SELECT m.*,c.name,c.phone FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE c.name LIKE ? ESCAPE "\\" OR c.phone LIKE ? ESCAPE "\\"'
             total=c.execute('SELECT count(*) FROM ('+query+')',(term,term)).fetchone()[0]
@@ -100,7 +106,7 @@ def register(app,require_admin):
     def create(body:Campaign,s=Depends(require_admin)):
         if not body.title.strip() or not body.content.strip():raise HTTPException(422,'Preencha o título e a mensagem')
         with db() as c:
-            row=c.execute('INSERT INTO marketing_campaigns(title,channel,audience,content,created,updated) VALUES(?,?,?,?,?,?)',(body.title.strip(),body.channel,body.audience,body.content.strip(),time.time(),time.time()))
+            row=c.execute('INSERT INTO marketing_campaigns(title,channel,audience,content,created,updated,audience_filters) VALUES(?,?,?,?,?,?,?)',(body.title.strip(),body.channel,body.audience,body.content.strip(),time.time(),time.time(),json.dumps({'tags':parse_filters(body.audience_filters)})))
             audit(c,str(s['admin_id']),'marketing_draft_created',row.lastrowid)
             return {'id':row.lastrowid,'status':'draft'}
 
@@ -109,7 +115,7 @@ def register(app,require_admin):
         if not body.title.strip() or not body.content.strip():raise HTTPException(422,'Preencha o título e a mensagem')
         with db() as c:
             if not c.execute('SELECT 1 FROM marketing_campaigns WHERE id=? AND status="draft"',(campaign_id,)).fetchone():raise HTTPException(404,'Rascunho não encontrado')
-            c.execute('UPDATE marketing_campaigns SET title=?,channel=?,audience=?,content=?,updated=? WHERE id=?',(body.title.strip(),body.channel,body.audience,body.content.strip(),time.time(),campaign_id))
+            c.execute('UPDATE marketing_campaigns SET title=?,channel=?,audience=?,content=?,updated=?,audience_filters=? WHERE id=?',(body.title.strip(),body.channel,body.audience,body.content.strip(),time.time(),json.dumps({'tags':parse_filters(body.audience_filters)}),campaign_id))
             audit(c,str(s['admin_id']),'marketing_draft_updated',campaign_id)
         return {'ok':True}
 
@@ -123,7 +129,7 @@ def register(app,require_admin):
 
     @router.post('/preview')
     def preview(body:Preview):
-        with db() as c:return audience_preview(c,body.channel,body.audience)
+        with db() as c:return audience_preview(c,body.channel,body.audience,body.audience_filters)
 
     @router.post('/consents')
     def consent(body:Consent,s=Depends(require_admin)):

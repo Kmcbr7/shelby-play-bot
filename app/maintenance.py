@@ -92,7 +92,7 @@ def send_renewal_reminders(now=None, limit=25):
             if not target:
                 continue
             label = datetime.fromtimestamp(ts, TZ).strftime('%d/%m/%Y')
-            queue(c, target['channel'], target['peer'], renewal_text(row['name'], stage, label), [['renew_current', '🔄 Renovar agora'], ['support', '🛠️ Falar com suporte']])
+            queue(c, target['channel'], target['peer'], renewal_text(row['name'], stage, label), [['renew_current', '🔄 Renovar agora'], ['support', '🛠️ Suporte']])
             c.execute('INSERT INTO settings VALUES(?,"sent")', (key,))
             audit(c, 'system', 'renewal_reminder_' + stage, row['id'])
             sent += 1

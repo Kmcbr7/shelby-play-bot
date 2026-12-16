@@ -60,6 +60,13 @@ def init_db():
         from .client_area import SCHEMA as CLIENT_SCHEMA, upgrade as client_upgrade
         c.executescript(CLIENT_SCHEMA)
         client_upgrade(c)
+        from .email_smtp import SCHEMA as EMAIL_SCHEMA, DEFAULTS as EMAIL_DEFAULTS
+        c.executescript(EMAIL_SCHEMA)
+        for key,value in EMAIL_DEFAULTS.items():
+            c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
+        from .segmentation import SCHEMA as SEG_SCHEMA, upgrade as seg_upgrade
+        c.executescript(SEG_SCHEMA)
+        seg_upgrade(c)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
         for _col in ("humanize","warmup","optout_guard"):

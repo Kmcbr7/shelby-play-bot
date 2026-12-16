@@ -2,6 +2,7 @@
 from .db import queue, audit
 from .notifications import notify
 from .security import encrypt
+from .email_smtp import enqueue_receipt
 
 
 class OrderError(Exception):
@@ -17,7 +18,9 @@ def apply_action(c, order_id, action, actor, access='', expires=''):
     if not order:
         raise OrderError(404, 'Pedido não encontrado')
     if action == 'paid' and order['status'] in ['awaiting_payment', 'review']:
-        c.execute('UPDATE orders SET status="paid" WHERE id=?', (order_id,))
+        cur=c.execute('UPDATE orders SET status="paid" WHERE id=? AND status IN ("awaiting_payment","review")', (order_id,))
+        if not cur.rowcount: raise OrderError(409, 'Pedido já foi processado')
+        enqueue_receipt(c, order_id)
         notify(c, f'Pagamento confirmado · pedido #{order_id}', f'Valor: {order["amount"]/100:.2f}. Confirmado manualmente pelo administrador.')
         queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! A equipe está preparando seu acesso ou renovação.')
     elif action == 'fulfilled' and order['status'] == 'paid':
