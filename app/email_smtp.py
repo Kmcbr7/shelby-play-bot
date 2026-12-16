@@ -9,6 +9,7 @@
 import html
 import re
 import secrets
+import socket
 import smtplib
 import ssl
 import time
@@ -60,9 +61,23 @@ def _secret(c):
         return ''
 
 
+def is_gmail_host(host):
+    return (host or '').strip().lower() == 'smtp.gmail.com'
+
+
+def normalize_password(host, password):
+    # A senha de aplicativo do Google é exibida em blocos com espaços;
+    # esses espaços não fazem parte da senha.
+    password = password or ''
+    return ''.join(password.split()) if is_gmail_host(host) else password
+
+
 def snapshot(c):
     cfg = {k: setting(c, k, DEFAULTS[k]) for k in PUBLIC_KEYS}
-    cfg['smtp_password'] = _secret(c)
+    cfg['smtp_host'] = (cfg.get('smtp_host') or '').strip().lower()
+    cfg['smtp_username'] = (cfg.get('smtp_username') or '').strip().lower()
+    cfg['smtp_from_email'] = (cfg.get('smtp_from_email') or '').strip().lower()
+    cfg['smtp_password'] = normalize_password(cfg['smtp_host'], _secret(c))
     try:
         cfg['smtp_port'] = int(cfg['smtp_port'] or 587)
     except (TypeError, ValueError):
@@ -96,36 +111,69 @@ def send_email(cfg, recipient, subject, body_text, body_html=''):
     msg.set_content(body_text)
     if body_html:
         msg.add_alternative(body_html, subtype='html')
-    host, port, security = cfg['smtp_host'], int(cfg['smtp_port']), cfg.get('smtp_security') or 'starttls'
+    host = (cfg['smtp_host'] or '').strip().lower()
+    port, security = int(cfg['smtp_port']), cfg.get('smtp_security') or 'starttls'
     context = ssl.create_default_context()
-    if security == 'ssl':
-        server = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
-    else:
-        server = smtplib.SMTP(host, port, timeout=15)
+    server = None
     try:
+        if security == 'ssl':
+            server = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+        else:
+            server = smtplib.SMTP(host, port, timeout=15)
         server.ehlo()
         if security == 'starttls':
             server.starttls(context=context)
             server.ehlo()
-        if cfg.get('smtp_username'):
-            server.login(cfg['smtp_username'], cfg.get('smtp_password') or '')
+        username = (cfg.get('smtp_username') or '').strip().lower()
+        if username:
+            server.login(username, normalize_password(host, cfg.get('smtp_password') or ''))
         server.send_message(msg)
     finally:
-        try:
-            server.quit()
-        except Exception:
-            pass
+        if server is not None:
+            try:
+                server.quit()
+            except Exception:
+                pass
 
 
-def friendly_error(exc):
+def friendly_error(exc, cfg=None):
+    cfg = cfg or {}
+    gmail = is_gmail_host(cfg.get('smtp_host'))
+    port = cfg.get('smtp_port')
+    alternative = ''
+    if gmail and str(port) == '587':
+        alternative = ' Se continuar, troque para porta 465 com segurança SSL e teste de novo; alguns servidores bloqueiam a 587.'
+    elif gmail and str(port) == '465':
+        alternative = ' Se continuar, troque para porta 587 com segurança TLS e teste de novo.'
+    # SSLError é subclasse de OSError: precisa vir antes dos erros genéricos,
+    # senão uma combinação errada de porta/segurança parece "sem conexão".
+    if isinstance(exc, ssl.SSLError):
+        return ('Falha de segurança (TLS/SSL): a segurança escolhida não combina com a porta. '
+                'No Gmail use porta 587 com TLS ou porta 465 com SSL.' + alternative)
     if isinstance(exc, smtplib.SMTPAuthenticationError):
+        if gmail:
+            return ('O Gmail recusou o login. Confira se o usuário é o seu e-mail completo '
+                    '(não é o nome do aplicativo), se o remetente é esse mesmo e-mail e se a senha '
+                    'colada é a senha de aplicativo de 16 caracteres.')
         return 'Usuário ou senha do e-mail recusados pelo servidor. Confira os dados e tente de novo.'
-    if isinstance(exc, (smtplib.SMTPConnectError, ConnectionRefusedError, TimeoutError, OSError)):
-        return 'Não foi possível conectar ao servidor de e-mail. Confira servidor, porta e segurança (TLS/SSL).'
+    if isinstance(exc, socket.gaierror):
+        return 'Não foi possível encontrar o servidor de e-mail (DNS). Confira o endereço do servidor SMTP.'
+    if isinstance(exc, (TimeoutError, socket.timeout)):
+        return ('A conexão com o servidor de e-mail demorou demais e foi interrompida. '
+                'A porta pode estar bloqueada no servidor.' + alternative)
+    if isinstance(exc, ConnectionRefusedError):
+        return 'O servidor de e-mail recusou a conexão. Confira servidor e porta.' + alternative
+    if isinstance(exc, (ConnectionResetError, BrokenPipeError, smtplib.SMTPServerDisconnected)):
+        return ('A conexão com o servidor de e-mail caiu durante o envio. '
+                'Confira se a segurança combina com a porta (587/TLS ou 465/SSL).' + alternative)
+    if isinstance(exc, smtplib.SMTPConnectError):
+        return 'O servidor de e-mail recusou a abertura da conexão. Confira servidor, porta e segurança.' + alternative
     if isinstance(exc, smtplib.SMTPRecipientsRefused):
         return 'O servidor recusou o destinatário. Confira o e-mail de destino.'
-    if isinstance(exc, ssl.SSLError):
-        return 'Falha de segurança (TLS/SSL). Confira se a opção de segurança combina com a porta.'
+    if isinstance(exc, smtplib.SMTPException):
+        return 'O servidor de e-mail recusou o envio. Confira usuário, remetente e configuração e tente novamente.'
+    if isinstance(exc, OSError):
+        return 'Não foi possível conectar ao servidor de e-mail. Confira servidor, porta e segurança (TLS/SSL).' + alternative
     return 'Falha ao enviar o e-mail. Confira a configuração e tente novamente.'
 
 
@@ -203,7 +251,7 @@ def process_outbox(limit=10):
                 c.execute('UPDATE email_outbox SET status=?,available=?,detail=? WHERE id=?',
                           ('failed' if attempts >= 5 else 'pending',
                            time.time() + min(3600, 60 * (2 ** attempts)),
-                           friendly_error(exc)[:300], row['id']))
+                           friendly_error(exc, cfg)[:300], row['id']))
     return sent
 
 
@@ -280,7 +328,16 @@ def register(app, require_admin):
 
     @app.put('/api/email/config')
     def email_config_put(body: EmailConfig, s=Depends(require_admin)):
-        host = body.smtp_host.strip()
+        host = body.smtp_host.strip().lower()
+        username = body.smtp_username.strip().lower()
+        from_email = body.smtp_from_email.strip().lower()
+        if is_gmail_host(host):
+            if not username and valid_email(from_email):
+                username = from_email
+            if username and not valid_email(username):
+                raise HTTPException(422, 'No Gmail, o usuário é o seu e-mail completo, não o nome do aplicativo. Corrija o campo Usuário.')
+            if from_email and username and from_email != username:
+                raise HTTPException(422, 'No Gmail, usuário e e-mail do remetente precisam ser o mesmo e-mail. Deixe os dois iguais e teste de novo.')
         if host and (any(ch.isspace() for ch in host) or '://' in host or '/' in host):
             raise HTTPException(422, 'Servidor SMTP inválido. Use só o endereço, ex.: smtp.seuprovedor.com')
         if body.smtp_security not in ('starttls', 'ssl', 'none'):
@@ -291,8 +348,8 @@ def register(app, require_admin):
             raise HTTPException(422, 'Para ligar o e-mail, preencha servidor SMTP e e-mail do remetente.')
         values = {'smtp_enabled': str(body.smtp_enabled).lower(), 'smtp_host': host,
                   'smtp_port': str(body.smtp_port), 'smtp_security': body.smtp_security,
-                  'smtp_username': body.smtp_username.strip(),
-                  'smtp_from_email': body.smtp_from_email.strip().lower(),
+                  'smtp_username': username,
+                  'smtp_from_email': from_email,
                   'smtp_from_name': body.smtp_from_name.strip() or 'Shelby Systems',
                   'email_receipt_enabled': str(body.email_receipt_enabled).lower(),
                   'email_recovery_enabled': str(body.email_recovery_enabled).lower()}
@@ -303,7 +360,7 @@ def register(app, require_admin):
                 c.execute("DELETE FROM settings WHERE key='smtp_password'")
             elif body.smtp_password:
                 c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',
-                          ('smtp_password', encrypt(body.smtp_password)))
+                          ('smtp_password', encrypt(normalize_password(host, body.smtp_password))))
             audit(c, str(s['admin_id']), 'email_config_updated',
                   'ligado' if body.smtp_enabled else 'desligado')
         return {'ok': True}
@@ -324,7 +381,7 @@ def register(app, require_admin):
                        'Este é um e-mail de teste da Shelby Systems.\n\n'
                        'Se você recebeu esta mensagem, o envio de recibos e recuperação de senha está funcionando.')
         except Exception as exc:
-            raise HTTPException(400, friendly_error(exc))
+            raise HTTPException(400, friendly_error(exc, cfg))
         return {'ok': True, 'message': f'E-mail de teste enviado para {recipient}. Confira a caixa de entrada e o spam.'}
 
     @app.get('/recuperar-senha', response_class=HTMLResponse)
