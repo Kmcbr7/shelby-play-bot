@@ -1,4 +1,4 @@
-/* E-mail do sistema 2.6.2 · SMTP no Meu perfil: recibo de pagamento e
+/* E-mail do sistema 2.7.0 · Brevo (HTTPS) ou SMTP no Meu perfil: recibo de pagamento e
    recuperação de senha. Envolve profileDrawer() e adiciona a seção
    "E-mail do sistema" logo abaixo dos dados pessoais, junto do e-mail
    usado na recuperação. É o único lugar de configuração de e-mail.
@@ -24,6 +24,11 @@ function emCollect(el){
  const get=k=>el.querySelector(`[data-em="${k}"]`);
  const body={
   smtp_enabled:get('smtp_enabled').checked,
+  email_method:el.querySelector('[data-em="email_method"]:checked')?.value||'brevo',
+  brevo_api_key:get('brevo_api_key').value.trim(),
+  brevo_from_name:get('brevo_from_name').value.trim(),
+  brevo_from_email:get('brevo_from_email').value.trim().toLowerCase(),
+  clear_brevo_key:!!el.querySelector('[data-em="clear_brevo_key"]')?.checked,
   smtp_host:get('smtp_host').value.trim(),
   smtp_port:Number(get('smtp_port').value),
   smtp_security:get('smtp_security').value,
@@ -58,10 +63,17 @@ function emCollect(el){
   return fail('smtp_host','Servidor inválido. Use só o endereço, sem https:// — ex.: smtp.seuprovedor.com');
  if(body.smtp_from_email&&!emEmailOk(body.smtp_from_email))
   return fail('smtp_from_email','E-mail do remetente inválido. Confira o endereço que os clientes vão ver.');
- if(body.smtp_enabled&&!body.smtp_host)
-  return fail('smtp_host','Para ligar o e-mail, preencha o servidor SMTP do seu provedor.');
- if(body.smtp_enabled&&!body.smtp_from_email)
-  return fail('smtp_from_email','Para ligar o e-mail, preencha o e-mail do remetente.');
+ if(body.brevo_from_email&&!emEmailOk(body.brevo_from_email))
+  return fail('brevo_from_email','E-mail do remetente do Brevo inválido. Use o endereço que você verificou no Brevo.');
+ if(body.email_method==='brevo'){
+  if(body.smtp_enabled&&!body.brevo_from_email)
+   return fail('brevo_from_email','Para ligar pelo Brevo, preencha o e-mail do remetente verificado.');
+ }else{
+  if(body.smtp_enabled&&!body.smtp_host)
+   return fail('smtp_host','Para ligar o e-mail, preencha o servidor SMTP do seu provedor.');
+  if(body.smtp_enabled&&!body.smtp_from_email)
+   return fail('smtp_from_email','Para ligar o e-mail, preencha o e-mail do remetente.');
+ }
  return body;
 }
 async function emailSection(){
@@ -79,15 +91,40 @@ async function emailSection(){
  const el=document.createElement('section');el.className='card full em-section';el.id='email-pro';
  el.innerHTML=`
  <div class="em-hero"><div><span class="ui-kicker">E-MAIL DO SISTEMA</span><h3>Recibos e recuperação de senha <b>no automático</b></h3>
- <p>Conecte o e-mail da sua empresa (SMTP do seu provedor) e a Shelby envia o recibo quando o Pix é confirmado e o link de recuperação quando você esquecer a senha do painel. A senha do e-mail fica guardada com criptografia e nunca aparece na tela.</p></div>
+ <p>Use o <b>Brevo grátis</b> e a Shelby envia o recibo quando o Pix é confirmado e o link de recuperação quando você esquecer a senha do painel — pela internet, sem depender das portas que a hospedagem bloqueia. A chave fica guardada com criptografia e nunca aparece na tela.</p></div>
  <div class="em-kpis"><div><strong>${esc(status)}</strong><span>Situação do e-mail</span></div>
- <div><strong>${esc(cfg.smtp_from_email||'Pendente')}</strong><span>E-mail do remetente</span></div>
+ <div><strong>${esc((cfg.email_method==='smtp'?cfg.smtp_from_email:cfg.brevo_from_email)||'Pendente')}</strong><span>Remetente · ${cfg.email_method==='smtp'?'Gmail/SMTP':'Brevo'}</span></div>
  <div><strong>${pending} na fila</strong><span>${failed?failed+' com falha · ':''}${sent} já enviado(s)</span></div></div></div>
 
  <div class="em-panel em-master"><label class="em-switch"><input type="checkbox" data-em="smtp_enabled" ${cfg.smtp_enabled?'checked':''}><i></i>
  <span><b data-em-enabled-label>${cfg.smtp_enabled?'E-mail ligado':'E-mail desligado'}</b><small>Você pode preencher tudo desligado, salvar, enviar um teste e só depois ligar.</small></span></label>
- <p class="em-help" data-em-enabled-hint hidden>Para ligar, preencha servidor SMTP e e-mail do remetente aqui embaixo e clique em Salvar e-mail.</p></div>
+ <p class="em-help" data-em-enabled-hint hidden>Para ligar, complete o método escolhido aqui embaixo e clique em Salvar e-mail.</p></div>
 
+ <div class="em-panel"><h4>${svg('mail')} Como a Shelby envia</h4>
+ <div class="em-methods">
+ <label class="em-method"><input type="radio" name="em-method" data-em="email_method" value="brevo" ${cfg.email_method!=='smtp'?'checked':''}>
+ <span><b>Brevo (recomendado, grátis)</b><small>300 e-mails por dia, sem cartão. Funciona mesmo com as portas bloqueadas pela hospedagem.</small></span></label>
+ <label class="em-method"><input type="radio" name="em-method" data-em="email_method" value="smtp" ${cfg.email_method==='smtp'?'checked':''}>
+ <span><b>Gmail / SMTP (avançado)</b><small>Só funciona se a hospedagem liberar a saída nas portas 587/465.</small></span></label>
+ </div></div>
+
+ <div class="em-panel" data-em-panel="brevo"><h4>Brevo em 4 passos</h4>
+ <ol class="em-steps">
+ <li>Crie a conta grátis em <a href="https://www.brevo.com/pt/" target="_blank" rel="noopener">brevo.com</a> (sem cartão).</li>
+ <li>No Brevo: <b>Configurações → Remetentes, domínios e IPs → Remetentes → Adicionar remetente</b>, com nome <b>Shelby Systems</b> e o seu e-mail. Digite o código de 6 dígitos que chegar nesse e-mail para verificar.</li>
+ <li>Depois: <b>Configurações → SMTP e API → Chaves de API → Gerar uma nova chave</b>, nomeie “Shelby Systems” e copie a chave (começa com xkeysib-).</li>
+ <li>Cole a chave aqui embaixo, confira o remetente, salve e envie o teste.</li>
+ </ol>
+ <div class="em-grid">
+ ${emField('Chave do Brevo','brevo_api_key',{type:'password',state:cfg.brevo_key_configured,autocomplete:'new-password',wide:true,
+   ph:cfg.brevo_key_configured?'Vazio preserva a chave salva':'Cole aqui a chave que começa com xkeysib-',
+   help:'Guardada com criptografia e nunca mostrada de volta. Vazio preserva a chave já salva.'})}
+ ${cfg.brevo_key_configured?`<label class="em-check em-wide"><input type="checkbox" data-em="clear_brevo_key"> Remover a chave salva ao clicar em Salvar e-mail</label>`:''}
+ ${emField('Nome do remetente','brevo_from_name',{value:cfg.brevo_from_name||'Shelby Systems',ph:'Shelby Systems',help:'Nome que o cliente vê na caixa de entrada.'})}
+ ${emField('E-mail do remetente verificado','brevo_from_email',{type:'email',value:cfg.brevo_from_email,ph:'seuemail@gmail.com',autocomplete:'off',help:'O mesmo e-mail que você verificou no Brevo com o código de 6 dígitos.'})}
+ </div></div>
+
+ <details class="em-advanced" data-em-panel="smtp" ${cfg.email_method==='smtp'?'open':''}><summary>Gmail / SMTP (avançado) — só se a hospedagem liberar as portas</summary>
  <div class="em-panel"><h4>${svg('mail')} Servidor de envio (SMTP)</h4>
  <p class="em-muted">Usa Gmail? Toque no botão abaixo que eu preencho servidor, porta e segurança certos. Aí é só colocar seu e-mail completo e a senha de aplicativo do Google.</p>
  <div class="em-actions"><button type="button" class="em-btn" data-em-gmail>Usar Gmail</button><span class="em-muted">Preenche smtp.gmail.com · porta 587 · TLS e iguala usuário e remetente.</span></div>
@@ -112,6 +149,7 @@ async function emailSection(){
  ${emField('Nome do remetente','smtp_from_name',{value:cfg.smtp_from_name,ph:'Shelby Systems',help:'Nome que o cliente vê na caixa de entrada.'})}
  ${emField('E-mail do remetente','smtp_from_email',{type:'email',value:cfg.smtp_from_email,ph:'seuemail@gmail.com',autocomplete:'off',help:'No Gmail, repita aqui o mesmo e-mail do campo Usuário.'})}
  </div></div>
+ </details>
 
  <div class="em-essentials">
  <div class="em-ess"><span aria-hidden="true">🧾</span><div><h4>Recibo por e-mail</h4>
@@ -133,6 +171,13 @@ async function emailSection(){
 
  const get=k=>el.querySelector(`[data-em="${k}"]`);
  let prevSecurity=get('smtp_security').value;
+ const methodPanels=()=>{const m=el.querySelector('[data-em="email_method"]:checked')?.value||'brevo';
+  el.querySelector('[data-em-panel="brevo"]').hidden=m!=='brevo';
+  const adv=el.querySelector('[data-em-panel="smtp"]');adv.hidden=m!=='smtp';if(m==='smtp')adv.open=true;};
+ el.querySelectorAll('[data-em="email_method"]').forEach(r=>r.onchange=methodPanels);methodPanels();
+ const clearBrevo=get('clear_brevo_key');
+ if(clearBrevo)clearBrevo.onchange=()=>{const k=get('brevo_api_key');k.disabled=clearBrevo.checked;if(clearBrevo.checked)k.value='';};
+ get('brevo_api_key').addEventListener('input',()=>{if(clearBrevo&&clearBrevo.checked){clearBrevo.checked=false;get('brevo_api_key').disabled=false;}});
  const gmailBtn=el.querySelector('[data-em-gmail]');
  if(gmailBtn)gmailBtn.onclick=()=>{
   get('smtp_host').value='smtp.gmail.com';
@@ -149,7 +194,7 @@ async function emailSection(){
  el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select'))e.preventDefault();});
  get('smtp_enabled').onchange=e=>{
   el.querySelector('[data-em-enabled-label]').textContent=e.target.checked?'E-mail ligado':'E-mail desligado';
-  el.querySelector('[data-em-enabled-hint]').hidden=!(e.target.checked&&(!get('smtp_host').value.trim()||!get('smtp_from_email').value.trim()));
+  el.querySelector('[data-em-enabled-hint]').hidden=!e.target.checked;
  };
  get('smtp_security').onchange=e=>{
   el.querySelector('[data-em-none-warn]').hidden=e.target.value!=='none';
