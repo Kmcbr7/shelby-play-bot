@@ -1,4 +1,4 @@
-/* E-mail do sistema 2.6.1 · seção dentro do Meu perfil */
+/* E-mail do sistema 2.6.2 · seção dentro do Meu perfil */
 .em-section{background:linear-gradient(160deg,rgba(14,32,66,.96),rgba(7,18,40,.98))!important;border:1px solid rgba(240,197,103,.28)!important;border-radius:22px!important;padding:24px!important;color:#e8f3ff;display:grid;gap:18px}
 .em-section h3{margin:6px 0 8px;font-size:24px;color:#fff}.em-section h3 b{background:linear-gradient(90deg,#f0c567,#00e5ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .em-section h4{margin:0 0 6px;color:#fff;font-size:16px;display:flex;align-items:center;gap:8px}.em-section h4 svg{width:20px;height:20px;color:#f0c567}
@@ -53,3 +53,6 @@
 #ui-drawer-content .em-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}
 #ui-drawer-content .em-section h3{margin-top:6px}
 @media(max-width:520px){#ui-drawer-content .em-kpis{grid-template-columns:1fr 1fr}#ui-drawer-content .em-kpis div:last-child{grid-column:1/-1}#ui-drawer-content .em-panel{padding:14px}#ui-drawer-content .em-ess{padding:14px}}
+
+.em-actions .em-btn{min-height:44px}
+@media(max-width:520px){.em-actions .em-btn{width:100%}}

@@ -1,4 +1,4 @@
-/* E-mail do sistema 2.6.1 · SMTP no Meu perfil: recibo de pagamento e
+/* E-mail do sistema 2.6.2 · SMTP no Meu perfil: recibo de pagamento e
    recuperação de senha. Envolve profileDrawer() e adiciona a seção
    "E-mail do sistema" logo abaixo dos dados pessoais, junto do e-mail
    usado na recuperação. É o único lugar de configuração de e-mail.
@@ -28,7 +28,7 @@ function emCollect(el){
   smtp_port:Number(get('smtp_port').value),
   smtp_security:get('smtp_security').value,
   smtp_username:get('smtp_username').value.trim(),
-  smtp_password:get('smtp_password').value,
+  smtp_password:get('smtp_password').value.replace(/\s+/g,''),
   smtp_from_name:get('smtp_from_name').value.trim(),
   smtp_from_email:get('smtp_from_email').value.trim(),
   email_receipt_enabled:get('email_receipt_enabled').checked,
@@ -37,6 +37,21 @@ function emCollect(el){
  };
  if(body.clear_password)body.smtp_password='';
  const fail=(key,text)=>{emMsg(el,'⚠️ '+text,'err');get(key)?.focus();return null;};
+ body.smtp_host=body.smtp_host.toLowerCase();
+ body.smtp_username=body.smtp_username.toLowerCase();
+ body.smtp_from_email=body.smtp_from_email.toLowerCase();
+ if(body.smtp_host==='smtp.gmail.com'){
+  if(!body.smtp_username&&emEmailOk(body.smtp_from_email))body.smtp_username=body.smtp_from_email;
+  if(!body.smtp_from_email&&emEmailOk(body.smtp_username))body.smtp_from_email=body.smtp_username;
+  if(body.smtp_username&&!emEmailOk(body.smtp_username))
+   return fail('smtp_username','No Gmail, o usuário é o seu e-mail completo, não o nome do aplicativo. Corrija o campo Usuário.');
+  if(body.smtp_username&&body.smtp_from_email&&body.smtp_username!==body.smtp_from_email)
+   return fail('smtp_from_email','No Gmail, usuário e e-mail do remetente precisam ser o mesmo e-mail. Deixe os dois iguais e teste de novo.');
+  if(body.smtp_port===587&&body.smtp_security!=='starttls')
+   return fail('smtp_security','No Gmail, a porta 587 usa segurança TLS. Troque para TLS ou use porta 465 com SSL.');
+  if(body.smtp_port===465&&body.smtp_security!=='ssl')
+   return fail('smtp_security','No Gmail, a porta 465 usa segurança SSL. Troque para SSL ou use porta 587 com TLS.');
+ }
  if(!Number.isInteger(body.smtp_port)||body.smtp_port<1||body.smtp_port>65535)
   return fail('smtp_port','Porta inválida. Use um número de 1 a 65535 (geralmente 587 com TLS ou 465 com SSL).');
  if(body.smtp_host&&(/[\s/]/.test(body.smtp_host)||body.smtp_host.includes('://')))
@@ -74,7 +89,8 @@ async function emailSection(){
  <p class="em-help" data-em-enabled-hint hidden>Para ligar, preencha servidor SMTP e e-mail do remetente aqui embaixo e clique em Salvar e-mail.</p></div>
 
  <div class="em-panel"><h4>${svg('mail')} Servidor de envio (SMTP)</h4>
- <p class="em-muted">Estes dados vêm do seu provedor de e-mail (Google Workspace, Microsoft 365, Hostinger, Titan etc.), na área de configurações de SMTP.</p>
+ <p class="em-muted">Usa Gmail? Toque no botão abaixo que eu preencho servidor, porta e segurança certos. Aí é só colocar seu e-mail completo e a senha de aplicativo do Google.</p>
+ <div class="em-actions"><button type="button" class="em-btn" data-em-gmail>Usar Gmail</button><span class="em-muted">Preenche smtp.gmail.com · porta 587 · TLS e iguala usuário e remetente.</span></div>
  <div class="em-grid">
  ${emField('Servidor SMTP','smtp_host',{value:cfg.smtp_host,ph:'smtp.seuprovedor.com',help:'Só o endereço, sem https:// no começo.'})}
  ${emField('Porta','smtp_port',{type:'number',value:cfg.smtp_port||587,min:1,max:65535,inputmode:'numeric',help:'587 com TLS · 465 com SSL.'})}
@@ -83,10 +99,10 @@ async function emailSection(){
   <option value="ssl" ${cfg.smtp_security==='ssl'?'selected':''}>SSL</option>
   <option value="none" ${cfg.smtp_security==='none'?'selected':''}>Nenhuma (sem criptografia)</option></select>
   <small class="em-help">Use a opção indicada pelo seu provedor.</small></label>
- ${emField('Usuário','smtp_username',{value:cfg.smtp_username,ph:'geralmente o e-mail completo',autocomplete:'off',help:'Em muitos provedores é o próprio e-mail do remetente.'})}
+ ${emField('Usuário','smtp_username',{value:cfg.smtp_username,ph:'seuemail@gmail.com',autocomplete:'off',help:'É o seu e-mail completo. No Gmail, não é o nome do aplicativo.'})}
  ${emField('Senha do e-mail','smtp_password',{type:'password',state:cfg.password_configured,autocomplete:'new-password',
    ph:cfg.password_configured?'Vazio preserva a senha salva':'Digite a senha do e-mail',
-   help:'Se o provedor pedir, use a “senha de aplicativo” dele em vez da senha normal. Vazio preserva a senha já salva.'})}
+   help:'No Gmail, cole a senha de aplicativo de 16 caracteres. Os espaços são removidos automaticamente. Vazio preserva a senha já salva.'})}
  ${cfg.password_configured?`<label class="em-check em-wide"><input type="checkbox" data-em="clear_password"> Remover a senha salva ao clicar em Salvar e-mail</label>`:''}
  </div>
  <p class="em-warn" data-em-none-warn ${cfg.smtp_security==='none'?'':'hidden'}>⚠️ <b>Sem criptografia:</b> a senha e o conteúdo dos e-mails podem ser lidos no caminho. Use “Nenhuma” só em servidor interno ou teste — para valer, escolha TLS ou SSL.</p>
@@ -94,7 +110,7 @@ async function emailSection(){
 
  <div class="em-panel"><h4>Quem aparece como remetente</h4><div class="em-grid">
  ${emField('Nome do remetente','smtp_from_name',{value:cfg.smtp_from_name,ph:'Shelby Systems',help:'Nome que o cliente vê na caixa de entrada.'})}
- ${emField('E-mail do remetente','smtp_from_email',{type:'email',value:cfg.smtp_from_email,ph:'contato@suaempresa.com.br',autocomplete:'off',help:'Precisa ser um endereço autorizado pelo provedor acima.'})}
+ ${emField('E-mail do remetente','smtp_from_email',{type:'email',value:cfg.smtp_from_email,ph:'seuemail@gmail.com',autocomplete:'off',help:'No Gmail, repita aqui o mesmo e-mail do campo Usuário.'})}
  </div></div>
 
  <div class="em-essentials">
@@ -116,13 +132,25 @@ async function emailSection(){
  <p id="em-msg" class="em-msg" role="status" aria-live="polite" hidden></p>`;
 
  const get=k=>el.querySelector(`[data-em="${k}"]`);
+ let prevSecurity=get('smtp_security').value;
+ const gmailBtn=el.querySelector('[data-em-gmail]');
+ if(gmailBtn)gmailBtn.onclick=()=>{
+  get('smtp_host').value='smtp.gmail.com';
+  get('smtp_port').value=587;
+  get('smtp_security').value='starttls';prevSecurity='starttls';
+  el.querySelector('[data-em-none-warn]').hidden=true;
+  const user=get('smtp_username'),from=get('smtp_from_email');
+  if(emEmailOk(user.value.trim()))from.value=user.value.trim().toLowerCase();
+  else if(emEmailOk(from.value.trim()))user.value=from.value.trim().toLowerCase();
+  emMsg(el,'✅ Gmail preenchido: servidor, porta 587 e TLS. Agora confira seu e-mail completo em Usuário e Remetente e cole a senha de aplicativo.','ok');
+  (emEmailOk(user.value.trim())?get('smtp_password'):user).focus();
+ };
  /* Enter dentro da seção não pode enviar o formulário do perfil. */
  el.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input,select'))e.preventDefault();});
  get('smtp_enabled').onchange=e=>{
   el.querySelector('[data-em-enabled-label]').textContent=e.target.checked?'E-mail ligado':'E-mail desligado';
   el.querySelector('[data-em-enabled-hint]').hidden=!(e.target.checked&&(!get('smtp_host').value.trim()||!get('smtp_from_email').value.trim()));
  };
- let prevSecurity=get('smtp_security').value;
  get('smtp_security').onchange=e=>{
   el.querySelector('[data-em-none-warn]').hidden=e.target.value!=='none';
   const port=get('smtp_port');
@@ -166,7 +194,7 @@ async function emailSection(){
    await rerender({focus:'test',recipient,msg:'✅ '+(r.message||'E-mail de teste enviado. Confira a caixa de entrada e o spam.')});
   }catch(err){
    await rerender({focus:'test',recipient,kind:'err',
-    msg:'⚠️ A configuração foi salva, mas o teste falhou: '+err.message+' Confira servidor, porta, segurança, usuário e senha com o seu provedor.'});
+    msg:'⚠️ A configuração foi salva, mas o teste falhou: '+err.message});
   }
  };
  return el;
