@@ -110,3 +110,66 @@ def test_segmentation_tags_and_campaign_filter():
                                 {'tags': ['interesse:produto:scripts']})['segment'] == 1
         assert audience_preview(c, 'whatsapp', 'active',
                                 {'tags': ['interesse:produto:cursos-ebooks']})['segment'] == 0
+
+
+def test_gmail_config_normalizes_app_password_and_validates_username():
+    gmail = dict(CONFIG, smtp_host='SMTP.GMAIL.COM', smtp_username='Loja@Gmail.com',
+                 smtp_password='abcd efgh ijkl mnop', smtp_from_email='loja@gmail.com')
+    with admin() as client:
+        assert client.put('/api/email/config', json=gmail).status_code == 200
+        got = client.get('/api/email/config').json()
+        assert got['smtp_host'] == 'smtp.gmail.com'
+        assert got['smtp_username'] == 'loja@gmail.com'
+        bad = dict(gmail, smtp_username='SHELBY SYSTEMS')
+        r = client.put('/api/email/config', json=bad)
+        assert r.status_code == 422 and 'não o nome do aplicativo' in r.json()['detail']
+        mismatch = dict(gmail, smtp_from_email='outro@gmail.com')
+        r = client.put('/api/email/config', json=mismatch)
+        assert r.status_code == 422 and 'mesmo e-mail' in r.json()['detail']
+    with db() as c:
+        stored = c.execute("SELECT value FROM settings WHERE key='smtp_password'").fetchone()[0]
+    assert decrypt(stored) == 'abcdefghijklmnop'
+
+
+def test_smtp_send_gmail_starttls_login_without_spaces(monkeypatch):
+    calls = []
+
+    class FakeSMTP:
+        def __init__(self, host, port, timeout=0):
+            calls.append(('connect', host, port, timeout))
+
+        def ehlo(self):
+            calls.append(('ehlo',))
+
+        def starttls(self, context=None):
+            calls.append(('starttls', bool(context)))
+
+        def login(self, username, password):
+            calls.append(('login', username, password))
+
+        def send_message(self, msg):
+            calls.append(('send', msg['To']))
+
+        def quit(self):
+            calls.append(('quit',))
+
+    monkeypatch.setattr(email_smtp.smtplib, 'SMTP', FakeSMTP)
+    cfg = {'smtp_host': 'smtp.gmail.com', 'smtp_port': 587, 'smtp_security': 'starttls',
+           'smtp_username': 'Loja@Gmail.com', 'smtp_password': 'abcd efgh ijkl mnop',
+           'smtp_from_email': 'loja@gmail.com', 'smtp_from_name': 'Shelby Systems'}
+    email_smtp.send_email(cfg, 'ana@exemplo.com', 'Assunto', 'Texto')
+    assert calls == [('connect', 'smtp.gmail.com', 587, 15), ('ehlo',),
+                     ('starttls', True), ('ehlo',),
+                     ('login', 'loja@gmail.com', 'abcdefghijklmnop'),
+                     ('send', 'ana@exemplo.com'), ('quit',)]
+
+
+def test_friendly_errors_distinguish_causes():
+    cfg = {'smtp_host': 'smtp.gmail.com', 'smtp_port': 587}
+    assert 'TLS/SSL' in email_smtp.friendly_error(email_smtp.ssl.SSLError('bad'), cfg)
+    assert 'DNS' in email_smtp.friendly_error(email_smtp.socket.gaierror('no'), cfg)
+    assert '465 com segurança SSL' in email_smtp.friendly_error(TimeoutError(), cfg)
+    assert 'recusou a conexão' in email_smtp.friendly_error(ConnectionRefusedError(), cfg)
+    auth = email_smtp.friendly_error(
+        email_smtp.smtplib.SMTPAuthenticationError(535, b'no'), cfg)
+    assert 'não é o nome do aplicativo' in auth
