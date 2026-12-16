@@ -1,3 +1,10 @@
+/* ============================================================
+   Shelby Systems · página de login (versão final aprovada)
+   Só o robô centralizado, nome no topo com S premium, Matrix
+   verde descendo atrás dele, 4 ícones de vidro, notificação
+   rotativa uma por vez, gancho discreto no desktop e
+   formulário curto. Sem coruja, sem círculos/aneis.
+   ============================================================ */
 :root{
   color-scheme:dark;
   font-family:Inter,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;
@@ -10,8 +17,8 @@ html{min-height:100%;background:#020d1c}
 body.login{
   margin:0;min-height:100vh;min-height:100dvh;
   display:grid;place-items:center;overflow-x:hidden;
-  padding:max(14px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right))
-          max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
+  padding:max(18px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right))
+          max(18px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
   background:
     radial-gradient(ellipse 90% 46% at 50% 0%,rgba(0,140,255,.30),transparent 62%),
     radial-gradient(ellipse 70% 34% at 50% 108%,rgba(0,195,255,.20),transparent 65%),
@@ -21,43 +28,29 @@ body.login{
   font-size:16px;line-height:1.45;
 }
 
+.login-glassbar,.login-glassbar-phrase,.login-glassbar-status{display:none}
+.login-matrix{display:none}
 .login-shell{
-  position:relative;z-index:1;width:min(100%,520px);
+  position:relative;z-index:1;width:min(100%,460px);
   display:flex;flex-direction:column;align-items:center;
 }
 .login-hero{display:flex;flex-direction:column;align-items:center;width:100%}
 .login-brand{text-align:center;text-shadow:0 3px 20px #00101f}
 .login-brand-mark{
-  display:block;height:clamp(48px,7dvh,64px);width:auto;margin:0 auto;
+  display:block;height:clamp(40px,5.6dvh,52px);width:auto;margin:0 auto;
   filter:drop-shadow(0 0 18px rgba(0,190,255,.75)) drop-shadow(0 6px 14px rgba(0,0,0,.45));
 }
 .login-brand-caption{
-  font-size:clamp(30px,8.2vw,44px);font-weight:900;letter-spacing:1px;line-height:1.05;
+  font-size:clamp(26px,7.2vw,36px);font-weight:900;letter-spacing:1px;line-height:1.05;
   background:linear-gradient(180deg,#ffffff 0%,#eaf7ff 34%,#a8d4f2 58%,#ffffff 82%,#cfeaff 100%);
   -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.55)) drop-shadow(0 3px 16px rgba(0,190,255,.65));
 }
-.login-brand p{
-  display:flex;align-items:center;justify-content:center;gap:12px;margin:5px 0 0;
-  color:#cceaff;font-size:clamp(9px,2.6vw,12px);font-weight:650;letter-spacing:3px;white-space:nowrap;
-}
-.login-brand p::before,.login-brand p::after{
-  content:"";width:clamp(18px,6vw,44px);height:2px;border-radius:4px;
-  background:var(--neon);box-shadow:0 0 10px var(--neon);
-}
-/* v6: removidos os círculos/anel atrás dos personagens e em volta da
-   logomarca (feedback do usuário); fica só o glow radial suave.
-   v5 (fino, fiel à referência no celular): personagens LEVANTADOS —
-   sink 0, a base (braços cruzados do robô inteiros e pés da coruja)
-   coincide com a borda superior do card, apoiada nela como na referência,
-   sem afundar atrás do formulário. Envergadura ~92% da tela (99% da
-   coluna) contra ~84% do card (90% da coluna): ultrapassa pouco as
-   laterais do card, com margem confortável até as bordas da tela.
-   As garras douradas da coruja vêm numa camada separada NA FRENTE,
-   agarrando a borda de cima do formulário. */
+/* formulário moderno e curto: card enxuto, labels integradas
+   nos campos, bordas suaves, foco neon. Sem círculos/aneis. */
 .login-mascot-wrap{
-  --mascot-sink:0px;
-  position:relative;width:99%;margin:2px auto calc(-1 * var(--mascot-sink));
+  --mascot-sink:6px;
+  position:relative;width:98%;margin:0 auto calc(-1 * var(--mascot-sink));
   pointer-events:none;
 }
 .login-mascot-wrap::after{
@@ -65,91 +58,88 @@ body.login{
   background:radial-gradient(ellipse 62% 58% at 50% 46%,rgba(0,170,255,.34),rgba(0,110,255,.12) 55%,transparent 72%);
   filter:blur(6px);
 }
-.login-mascot{
-  position:relative;z-index:1;
-  display:block;width:100%;height:auto;aspect-ratio:801/494;margin:0 auto;
-  filter:drop-shadow(0 0 20px rgba(0,170,255,.30));
-}
-/* garras da coruja NA FRENTE do card (z-index acima do formulário),
-   alinhadas com os pés da camada de trás: pontas abaixo da borda superior */
-.login-claws{
-  position:absolute;z-index:3;left:56.5%;width:22.5%;height:auto;
-  bottom:calc(var(--mascot-sink) - 13px);
-  filter:drop-shadow(0 3px 5px rgba(0,0,0,.55));
-}
 .login-card{
-  position:relative;z-index:2;width:90%;
-  padding:21px clamp(18px,5vw,34px) 20px;
-  border:1.5px solid rgba(107,220,255,.85);border-radius:30px;
+  position:relative;z-index:2;width:85%;
+  padding:14px clamp(16px,4.6vw,22px) 14px;
+  border:1px solid rgba(107,220,255,.55);border-radius:26px;
   background:linear-gradient(150deg,rgba(10,44,78,.72),rgba(3,22,44,.80));
-  box-shadow:0 0 18px rgba(0,190,255,.40),0 0 54px rgba(0,126,255,.18),
+  box-shadow:0 0 14px rgba(0,190,255,.28),0 0 44px rgba(0,126,255,.14),
              0 26px 70px rgba(0,0,0,.60),inset 0 1px 0 rgba(238,251,255,.35);
   backdrop-filter:blur(16px) saturate(1.25);
   -webkit-backdrop-filter:blur(16px) saturate(1.25);
 }
-.login-card-top{display:flex;flex-direction:column;align-items:center;gap:3px}
-.login-lock-icon{width:24px;height:24px;color:#8ff4ff;filter:drop-shadow(0 0 9px var(--neon))}
-.eyebrow{color:#d1eaff;font-size:12px;font-weight:700;letter-spacing:5px}
+.login-card-top{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:7px}
+.login-lock-icon{width:16px;height:16px;color:#8ff4ff;filter:drop-shadow(0 0 9px var(--neon))}
+.eyebrow{color:#d1eaff;font-size:10.5px;font-weight:700;letter-spacing:3.5px}
 .login-card h1{
-  text-align:center;font-size:clamp(27px,6.4vw,36px);font-weight:780;
-  letter-spacing:-.8px;margin:4px 0 2px;color:var(--ink);
+  text-align:center;font-size:clamp(23px,5.8vw,28px);font-weight:780;
+  letter-spacing:-.6px;margin:3px 0 1px;color:var(--ink);
   text-shadow:0 0 20px rgba(0,177,255,.35);
 }
-.login-description{text-align:center;color:var(--muted);font-size:clamp(13px,3.55vw,14.5px);white-space:nowrap;margin:0 0 3px}
+.login-description{text-align:center;color:var(--muted);font-size:clamp(11.5px,3.1vw,12.5px);white-space:nowrap;margin:0 0 2px}
 .login-noscript{
   margin:12px 0 0;padding:10px 14px;border-radius:14px;text-align:center;
   background:rgba(255,120,120,.14);border:1px solid rgba(255,150,150,.55);color:#ffd7d7;font-size:14px;
 }
-.login-card label{display:block;font-size:15px;font-weight:700;color:var(--ink);margin:11px 0 6px}
+.login-card label{display:block;font-size:13.5px;font-weight:700;color:var(--ink);margin:8px 0 4px}
 .login-card input,.login-card button{font:inherit}
-.input-wrap{position:relative}
+.input-wrap{position:relative;margin-top:10px}
+.input-wrap label{
+  position:absolute;z-index:2;left:46px;top:7px;margin:0;pointer-events:none;
+  font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;
+  color:#8fb8d4;transition:color .18s;
+}
+.input-wrap:focus-within label{color:#5fe6ff}
 .login-card input{
-  display:block;width:100%;height:54px;font-size:16px; /* 16px evita zoom automático no iOS */
-  border:1.5px solid rgba(112,199,238,.9);border-radius:28px;
-  background:linear-gradient(100deg,rgba(10,52,86,.85),rgba(5,36,64,.88));
-  color:var(--ink);padding:0 52px;outline-offset:3px;
+  display:block;width:100%;height:52px;font-size:16px; /* 16px evita zoom automático no iOS */
+  border:1px solid rgba(112,199,238,.55);border-radius:18px;
+  background:linear-gradient(100deg,rgba(10,52,86,.72),rgba(5,36,64,.78));
+  color:var(--ink);padding:14px 46px 2px;outline-offset:3px;
   box-shadow:inset 0 2px 9px rgba(0,0,0,.28),0 0 10px rgba(0,161,255,.13);
 }
-.login-card input::placeholder{color:#a9c6da}
-.login-card input:focus-visible{outline:2px solid #42dcff;border-color:#a1f1ff;box-shadow:0 0 18px rgba(0,190,255,.32)}
+.login-card input::placeholder{color:#7fa3bb;font-size:14px}
+.login-card input:focus-visible{outline:none;border-color:#42dcff;box-shadow:0 0 0 3px rgba(25,215,255,.22),0 0 18px rgba(0,190,255,.30)}
 .login-card input[aria-invalid="true"]{border-color:#ff9a9a;box-shadow:0 0 14px rgba(255,110,110,.28)}
 .login-card input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:0 0 0 1000px #0a3052 inset}
 .field-icon{
-  position:absolute;left:19px;top:50%;transform:translateY(-50%);z-index:1;
-  width:21px;height:21px;color:#dff4ff;pointer-events:none;
+  position:absolute;left:16px;top:50%;transform:translateY(-50%);z-index:1;
+  width:19px;height:19px;color:#dff4ff;pointer-events:none;
 }
-.password-field input{padding-right:58px}
+.password-field input{padding-right:52px}
 #toggle-password{
   position:absolute;right:5px;top:50%;transform:translateY(-50%);
-  width:44px;height:44px;display:grid;place-items:center;
+  width:42px;height:42px;display:grid;place-items:center;
   border:0;border-radius:50%;background:transparent;color:#e1f5ff;cursor:pointer;
 }
-#toggle-password svg{width:23px;height:23px}
+#toggle-password svg{width:21px;height:21px}
 #toggle-password svg[hidden]{display:none}
 #toggle-password:hover{color:#fff;background:rgba(25,215,255,.12)}
 #toggle-password:focus-visible,.login-2fa summary:focus-visible,.login-submit:focus-visible{
   outline:2px solid #42dcff;outline-offset:3px;
 }
-.login-2fa{margin-top:10px;color:var(--muted);font-size:14px}
+.login-2fa{margin-top:4px;color:var(--muted);font-size:12.5px}
 .login-2fa summary{
-  display:flex;align-items:center;min-height:44px;cursor:pointer;
-  border-radius:10px;padding:0 4px;color:#bfe2f7;
+  display:flex;align-items:center;justify-content:space-between;min-height:34px;cursor:pointer;
+  border-radius:10px;padding:0 4px;color:#9fc3da;list-style:none;
 }
+.login-2fa summary::-webkit-details-marker{display:none}
+.login-2fa summary::after{content:"+";font-size:16px;line-height:1;color:#5fe6ff;transition:transform .18s}
+.login-2fa[open] summary::after{transform:rotate(45deg)}
 .login-2fa summary:hover{color:#fff}
 .login-2fa label{margin-top:2px}
 .login-2fa input{max-width:240px;padding:0 22px;letter-spacing:4px;text-align:center}
 .login-submit{
-  display:flex;justify-content:center;align-items:center;gap:13px;
-  width:100%;min-height:57px;margin-top:14px;
-  border:2px solid #23d8ff;border-radius:32px;
+  display:flex;justify-content:center;align-items:center;gap:10px;
+  width:100%;min-height:50px;margin-top:8px;
+  border:1.5px solid #23d8ff;border-radius:18px;
   background:linear-gradient(180deg,#07508f,#03224f);
-  color:#fff;font-size:20px;font-weight:800;cursor:pointer;
+  color:#fff;font-size:17px;font-weight:800;cursor:pointer;
   box-shadow:0 0 9px #00c8ff,0 0 26px rgba(0,145,255,.55),inset 0 1px 0 rgba(255,255,255,.32);
   transition:filter .18s,transform .18s;
 }
 .login-submit:hover:not(:disabled){filter:brightness(1.22);transform:translateY(-1px)}
 .login-submit:disabled{opacity:.72;cursor:wait;transform:none}
-.submit-lock{width:24px;height:24px;color:#8ff4ff;filter:drop-shadow(0 0 9px var(--neon))}
+.submit-lock{width:21px;height:21px;color:#8ff4ff;filter:drop-shadow(0 0 9px var(--neon))}
 .submit-spinner{
   width:20px;height:20px;border-radius:50%;flex:none;
   border:3px solid rgba(255,255,255,.30);border-top-color:#fff;
@@ -162,19 +152,21 @@ body.login{
 }
 #error:empty{display:none}
 
+.login-fx{
+  position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none;
+}
+
 /* telas baixas: compacta para caber sem rolagem */
 @media (max-height:720px){
-  .login-brand-mark{height:38px}
-  .login-brand-caption{font-size:clamp(25px,6.4vw,34px)}
-  /* tela baixa: afunda mais atrás do card em vez de encolher a largura,
-     mantendo laterais alinhadas e a base na borda superior */
-  .login-mascot-wrap{--mascot-sink:30px;width:96%;margin-top:2px}
-  .login-card{padding-top:20px;padding-bottom:18px}
-  .login-card h1{font-size:26px}
-  .login-description{font-size:14px}
-  .login-card label{margin-top:10px}
+  .login-brand-mark{height:34px}
+  .login-brand-caption{font-size:clamp(23px,6vw,30px)}
+  .login-mascot-wrap{--mascot-sink:26px;width:92%;margin-top:0}
+  .login-card{padding-top:14px;padding-bottom:14px}
+  .login-card h1{font-size:23px}
+  .login-description{font-size:12px}
+  .login-card label{margin-top:7px}
   .login-card input{height:50px}
-  .login-submit{min-height:54px;margin-top:13px;font-size:18px}
+  .login-submit{min-height:48px;margin-top:9px;font-size:16px}
 }
 
 /* desktop: duas colunas, sem esticar o pôster */
@@ -183,27 +175,49 @@ body.login{
     width:min(100%,1140px);display:grid;grid-template-columns:1.12fr .88fr;
     align-items:stretch;column-gap:clamp(24px,3.5vw,52px);
   }
-  /* v3 desktop: topo da marca alinhado ao topo do card e base dos
-     personagens alinhada à base do card (mesma linha), sem flutuar */
   .login-hero{position:relative}
   .login-brand{margin-top:10px}
   .login-brand-mark{height:78px}
   .login-brand-caption{font-size:clamp(42px,4.4vw,60px)}
-  .login-brand p{font-size:12.5px}
-  /* personagens ocupam toda a largura da coluna e a base desce até a
-     mesma linha da base do formulário, apoiada numa linha neon que
-     continua até encostar no card */
-  .login-mascot-wrap{width:114%;margin:auto auto 0;transform:translateX(3%)}
-  /* no desktop as garras agarram a linha neon da base, na frente do card */
-  .login-claws{bottom:-11px}
   .login-description{font-size:15px}
-  .login-mascot-wrap::after{
-    content:"";position:absolute;left:0;right:-56px;bottom:0;height:2px;
-    background:linear-gradient(90deg,transparent,rgba(25,215,255,.85) 18%,rgba(25,215,255,.85) 82%,rgba(25,215,255,.85));
-    box-shadow:0 0 14px rgba(0,190,255,.65),0 6px 22px rgba(0,150,255,.35);
+  .login-hero::after{
+    content:"";position:absolute;z-index:-1;pointer-events:none;
+    left:-10%;right:-16%;bottom:-64px;height:150px;border-radius:50%;
+    background:radial-gradient(ellipse 54% 48% at 50% 44%,rgba(0,205,255,.30),rgba(0,120,255,.11) 54%,transparent 76%);
+    filter:blur(12px);animation:login-breathe 7s ease-in-out infinite alternate;
   }
-  .login-card{width:100%;padding:42px 44px 32px}
-  .login-card h1{font-size:36px}
+  @keyframes login-breathe{
+    from{opacity:.65;transform:scale(.97)}
+    to{opacity:1;transform:scale(1.04)}
+  }
+  .login-card{width:100%;align-self:center;padding:30px 38px 26px;border-radius:28px}
+  .login-lock-icon{width:18px;height:18px}
+  .eyebrow{font-size:11px;letter-spacing:4px}
+  .login-card h1{font-size:34px}
+  .login-card label{font-size:15px;margin:11px 0 6px}
+  .input-wrap{margin-top:12px}
+  .input-wrap label{left:52px;top:8px;font-size:10.5px}
+  .login-card input{height:58px;border-radius:20px;padding:16px 52px 2px}
+  .password-field input{padding-right:58px}
+  .field-icon{left:19px;width:21px;height:21px}
+  #toggle-password{width:44px;height:44px}
+  #toggle-password svg{width:23px;height:23px}
+  .login-2fa{margin-top:8px;font-size:13.5px}
+  .login-2fa summary{min-height:40px}
+  .login-submit{min-height:56px;margin-top:12px;border-radius:20px;font-size:19px;gap:12px}
+  .submit-lock{width:24px;height:24px}
+}
+
+/* telas grandes: a cena cresce junto, sem sobrar vazio em volta */
+@media (min-width:1600px){
+  .login-shell{width:min(100%,1340px)}
+  .login-brand-mark{height:92px}
+  .login-brand-caption{font-size:68px}
+  .login-card{padding:36px 44px 32px}
+  .login-card h1{font-size:38px}
+  .login-description{font-size:16px}
+  .login-card input{height:62px}
+  .login-submit{min-height:60px;font-size:20px}
 }
 
 /* celular deitado / janela baixa e larga */
@@ -215,15 +229,365 @@ body.login{
   .login-brand-mark{height:34px}
   .login-brand-caption{font-size:27px}
   .login-mascot-wrap{width:min(100%,52dvh);margin:auto auto 0}
+  /* efeitos/painel são só do desktop alto; aqui não há espaço embaixo */
+  .login-glassbar,.login-hero::after,.login-mascot-robot,.login-final-scene{display:none!important}
   .login-card{width:100%;padding:20px 26px 16px}
-  .login-claws{bottom:-9px}
   .login-card h1{font-size:24px}
   .login-card label{margin-top:8px}
-  .login-card input{height:46px}
-  .login-submit{min-height:50px;margin-top:11px}
+  .login-card input{height:50px;padding-top:12px}
+  .login-submit{min-height:48px;margin-top:9px}
 }
 
 @media (prefers-reduced-motion:reduce){
+  .login-fx,.login-hero::after{animation:none}
   .login-submit{transition:none}
   .submit-spinner{animation-duration:1.6s}
+}
+
+@keyframes login-status-pulse{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes final-robot-float{from{transform:translateY(2px)}to{transform:translateY(-4px)}}
+@keyframes final-scene-sway{
+  from{transform:perspective(1200px) translate3d(-2px,1px,0) rotateY(-1deg)}
+  to{transform:perspective(1200px) translate3d(2px,-2px,0) rotateY(1deg)}
+}
+@keyframes final-bob{
+  from{transform:perspective(700px) translate3d(0,3px,10px) rotateX(7deg) rotateY(-8deg) rotate(-1deg)}
+  to{transform:perspective(700px) translate3d(0,-7px,26px) rotateX(-5deg) rotateY(8deg) rotate(1deg)}
+}
+@keyframes final-floor-breathe{
+  from{opacity:.78;transform:perspective(600px) rotateX(62deg) scale(.97)}
+  to{opacity:1;transform:perspective(600px) rotateX(62deg) scale(1.03)}
+}
+
+/* ---------- cena final: robô + ícones de vidro + gancho ---------- */
+body.login-final{
+  background:
+    radial-gradient(ellipse 80% 38% at 50% 0%,rgba(0,90,160,.16),transparent 62%),
+    radial-gradient(ellipse 66% 30% at 50% 108%,rgba(0,120,70,.10),transparent 66%),
+    linear-gradient(165deg,#01050c 0%,#03101f 52%,#010409 100%);
+}
+body.login-final .login-hero{perspective:1100px}
+body.login-final .login-fx{
+  background:
+    radial-gradient(ellipse 72% 36% at 50% 106%,rgba(0,160,90,.13),transparent 72%),
+    radial-gradient(ellipse 58% 36% at 50% -4%,rgba(0,110,190,.13),transparent 70%);
+  animation:none;
+}
+body.login-final .login-fx::before,body.login-final .login-fx::after{display:none}
+body.login-final .login-matrix{
+  display:block;position:absolute;inset:0;width:100%;height:100%;opacity:.92;
+  -webkit-mask-image:radial-gradient(ellipse 130% 110% at 50% 42%,rgba(0,0,0,.72) 0%,#000 64%);
+          mask-image:radial-gradient(ellipse 130% 110% at 50% 42%,rgba(0,0,0,.72) 0%,#000 64%);
+}
+body.login-final .login-final-scene{
+  display:block;position:absolute;inset:0;z-index:2;pointer-events:none;
+  animation:final-scene-sway 9s ease-in-out infinite alternate;
+}
+.final-scene{display:none;position:absolute;inset:0;transform:translate3d(calc(var(--px,0)*11px),calc(var(--py,0)*8px),0)}
+body.login-final .final-scene{display:block}
+body.login-final .login-brand{margin-bottom:14px}
+body.login-final .login-brand-mark{
+  height:clamp(32px,4.4dvh,40px);
+  filter:drop-shadow(0 0 12px rgba(0,170,255,.55)) drop-shadow(0 5px 12px rgba(0,0,0,.5));
+}
+body.login-final .login-brand-caption{
+  font-size:clamp(22px,6vw,29px);letter-spacing:2.6px;margin-top:5px;
+  filter:drop-shadow(0 2px 6px rgba(0,0,0,.6)) drop-shadow(0 3px 12px rgba(0,170,255,.45));
+}
+body.login-final .login-mascot-wrap{width:100%;height:208px;--mascot-sink:4px}
+body.login-final .login-mascot-wrap::after{
+  inset:6% -4% 2%;z-index:0;
+  background:radial-gradient(ellipse 58% 56% at 50% 48%,rgba(0,175,255,.28),rgba(0,110,255,.09) 56%,transparent 74%);
+}
+body.login-final .login-mascot-wrap::before{
+  content:"";position:absolute;z-index:0;left:0;right:34%;bottom:-14px;height:64px;
+  border-radius:50%;pointer-events:none;
+  background:
+    radial-gradient(ellipse 46% 62% at 50% 42%,rgba(0,0,0,.62),transparent 70%),
+    radial-gradient(ellipse 72% 88% at 50% 50%,rgba(0,200,255,.32),rgba(0,120,255,.11) 56%,transparent 78%);
+  filter:blur(7px);
+  animation:final-floor-breathe 6s ease-in-out infinite alternate;
+}
+body.login-final .login-mascot-robot{
+  display:block;position:absolute;left:0;bottom:0;z-index:1;width:46%;height:auto;margin:0;
+  filter:drop-shadow(0 26px 30px rgba(0,0,0,.62)) drop-shadow(0 0 30px rgba(0,175,255,.34))
+         drop-shadow(-9px 0 18px rgba(80,220,255,.20));
+  animation:final-robot-float 7s ease-in-out infinite alternate;
+}
+body.login-final .login-card{
+  border-color:rgba(120,220,255,.38);
+  background:linear-gradient(155deg,rgba(8,34,60,.74),rgba(2,14,30,.88) 58%,rgba(3,20,40,.90));
+  box-shadow:0 0 0 1px rgba(190,245,255,.05),0 0 20px rgba(0,170,255,.14),
+             0 34px 80px rgba(0,0,0,.66),inset 0 1px 0 rgba(238,251,255,.34);
+}
+/* ícone de vidro refinado: círculo escuro translúcido, glifo claro
+   monocromático, borda luminosa fina — nada de app colorido */
+.glass-icon{
+  --gi:42px;
+  position:absolute;z-index:2;width:var(--gi);height:var(--gi);
+  display:grid;place-items:center;border-radius:50%;
+  color:#bdefff;
+  background:
+    radial-gradient(circle at 32% 24%,rgba(210,248,255,.30),rgba(120,220,255,.07) 42%,transparent 62%),
+    linear-gradient(155deg,rgba(16,58,96,.58),rgba(3,20,40,.72));
+  border:1px solid rgba(140,230,255,.48);
+  box-shadow:
+    0 14px 30px rgba(0,0,0,.52),
+    0 0 18px rgba(0,190,255,.24),
+    inset 0 1px 1px rgba(255,255,255,.50),
+    inset 0 -10px 18px rgba(0,30,70,.45);
+  backdrop-filter:blur(10px) saturate(1.35);
+  -webkit-backdrop-filter:blur(10px) saturate(1.35);
+  animation:final-bob 5.8s ease-in-out infinite alternate;
+}
+.glass-icon svg{width:54%;height:54%;filter:drop-shadow(0 0 7px rgba(90,220,255,.65))}
+.glass-icon::after{
+  content:"";position:absolute;left:18%;top:8%;width:44%;height:26%;border-radius:50%;
+  background:radial-gradient(ellipse at center,rgba(255,255,255,.42),transparent 70%);
+  transform:rotate(-18deg);filter:blur(2px);pointer-events:none;
+}
+.final-wa{left:1%;top:5%;animation-duration:5.4s}
+.final-pix{left:2%;bottom:22%;--gi:38px;animation-duration:6s;animation-delay:-1.3s}
+.final-mkt{right:3%;bottom:3%;color:#ffd98f;border-color:rgba(255,215,150,.52);
+  box-shadow:0 14px 30px rgba(0,0,0,.52),0 0 18px rgba(232,192,122,.26),
+             inset 0 1px 1px rgba(255,255,255,.50),inset 0 -10px 18px rgba(0,30,70,.45);
+  animation-duration:6.3s;animation-delay:-2.2s}
+.final-mkt svg{filter:drop-shadow(0 0 7px rgba(255,210,140,.65))}
+.final-ia{right:37%;bottom:1%;--gi:34px;animation-duration:5.1s;animation-delay:-.7s}
+@media (max-height:720px){
+  body.login-final .login-brand{margin-bottom:8px}
+  body.login-final .login-mascot-wrap{height:186px}
+}
+@media (min-width:920px){
+  body.login-final .login-shell{width:min(100%,1220px);grid-template-columns:1.18fr .82fr}
+  body.login-final .login-brand{margin-bottom:18px}
+  body.login-final .login-brand-mark{height:clamp(38px,5.4dvh,48px)}
+  body.login-final .login-brand-caption{font-size:clamp(27px,2.6vw,36px);letter-spacing:3.4px}
+  body.login-final .login-mascot-wrap{width:100%;height:398px;margin:auto auto 0;transform:none}
+  body.login-final .login-mascot-robot{width:min(43%,336px);left:2%}
+  .glass-icon{--gi:54px}
+  .final-wa{left:2%;top:7%}
+  .final-pix{left:3%;bottom:18%;--gi:48px}
+  .final-mkt{right:4%;bottom:16%}
+  .final-ia{right:37%;bottom:14%;--gi:44px}
+  /* gancho desktop: faixa baixa, frase numa linha, discreta (v8.0) */
+  body.login-final .login-glassbar{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;
+    position:absolute;z-index:4;left:2%;right:-4%;bottom:-8px;height:74px;
+    padding:10px 20px 9px;border-radius:20px;overflow:hidden;text-align:center;
+    border:1px solid rgba(120,220,255,.32);
+    background:linear-gradient(155deg,rgba(10,44,76,.46),rgba(2,16,34,.72));
+    box-shadow:0 0 18px rgba(0,170,255,.16),0 22px 50px rgba(0,0,0,.55),
+               inset 0 1px 0 rgba(238,251,255,.32);
+    backdrop-filter:blur(16px) saturate(1.35);
+    -webkit-backdrop-filter:blur(16px) saturate(1.35);
+  }
+  body.login-final .login-glassbar::before{
+    content:"";position:absolute;left:6%;right:6%;top:0;height:2px;border-radius:4px;
+    background:linear-gradient(90deg,transparent,rgba(60,225,255,.95) 22%,rgba(60,225,255,.95) 78%,transparent);
+    box-shadow:0 0 14px rgba(0,200,255,.85),0 6px 22px rgba(0,150,255,.45);
+  }
+  body.login-final .login-glassbar-phrase{
+    display:block;color:#f2faff;font-size:clamp(17px,1.7vw,22px);font-weight:820;
+    line-height:1.2;letter-spacing:-.4px;white-space:nowrap;
+    text-shadow:0 3px 18px rgba(0,20,50,.65);
+  }
+  body.login-final .login-glassbar-phrase br{display:none}
+  body.login-final .login-glassbar-phrase strong{
+    margin-left:.32em;
+    background:linear-gradient(92deg,#ffd98f,#5fe6ff);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;
+  }
+  body.login-final .login-glassbar-status{
+    display:flex;align-items:center;gap:7px;color:#a9e8c8;opacity:.9;
+    font-size:9.5px;font-weight:800;letter-spacing:2.2px;text-transform:uppercase;
+  }
+  body.login-final .login-glassbar-status i{
+    width:8px;height:8px;border-radius:50%;background:#2effa8;
+    box-shadow:0 0 12px #2effa8;animation:login-status-pulse 2.4s ease-in-out infinite;
+  }
+}
+@media (orientation:landscape) and (max-height:560px) and (min-width:640px){
+  body.login-final .login-final-scene{display:none}
+  body.login-final .login-mascot-wrap{height:auto}
+  body.login-final .login-mascot-robot{position:relative;left:auto;bottom:auto;width:72%;margin:0 auto}
+}
+@media (prefers-reduced-motion:reduce){
+  body.login-final .login-final-scene,body.login-final .login-mascot-robot,
+  body.login-final .login-mascot-wrap::before,.glass-icon{animation:none}
+  .final-scene{transform:none}
+}
+
+/* ---------- polimento: Matrix atrás do robô, entrada
+   coreografada, microinterações e notificação rotativa ---------- */
+body.login-final .login-matrix{
+  opacity:.97;
+  -webkit-mask-image:none;mask-image:none;
+}
+body.login-final .login-mascot-wrap::after{
+  background:radial-gradient(ellipse 58% 56% at 50% 48%,rgba(0,175,255,.15),rgba(0,110,255,.05) 56%,transparent 74%);
+}
+/* 2) entrada coreografada da cena (translate/scale são
+   propriedades separadas: não brigam com o bob/float) */
+body.login-final .login-mascot-robot{
+  animation:final-rise .95s cubic-bezier(.2,.85,.3,1.05) .30s both,
+            final-robot-float 7s ease-in-out 1.35s infinite alternate;
+}
+@keyframes final-rise{
+  from{opacity:0;translate:0 46px;scale:.94}
+  to{opacity:1;translate:0 0;scale:1}
+}
+body.login-final .glass-icon{animation:final-icon-in .7s cubic-bezier(.2,.9,.3,1.3) both,final-bob 5.8s ease-in-out infinite alternate}
+body.login-final .final-wa{animation-delay:.75s,0s}
+body.login-final .final-pix{animation-delay:.90s,-1.3s}
+body.login-final .final-mkt{animation-delay:1.05s,-2.2s}
+body.login-final .final-ia{animation-delay:1.20s,-.7s}
+@keyframes final-icon-in{
+  from{opacity:0;scale:.4}
+  to{opacity:1;scale:1}
+}
+body.login-final .login-card{animation:final-card-in .85s cubic-bezier(.2,.85,.3,1) .70s both}
+@keyframes final-card-in{
+  from{opacity:0;translate:0 34px}
+  to{opacity:1;translate:0 0}
+}
+@media (min-width:920px){
+  body.login-final .login-glassbar{animation:final-card-in .85s cubic-bezier(.2,.85,.3,1) 1.05s both}
+}
+/* microinterações: brilho varrendo o botão + foco vivo */
+body.login-final .login-submit{position:relative;overflow:hidden}
+body.login-final .login-submit::after{
+  content:"";position:absolute;inset:0;pointer-events:none;
+  background:linear-gradient(105deg,transparent 38%,rgba(190,245,255,.42) 50%,transparent 62%);
+  transform:translateX(-130%);
+  animation:final-btn-shine 4.6s ease-in-out 2.2s infinite;
+}
+@keyframes final-btn-shine{
+  0%,55%{transform:translateX(-130%)}
+  85%,100%{transform:translateX(130%)}
+}
+body.login-final .login-card:focus-within{
+  border-color:rgba(120,235,255,.65);
+  box-shadow:0 0 0 1px rgba(190,245,255,.08),0 0 30px rgba(0,190,255,.30),
+             0 34px 80px rgba(0,0,0,.66),inset 0 1px 0 rgba(238,251,255,.40);
+  transition:border-color .25s,box-shadow .25s;
+}
+@media (prefers-reduced-motion:reduce){
+  body.login-final .login-mascot-robot,
+  body.login-final .glass-icon,body.login-final .login-card,
+  body.login-final .login-glassbar,body.login-final .login-submit::after{animation:none}
+}
+
+/* v8.2 · notificação rotativa elegante (animação das notificações
+   que ele viu na opção 3, sem encher a tela): UMA por vez —
+   WhatsApp respondido -> campanha +128% -> Pix aprovado —
+   surgindo e saindo com suavidade, com respiro entre elas.
+   Vidro escuro combinando com os ícones da cena. */
+.final-toast{
+  position:absolute;z-index:3;left:20%;bottom:0;width:58%;height:38px;
+  pointer-events:none;
+}
+.final-toast-item{
+  position:absolute;inset:0;display:flex;align-items:center;gap:9px;
+  padding:0 14px 0 7px;border-radius:999px;white-space:nowrap;
+  color:#eaf7ff;font-size:12.5px;
+  background:
+    radial-gradient(circle at 18% 0%,rgba(210,248,255,.22),transparent 55%),
+    linear-gradient(155deg,rgba(14,52,88,.72),rgba(3,18,36,.84));
+  border:1px solid rgba(140,230,255,.42);
+  box-shadow:0 16px 34px rgba(0,0,0,.55),0 0 20px rgba(0,190,255,.20),
+             inset 0 1px 1px rgba(255,255,255,.45);
+  backdrop-filter:blur(12px) saturate(1.35);
+  -webkit-backdrop-filter:blur(12px) saturate(1.35);
+  opacity:0;translate:0 16px;scale:.96;
+  animation:final-toast-cycle 15s cubic-bezier(.25,.8,.3,1) infinite;
+}
+.final-toast-item i{
+  flex:none;width:26px;height:26px;display:grid;place-items:center;border-radius:50%;
+  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.35),transparent 55%),
+             linear-gradient(155deg,rgba(20,80,60,.85),rgba(4,40,30,.9));
+  border:1px solid rgba(120,255,190,.55);color:#7dffc4;
+  box-shadow:0 0 14px rgba(0,255,150,.35),inset 0 1px 1px rgba(255,255,255,.5);
+}
+.final-toast-item i svg{width:15px;height:15px}
+.final-toast-item b{font-weight:760;letter-spacing:.1px}
+.final-toast-item em{font-style:normal;color:#8fe8c0;font-weight:700;font-size:11.5px}
+.final-toast .toast-mkt{animation-delay:5s}
+.final-toast .toast-mkt i{
+  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.35),transparent 55%),
+             linear-gradient(155deg,rgba(96,66,18,.88),rgba(48,32,6,.92));
+  border-color:rgba(255,215,150,.55);color:#ffd98f;
+  box-shadow:0 0 14px rgba(232,192,122,.35),inset 0 1px 1px rgba(255,255,255,.5);
+}
+.final-toast .toast-mkt em{color:#ffd98f}
+.final-toast .toast-pix{animation-delay:10s}
+.final-toast .toast-pix i{
+  background:radial-gradient(circle at 34% 26%,rgba(255,255,255,.35),transparent 55%),
+             linear-gradient(155deg,rgba(14,74,104,.88),rgba(4,36,58,.92));
+  border-color:rgba(140,230,255,.55);color:#9fe8ff;
+  box-shadow:0 0 14px rgba(0,190,255,.35),inset 0 1px 1px rgba(255,255,255,.5);
+}
+.final-toast .toast-pix em{color:#9fe8ff}
+@keyframes final-toast-cycle{
+  0%{opacity:0;translate:0 16px;scale:.96}
+  4%{opacity:1;translate:0 0;scale:1}
+  24%{opacity:1;translate:0 0;scale:1}
+  29%,100%{opacity:0;translate:0 -12px;scale:.97}
+}
+/* ícone IA sobe um pouco para a notificação respirar embaixo */
+body.login-final .final-ia{bottom:20%}
+@media (min-width:920px){
+  .final-toast{left:33%;bottom:19%;width:45%;height:44px}
+  .final-toast-item{font-size:14.5px;padding:0 18px 0 8px;gap:11px}
+  .final-toast-item i{width:30px;height:30px}
+  .final-toast-item i svg{width:17px;height:17px}
+  .final-toast-item em{font-size:13px}
+  body.login-final .final-ia{bottom:30%;right:40%}
+}
+@media (prefers-reduced-motion:reduce){
+  .final-toast-item{animation:none}
+  .final-toast .toast-wa{opacity:1;translate:0 0;scale:1}
+}
+
+/* ---------- simplificação final aprovada: só o robô maior e
+   centralizado, S premium, ícones nos cantos ---------- */
+/* S mais bonito/premium: presença + acabamento, sem círculo */
+body.login-final .login-brand{margin-bottom:10px}
+body.login-final .login-brand-mark{
+  height:clamp(44px,6dvh,54px);
+  filter:brightness(1.10) saturate(1.22) contrast(1.06)
+         drop-shadow(0 0 10px rgba(120,235,255,.85))
+         drop-shadow(0 0 26px rgba(0,170,255,.55))
+         drop-shadow(0 7px 14px rgba(0,0,0,.55));
+}
+/* robô maior e centralizado; chão de luz acompanha o centro */
+body.login-final .login-mascot-robot{
+  left:50%;width:56%;margin-left:-28%;
+}
+body.login-final .login-mascot-wrap::before{left:14%;right:14%}
+/* ícones rebalanceados nos cantos, ao redor do robô */
+body.login-final .final-wa{left:3%;top:9%}
+body.login-final .final-ia{right:3%;top:9%;bottom:auto}
+body.login-final .final-pix{left:5%;bottom:24%}
+body.login-final .final-mkt{right:5%;bottom:24%}
+/* notificação centrada na base da cena */
+body.login-final .final-toast{left:19%;width:62%}
+@media (max-height:720px){
+  body.login-final .login-brand-mark{height:42px}
+  body.login-final .login-mascot-robot{width:52%;margin-left:-26%}
+}
+@media (min-width:920px){
+  body.login-final .login-brand{margin-bottom:14px}
+  body.login-final .login-brand-mark{height:clamp(54px,7.4dvh,66px)}
+  body.login-final .login-mascot-robot{
+    left:50%;width:min(54%,420px);margin-left:-27%;
+  }
+  body.login-final .final-wa{left:7%;top:12%}
+  body.login-final .final-ia{right:7%;top:12%;bottom:auto}
+  body.login-final .final-pix{left:9%;bottom:25%}
+  body.login-final .final-mkt{right:9%;bottom:25%}
+  body.login-final .final-toast{left:26%;width:48%;bottom:20%}
+}
+@media (orientation:landscape) and (max-height:560px) and (min-width:640px){
+  body.login-final .login-mascot-robot{left:auto;width:72%;margin:0 auto}
 }
