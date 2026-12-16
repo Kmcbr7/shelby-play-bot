@@ -6,23 +6,41 @@
 <meta name="theme-color" content="#031326">
 <title>Acesso · Shelby Systems</title>
 <link rel="icon" type="image/png" href="/static/shelby-play/shelby-systems-favicon.png?v=3.2">
-<link rel="stylesheet" href="/static/shelby-play/login-bot.css?v=5.5.0">
-<script src="/static/shelby-play/login.js?v=5.5.0" defer></script>
+<link rel="stylesheet" href="/static/shelby-play/login-bot.css?v=6.3.0">
+<script src="/static/shelby-play/login.js?v=6.3.0" defer></script>
 </head>
-<body class="login">
+<!-- Shelby Systems · login final aprovado (v8.3, limpeza v8.4):
+     só o robô centralizado, nome no topo com S premium, Matrix verde
+     descendo atrás dele, 4 ícones de vidro, notificação rotativa
+     uma por vez e gancho discreto no desktop. Sem coruja, sem
+     círculos, formulário curto, autenticação intocada. -->
+<body class="login login-final">
+<div class="login-fx" aria-hidden="true"><canvas class="login-matrix"></canvas></div>
 <main class="login-shell">
   <div class="login-hero">
     <header class="login-brand" aria-label="Shelby Systems">
-      <img class="login-brand-mark" src="/static/shelby-play/login-logo-s.webp?v=5.5.0" alt="" width="172" height="120" fetchpriority="high" onerror="this.remove()">
+      <img class="login-brand-mark" src="/static/shelby-play/login-logo-s.webp?v=6.3.0" alt="" width="172" height="120" fetchpriority="high" onerror="this.remove()">
       <div class="login-brand-caption">SHELBY SYSTEMS</div>
-      <p>CENTRAL DE ATENDIMENTO E VENDAS</p>
     </header>
     <div class="login-mascot-wrap" aria-hidden="true">
-      <picture>
-        <source media="(max-width: 640px)" srcset="/static/shelby-play/login-personagens-mobile.webp?v=5.5.0">
-        <img class="login-mascot" src="/static/shelby-play/login-personagens.webp?v=5.5.0" alt="" width="801" height="494" fetchpriority="high" onerror="this.remove()">
-      </picture>
-      <img class="login-claws" src="/static/shelby-play/login-garras-coruja.webp?v=5.5.0" alt="" width="171" height="54" aria-hidden="true" style="position:absolute;z-index:3;left:56.5%;width:22.5%;height:auto;bottom:calc(var(--mascot-sink,0px) - 13px)" onerror="this.remove()">
+      <img class="login-mascot-robot" src="/static/shelby-play/login-robo.webp?v=6.3.0" alt="" width="470" height="494" aria-hidden="true" onerror="this.remove()">
+      <div class="login-final-scene" aria-hidden="true">
+        <div class="final-scene">
+          <span class="glass-icon final-wa"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3.2a8.8 8.8 0 0 0-7.6 13.3L3.2 21l4.6-1.2A8.8 8.8 0 1 0 12 3.2Zm0 16.1a7.3 7.3 0 0 1-3.7-1l-.27-.16-2.75.72.74-2.68-.18-.27A7.3 7.3 0 1 1 12 19.3Zm4-5.45c-.22-.11-1.3-.64-1.5-.71-.2-.07-.35-.11-.5.11-.15.22-.57.71-.7.86-.13.15-.26.17-.48.06a6 6 0 0 1-1.76-1.09 6.6 6.6 0 0 1-1.22-1.52c-.13-.22.01-.34.1-.45l.34-.4c.11-.13.15-.22.22-.37.07-.15.04-.28-.02-.4-.05-.11-.49-1.19-.67-1.63-.18-.43-.36-.37-.5-.38h-.42c-.15 0-.39.06-.59.28-.2.22-.78.76-.78 1.86s.8 2.16.91 2.31c.11.15 1.58 2.41 3.82 3.38.53.23.95.37 1.27.47.54.17 1.02.15 1.4.09.43-.06 1.3-.53 1.48-1.05.18-.51.18-.95.13-1.05-.06-.09-.2-.15-.42-.26Z"/></svg></span>
+          <span class="glass-icon final-pix"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.6 21.4 12 12 21.4 2.6 12Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m8.4 12 2.45 2.45L15.7 9.4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+          <span class="glass-icon final-mkt"><svg viewBox="0 0 24 24" fill="none"><path d="M3.4 10.2v3.6c0 .5.4.9.9.9h1.2l8.9 4.2c.6.28 1.3-.16 1.3-.82V5.9c0-.66-.7-1.1-1.3-.82L5.5 9.3H4.3c-.5 0-.9.4-.9.9Z" fill="currentColor"/><path d="M6.2 15.4v3.1c0 1 .8 1.8 1.8 1.8h.4c1 0 1.8-.8 1.8-1.8v-2.1l-4-1Z" fill="currentColor" opacity=".75"/><path d="M18.6 8.2a5.2 5.2 0 0 1 0 7.6M20.8 5.9a8.4 8.4 0 0 1 0 12.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></span>
+          <span class="glass-icon final-ia"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2.8c.55 3.7 1.65 5.85 3.1 7.3 1.45 1.45 3.6 2.55 6.1 3.1-2.5.55-4.65 1.65-6.1 3.1-1.45 1.45-2.55 3.6-3.1 7.3-.55-3.7-1.65-5.85-3.1-7.3-1.45-1.45-3.6-2.55-6.1-3.1 2.5-.55 4.65-1.65 6.1-3.1C10.35 8.65 11.45 6.5 12 2.8Z" fill="currentColor"/><circle cx="19" cy="4.6" r="1.4" fill="currentColor" opacity=".8"/></svg></span>
+          <div class="final-toast" aria-hidden="true">
+            <span class="final-toast-item toast-wa"><i><svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Respondido no WhatsApp</b></span>
+            <span class="final-toast-item toast-mkt"><i><svg viewBox="0 0 24 24" fill="none"><path d="M4 19 9.5 13l3.5 3L19.5 8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M14.5 8h5v5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Campanha</b><em>+128%</em></span>
+            <span class="final-toast-item toast-pix"><i><svg viewBox="0 0 24 24" fill="none"><path d="M12 3 21 12l-9 9-9-9Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="m8.6 12 2.3 2.3 4.5-4.6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></i><b>Pix aprovado</b><em>agora</em></span>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="login-glassbar" aria-hidden="true">
+      <div class="login-glassbar-phrase">Atendimento que encanta.<br><strong>Marketing que converte.</strong></div>
+      <div class="login-glassbar-status"><i></i>Sistema online</div>
     </div>
   </div>
 
@@ -37,14 +55,14 @@
     <noscript><p class="login-noscript" role="alert">Ative o JavaScript do navegador para entrar na central.</p></noscript>
 
     <form id="login-form" method="post" action="/auth/login" novalidate>
-      <label for="email">E-mail</label>
       <div class="input-wrap">
+        <label for="email">E-mail</label>
         <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg>
         <input id="email" name="email" type="email" placeholder="seu@email.com" autocomplete="email" autocapitalize="none" spellcheck="false" maxlength="254" required aria-describedby="error">
       </div>
 
-      <label for="password">Senha</label>
       <div class="input-wrap password-field">
+        <label for="password">Senha</label>
         <svg class="field-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.6" fill="currentColor" stroke="none"/></svg>
         <input id="password" name="password" type="password" placeholder="Sua senha de acesso" autocomplete="current-password" maxlength="256" required aria-describedby="error">
         <button id="toggle-password" type="button" aria-label="Mostrar senha" aria-pressed="false" aria-controls="password">
