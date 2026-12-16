@@ -6,6 +6,7 @@
 - Recuperação de senha do admin: token de uso único, validade curta, resposta
   genérica (não vaza se o e-mail existe) e 2FA preservado.
 """
+import errno
 import html
 import re
 import secrets
@@ -98,6 +99,106 @@ def valid_email(value):
     return bool(value and len(value) <= 254 and EMAIL_RE.match(value.strip()))
 
 
+class SMTPConnectFailed(OSError):
+    """Nenhum endereço do servidor SMTP aceitou conexão.
+
+    Guarda as tentativas [(família, ip, errno)] para a mensagem de erro
+    contar o que houve em cada uma. Sem isso, o socket.create_connection
+    mostra só o erro do último endereço tentado — foi assim que um
+    "Network is unreachable" (errno 101) escondeu o resto do diagnóstico.
+    """
+
+    def __init__(self, host, port, attempts):
+        self.host = host
+        self.port = port
+        self.attempts = attempts
+        chosen = next((a for a in attempts if a[0] == 'IPv4' and a[2]),
+                      attempts[-1] if attempts else (None, None, None))
+        detail = '; '.join(f'{family} {ip}: erro {err}'
+                            for family, ip, err in attempts) or 'sem endereços'
+        super().__init__(chosen[2],
+                         f'Não foi possível conectar a {host}:{port} ({detail})')
+
+
+def _family_label(family):
+    if family == socket.AF_INET:
+        return 'IPv4'
+    if family == socket.AF_INET6:
+        return 'IPv6'
+    return str(family)
+
+
+def _connect_socket(host, port, timeout=15, source_address=None):
+    """Conecta tentando todos os endereços do host, IPv4 primeiro.
+
+    Servidor sem rota IPv6 (comum em container/VPS) faz o DNS entregar
+    endereço IPv6 que só dá "rede inalcançável"; preferir IPv4 e cair
+    para o próximo endereço em qualquer falha resolve sem depender da
+    ordem que o DNS devolve. Timeout curto por tentativa, com teto
+    total igual ao timeout pedido.
+    """
+    if timeout is not None and not timeout:
+        raise ValueError('Non-blocking socket (timeout=0) is not supported')
+    if timeout is None:
+        timeout = 15
+    deadline = time.monotonic() + timeout
+    infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
+    seen, ordered = set(), []
+    for family, socktype, proto, _canon, sockaddr in infos:
+        if (family, sockaddr) in seen:
+            continue
+        seen.add((family, sockaddr))
+        ordered.append((family, socktype, proto, sockaddr))
+    # IPv4 primeiro (estável: mantém a ordem do DNS dentro de cada família).
+    ordered.sort(key=lambda item: 0 if item[0] == socket.AF_INET
+                 else 1 if item[0] == socket.AF_INET6 else 2)
+    attempts = []
+    for index, (family, socktype, proto, sockaddr) in enumerate(ordered):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            attempts.append((_family_label(family), sockaddr[0], errno.ETIMEDOUT))
+            break
+        attempt_timeout = remaining if index == len(ordered) - 1 else min(5.0, remaining)
+        sock = None
+        try:
+            sock = socket.socket(family, socktype, proto)
+            sock.settimeout(attempt_timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(sockaddr)
+            sock.settimeout(timeout)
+            return sock
+        except OSError as exc:
+            attempts.append((_family_label(family), sockaddr[0], exc.errno))
+            if sock is not None:
+                sock.close()
+    raise SMTPConnectFailed(host, port, attempts)
+
+
+class _SMTP(smtplib.SMTP):
+    """SMTP que conecta via _connect_socket (fallback IPv4/IPv6).
+
+    O STARTTLS da biblioteca usa server_hostname=self._host, ou seja, o
+    nome original do servidor — nunca o IP conectado — então a
+    verificação do certificado continua correta.
+    """
+
+    def _get_socket(self, host, port, timeout):
+        return _connect_socket(host, port, timeout, self.source_address)
+
+
+class _SMTP_SSL(smtplib.SMTP_SSL):
+    """SMTP_SSL com o mesmo fallback; TLS verifica o hostname original."""
+
+    def _get_socket(self, host, port, timeout):
+        raw = _connect_socket(host, port, timeout, self.source_address)
+        try:
+            return self.context.wrap_socket(raw, server_hostname=host)
+        except Exception:
+            raw.close()
+            raise
+
+
 def send_email(cfg, recipient, subject, body_text, body_html=''):
     """Envio SMTP síncrono (chamar fora de transação). Levanta Exception em falha."""
     if not configured(cfg):
@@ -117,9 +218,9 @@ def send_email(cfg, recipient, subject, body_text, body_html=''):
     server = None
     try:
         if security == 'ssl':
-            server = smtplib.SMTP_SSL(host, port, timeout=15, context=context)
+            server = _SMTP_SSL(host, port, timeout=15, context=context)
         else:
-            server = smtplib.SMTP(host, port, timeout=15)
+            server = _SMTP(host, port, timeout=15)
         server.ehlo()
         if security == 'starttls':
             server.starttls(context=context)
@@ -158,6 +259,23 @@ def friendly_error(exc, cfg=None):
         return 'Usuário ou senha do e-mail recusados pelo servidor. Confira os dados e tente de novo.'
     if isinstance(exc, socket.gaierror):
         return 'Não foi possível encontrar o servidor de e-mail (DNS). Confira o endereço do servidor SMTP.'
+    if isinstance(exc, SMTPConnectFailed) or getattr(exc, 'errno', None) in (
+            errno.ENETUNREACH, errno.EHOSTUNREACH):
+        errnos = {a[2] for a in getattr(exc, 'attempts', [])} or {exc.errno}
+        if errnos & {errno.ENETUNREACH, errno.EHOSTUNREACH}:
+            families = ' e '.join(sorted({a[0] for a in getattr(exc, 'attempts', [])}))
+            return ('O servidor da Shelby não tem rota de saída para o servidor de e-mail '
+                    f'(rede inalcançável{": " + families if families else ""}). '
+                    'Não é a senha nem a configuração: '
+                    'a hospedagem precisa liberar a saída para as portas 587 e 465 '
+                    '(ou a rota IPv4) e aí o teste passa.' + alternative)
+        if errno.ETIMEDOUT in errnos:
+            return ('A conexão com o servidor de e-mail demorou demais e foi interrompida. '
+                    'A porta pode estar bloqueada no servidor.' + alternative)
+        if errno.ECONNREFUSED in errnos:
+            return 'O servidor de e-mail recusou a conexão. Confira servidor e porta.' + alternative
+        return ('Não foi possível conectar ao servidor de e-mail em nenhum endereço. '
+                'Confira servidor, porta e segurança (TLS/SSL).' + alternative)
     if isinstance(exc, (TimeoutError, socket.timeout)):
         return ('A conexão com o servidor de e-mail demorou demais e foi interrompida. '
                 'A porta pode estar bloqueada no servidor.' + alternative)
