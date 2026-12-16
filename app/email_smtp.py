@@ -1,4 +1,4 @@
-"""E-mail profissional Shelby: SMTP configurável no painel, recibo e recuperação.
+"""E-mail profissional Shelby: Brevo (HTTPS) ou SMTP, recibo e recuperação.
 
 - Senha SMTP salva criptografada (Fernet), nunca devolvida ao painel.
 - Recibo e recuperação saem por fila (email_outbox) com chave de deduplicação:
@@ -8,12 +8,15 @@
 """
 import errno
 import html
+import json
 import re
 import secrets
 import socket
 import smtplib
 import ssl
 import time
+import urllib.error
+import urllib.request
 from datetime import datetime
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo
@@ -28,13 +31,16 @@ from .security import encrypt, decrypt, hash_password, token_hash
 
 TZ = ZoneInfo('America/Sao_Paulo')
 EMAIL_RE = re.compile(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-PUBLIC_KEYS = ('smtp_enabled', 'smtp_host', 'smtp_port', 'smtp_security',
+PUBLIC_KEYS = ('smtp_enabled', 'email_method', 'brevo_from_email', 'brevo_from_name',
+               'smtp_host', 'smtp_port', 'smtp_security',
                'smtp_username', 'smtp_from_email', 'smtp_from_name',
                'email_receipt_enabled', 'email_recovery_enabled')
-DEFAULTS = {'smtp_enabled': 'false', 'smtp_host': '', 'smtp_port': '587',
+DEFAULTS = {'smtp_enabled': 'false', 'email_method': '', 'brevo_from_email': '',
+            'brevo_from_name': 'Shelby Systems', 'smtp_host': '', 'smtp_port': '587',
             'smtp_security': 'starttls', 'smtp_username': '', 'smtp_from_email': '',
             'smtp_from_name': 'Shelby Systems', 'email_receipt_enabled': 'true',
             'email_recovery_enabled': 'true'}
+BREVO_ENDPOINT = 'https://api.brevo.com/v3/smtp/email'
 RESET_TTL = 1800  # 30 minutos
 GENERIC_RESET = {'ok': True, 'message': 'Se este e-mail estiver cadastrado, você receberá um link para redefinir a senha.'}
 
@@ -52,8 +58,8 @@ CREATE TABLE IF NOT EXISTS email_attempts(key TEXT PRIMARY KEY, failures INTEGER
 '''
 
 
-def _secret(c):
-    value = setting(c, 'smtp_password')
+def _secret(c, key='smtp_password'):
+    value = setting(c, key)
     if not value:
         return ''
     try:
@@ -79,6 +85,13 @@ def snapshot(c):
     cfg['smtp_username'] = (cfg.get('smtp_username') or '').strip().lower()
     cfg['smtp_from_email'] = (cfg.get('smtp_from_email') or '').strip().lower()
     cfg['smtp_password'] = normalize_password(cfg['smtp_host'], _secret(c))
+    cfg['brevo_api_key'] = _secret(c, 'brevo_api_key').strip()
+    cfg['brevo_from_email'] = (cfg.get('brevo_from_email') or cfg['smtp_from_email']).strip().lower()
+    cfg['brevo_from_name'] = (cfg.get('brevo_from_name') or cfg['smtp_from_name'] or 'Shelby Systems').strip()
+    if cfg.get('email_method') not in ('brevo', 'smtp'):
+        # Instalação nova começa no Brevo; quem já tinha SMTP ligado e
+        # configurado continua nele até trocar no painel (nada é apagado).
+        cfg['email_method'] = 'smtp' if (cfg['smtp_enabled'] == 'true' and cfg['smtp_host']) else 'brevo'
     try:
         cfg['smtp_port'] = int(cfg['smtp_port'] or 587)
     except (TypeError, ValueError):
@@ -86,7 +99,16 @@ def snapshot(c):
     return cfg
 
 
+def _method(cfg):
+    method = cfg.get('email_method')
+    if method in ('brevo', 'smtp'):
+        return method
+    return 'smtp' if cfg.get('smtp_host') else 'brevo'
+
+
 def configured(cfg):
+    if _method(cfg) == 'brevo':
+        return bool(cfg.get('brevo_api_key') and valid_email(cfg.get('brevo_from_email') or ''))
     return bool(cfg.get('smtp_host') and cfg.get('smtp_from_email')
                 and EMAIL_RE.match(cfg.get('smtp_from_email') or ''))
 
@@ -199,8 +221,51 @@ class _SMTP_SSL(smtplib.SMTP_SSL):
             raise
 
 
+class BrevoError(Exception):
+    def __init__(self, status, code='', message=''):
+        self.status, self.code, self.message = status, code or '', message or ''
+        super().__init__(f'Brevo {status} {self.code} {self.message}'.strip())
+
+
+def _send_brevo(cfg, recipient, subject, body_text, body_html=''):
+    payload = {
+        'sender': {'name': cfg.get('brevo_from_name') or 'Shelby Systems',
+                   'email': cfg['brevo_from_email']},
+        'to': [{'email': recipient}],
+        'subject': subject,
+        'textContent': body_text,
+    }
+    if body_html:
+        payload['htmlContent'] = body_html
+    request = urllib.request.Request(
+        BREVO_ENDPOINT, data=json.dumps(payload).encode(),
+        headers={'api-key': cfg['brevo_api_key'], 'content-type': 'application/json',
+                 'accept': 'application/json'}, method='POST')
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            response.read()
+    except urllib.error.HTTPError as exc:
+        code = message = ''
+        try:
+            data = json.loads(exc.read().decode('utf-8', 'replace'))
+            code, message = data.get('code', ''), data.get('message', '')
+        except Exception:
+            pass
+        raise BrevoError(exc.code, code, message) from None
+
+
 def send_email(cfg, recipient, subject, body_text, body_html=''):
-    """Envio SMTP síncrono (chamar fora de transação). Levanta Exception em falha."""
+    """Envio síncrono por Brevo (HTTPS) ou SMTP, fora de transação."""
+    if not configured(cfg):
+        raise ValueError('E-mail não configurado')
+    if not valid_email(recipient):
+        raise ValueError('Destinatário inválido')
+    if _method(cfg) == 'brevo':
+        return _send_brevo(cfg, recipient, subject, body_text, body_html)
+    return _send_smtp(cfg, recipient, subject, body_text, body_html)
+
+
+def _send_smtp(cfg, recipient, subject, body_text, body_html=''):
     if not configured(cfg):
         raise ValueError('E-mail não configurado')
     if not valid_email(recipient):
@@ -239,6 +304,24 @@ def send_email(cfg, recipient, subject, body_text, body_html=''):
 
 def friendly_error(exc, cfg=None):
     cfg = cfg or {}
+    if isinstance(exc, BrevoError):
+        detail = f'{exc.code} {exc.message}'.lower()
+        if exc.status in (401, 403) or 'unauthorized' in detail or 'api key' in detail:
+            return ('O Brevo recusou a chave. Confira se colou a chave de API completa '
+                    '(começa com xkeysib-) e tente de novo.')
+        if 'sender' in detail or 'from' in detail:
+            return ('O Brevo recusou o remetente. No Brevo, verifique o e-mail do remetente '
+                    'com o código de 6 dígitos enviado para ele e use aqui o mesmo endereço verificado.')
+        if exc.status in (402, 429) or 'credit' in detail or 'limit' in detail or 'quota' in detail:
+            return ('Limite de envio do Brevo atingido. No plano grátis são 300 e-mails por dia; '
+                    'aguarde a virada do dia ou confira os créditos da conta.')
+        if exc.status == 400:
+            return ('O Brevo recusou a mensagem. Confira o e-mail do remetente verificado '
+                    'e o e-mail de destino.')
+        return 'O Brevo não aceitou o envio agora. Tente de novo em alguns minutos.'
+    if _method(cfg) == 'brevo' and isinstance(exc, (urllib.error.URLError, TimeoutError, OSError)):
+        return ('Não foi possível falar com o Brevo pela internet. '
+                'Confira a conexão do servidor e tente de novo.')
     gmail = is_gmail_host(cfg.get('smtp_host'))
     port = cfg.get('smtp_port')
     alternative = ''
@@ -375,6 +458,11 @@ def process_outbox(limit=10):
 
 class EmailConfig(BaseModel):
     smtp_enabled: bool = False
+    email_method: str = Field(default='', max_length=10)
+    brevo_api_key: str = Field(default='', max_length=500)
+    brevo_from_email: str = Field(default='', max_length=254)
+    brevo_from_name: str = Field(default='Shelby Systems', max_length=80)
+    clear_brevo_key: bool = False
     smtp_host: str = Field(default='', max_length=200)
     smtp_port: int = Field(default=587, ge=1, le=65535)
     smtp_security: str = Field(default='starttls', max_length=10)
@@ -437,6 +525,7 @@ def register(app, require_admin):
             for k in ('smtp_enabled', 'email_receipt_enabled', 'email_recovery_enabled'):
                 result[k] = cfg[k] == 'true'
             result['password_configured'] = bool(setting(c, 'smtp_password'))
+            result['brevo_key_configured'] = bool(setting(c, 'brevo_api_key'))
             result['configured'] = configured(cfg)
             admin = c.execute('SELECT email FROM admins WHERE id=?', (s['admin_id'],)).fetchone()
             result['admin_email'] = admin['email'] if admin else ''
@@ -446,6 +535,17 @@ def register(app, require_admin):
 
     @app.put('/api/email/config')
     def email_config_put(body: EmailConfig, s=Depends(require_admin)):
+        if body.email_method and body.email_method not in ('brevo', 'smtp'):
+            raise HTTPException(422, 'Método de envio inválido. Escolha Brevo ou Gmail/SMTP.')
+        method = body.email_method
+        if not method:
+            # Cliente antigo sem o campo: mantém o método já salvo; sem
+            # nada salvo, SMTP preenchido continua SMTP e o resto é Brevo.
+            with db() as c:
+                method = setting(c, 'email_method') or ('smtp' if body.smtp_host.strip() else 'brevo')
+        brevo_from = body.brevo_from_email.strip().lower()
+        if brevo_from and not valid_email(brevo_from):
+            raise HTTPException(422, 'E-mail do remetente do Brevo inválido.')
         host = body.smtp_host.strip().lower()
         username = body.smtp_username.strip().lower()
         from_email = body.smtp_from_email.strip().lower()
@@ -462,9 +562,18 @@ def register(app, require_admin):
             raise HTTPException(422, 'Segurança inválida. Escolha TLS, SSL ou nenhuma.')
         if body.smtp_from_email and not valid_email(body.smtp_from_email):
             raise HTTPException(422, 'E-mail do remetente inválido.')
-        if body.smtp_enabled and not (host and valid_email(body.smtp_from_email)):
+        if body.smtp_enabled and method == 'smtp' and not (host and valid_email(body.smtp_from_email)):
             raise HTTPException(422, 'Para ligar o e-mail, preencha servidor SMTP e e-mail do remetente.')
-        values = {'smtp_enabled': str(body.smtp_enabled).lower(), 'smtp_host': host,
+        if body.smtp_enabled and method == 'brevo' and not valid_email(brevo_from):
+            raise HTTPException(422, 'Para ligar o e-mail pelo Brevo, preencha o e-mail do remetente verificado.')
+        if body.smtp_enabled and method == 'brevo' and not body.brevo_api_key.strip() and not body.clear_brevo_key:
+            with db() as c:
+                if not setting(c, 'brevo_api_key'):
+                    raise HTTPException(422, 'Para ligar o e-mail pelo Brevo, cole a chave de API.')
+        values = {'smtp_enabled': str(body.smtp_enabled).lower(), 'email_method': method,
+                  'brevo_from_email': brevo_from,
+                  'brevo_from_name': body.brevo_from_name.strip() or 'Shelby Systems',
+                  'smtp_host': host,
                   'smtp_port': str(body.smtp_port), 'smtp_security': body.smtp_security,
                   'smtp_username': username,
                   'smtp_from_email': from_email,
@@ -474,6 +583,11 @@ def register(app, require_admin):
         with db() as c:
             for key, value in values.items():
                 c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)', (key, value))
+            if body.clear_brevo_key:
+                c.execute("DELETE FROM settings WHERE key='brevo_api_key'")
+            elif body.brevo_api_key.strip():
+                c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',
+                          ('brevo_api_key', encrypt(body.brevo_api_key.strip())))
             if body.clear_password:
                 c.execute("DELETE FROM settings WHERE key='smtp_password'")
             elif body.smtp_password:
@@ -490,7 +604,9 @@ def register(app, require_admin):
             admin = c.execute('SELECT email FROM admins WHERE id=?', (s['admin_id'],)).fetchone()
             recipient = (body.recipient or '').strip().lower() or (admin['email'] if admin else '')
             if not configured(cfg):
-                raise HTTPException(422, 'Configure servidor SMTP e e-mail do remetente antes de testar.')
+                raise HTTPException(422, 'Configure a chave do Brevo e o e-mail do remetente verificado antes de testar.'
+                                    if cfg.get('email_method') == 'brevo' else
+                                    'Configure servidor SMTP e e-mail do remetente antes de testar.')
             if not valid_email(recipient):
                 raise HTTPException(422, 'Informe um e-mail de destino válido para o teste.')
             audit(c, str(s['admin_id']), 'email_test_sent', recipient)
