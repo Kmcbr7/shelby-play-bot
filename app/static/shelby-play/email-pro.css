@@ -1,4 +1,4 @@
-/* E-mail do sistema 2.6.2 · seção dentro do Meu perfil */
+/* E-mail do sistema 2.7.0 · seção dentro do Meu perfil */
 .em-section{background:linear-gradient(160deg,rgba(14,32,66,.96),rgba(7,18,40,.98))!important;border:1px solid rgba(240,197,103,.28)!important;border-radius:22px!important;padding:24px!important;color:#e8f3ff;display:grid;gap:18px}
 .em-section h3{margin:6px 0 8px;font-size:24px;color:#fff}.em-section h3 b{background:linear-gradient(90deg,#f0c567,#00e5ff);-webkit-background-clip:text;background-clip:text;color:transparent}
 .em-section h4{margin:0 0 6px;color:#fff;font-size:16px;display:flex;align-items:center;gap:8px}.em-section h4 svg{width:20px;height:20px;color:#f0c567}
@@ -56,3 +56,18 @@
 
 .em-actions .em-btn{min-height:44px}
 @media(max-width:520px){.em-actions .em-btn{width:100%}}
+
+.em-methods{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.em-method{display:flex!important;gap:10px;align-items:flex-start;padding:14px;border-radius:14px;border:1px solid rgba(120,160,220,.25);background:rgba(3,10,24,.45);cursor:pointer}
+.em-method:has(input:checked){border-color:rgba(54,227,154,.65);background:linear-gradient(160deg,rgba(54,227,154,.1),rgba(0,229,255,.05))}
+.em-method input{margin-top:3px;accent-color:#36e39a;width:18px;height:18px;flex:none}
+.em-method span{display:grid;gap:3px}.em-method b{color:#fff;font-size:14px}.em-method small{color:#8fa8c8;font-size:12px;line-height:1.45}
+.em-steps{margin:2px 0;padding-left:20px;color:#b9cbe4;font-size:13px;line-height:1.6;display:grid;gap:6px}
+.em-steps a{color:#00e5ff}
+.em-advanced{display:grid;gap:14px}
+.em-advanced>summary{cursor:pointer;color:#8fa8c8;font-size:13px;padding:6px 2px}
+.em-advanced[hidden],[data-em-panel][hidden]{display:none!important}
+@media(max-width:520px){.em-methods{grid-template-columns:1fr}}
+.em-panel label.em-method{display:flex!important}
+.em-panel label.em-method input{width:18px!important;padding:0}
+.em-method span{min-width:0}
