@@ -1,0 +1,51 @@
+/* SHELBY SYSTEMS — cabeçalho Opção 2: barra de vidro flutuante (aprovado por Káryston) */
+body:not(.login) header.header-pro{position:sticky!important;top:12px;z-index:90;height:auto!important;min-height:62px;margin:12px 18px 4px;padding:9px 10px 9px 14px!important;display:flex;align-items:center;justify-content:space-between;gap:10px;border-radius:22px;border:1px solid rgba(66,217,242,.22)!important;background:linear-gradient(120deg,rgba(18,50,92,.78),rgba(7,26,51,.85))!important;backdrop-filter:blur(16px);box-shadow:0 14px 34px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.09)}
+body:not(.login) .header-left{display:flex;align-items:center;gap:12px;min-width:0}
+body:not(.login) header.header-pro #menu-toggle{display:grid!important;place-items:center;width:38px;height:38px;flex:none;padding:0;border:0;border-radius:12px;background:transparent;color:#cfe6ff;font-size:20px;cursor:pointer}
+body:not(.login) header.header-pro #menu-toggle:hover{background:rgba(66,217,242,.12)}
+body:not(.login) .header-brand{display:flex;align-items:center;gap:10px;min-width:0;text-decoration:none;color:#eef7ff}
+body:not(.login) .header-slogo{width:38px;height:38px;flex:none;border-radius:11px;background:linear-gradient(145deg,#12325c,#071a33);border:1px solid rgba(232,195,107,.55);display:grid;place-items:center;font-weight:900;font-size:21px;color:#e8c36b;box-shadow:0 0 18px rgba(232,195,107,.18),inset 0 1px 0 rgba(255,255,255,.12)}
+body:not(.login) .header-brand-text b{display:block;font-size:15px;letter-spacing:1.6px;white-space:nowrap;line-height:1.15}
+body:not(.login) .header-brand-text b span{color:#e8c36b}
+body:not(.login) .header-brand-text small{display:block;font-size:9.5px;letter-spacing:2.2px;color:#8fb4d8;margin-top:2px;white-space:nowrap}
+body:not(.login) header.header-pro .header-capsule{display:flex;align-items:center;gap:4px;margin-left:auto;padding:4px;border-radius:16px;background:rgba(4,16,31,.55);border:1px solid rgba(143,180,216,.16)}
+body:not(.login) header.header-pro .header-capsule>button,body:not(.login) header.header-pro .account-menu-toggle{width:38px;height:38px;flex:none;display:grid!important;place-items:center;padding:0!important;border:0!important;border-radius:12px;background:transparent!important;color:#cfe6ff;font-size:19px;cursor:pointer;box-shadow:none!important}
+body:not(.login) header.header-pro .header-capsule>button:hover,body:not(.login) header.header-pro .account-menu-toggle:hover,body:not(.login) header.header-pro .account-menu-toggle[aria-expanded="true"]{background:rgba(66,217,242,.13)!important}
+body:not(.login) header.header-pro .top-search{order:0!important;width:38px!important;min-width:38px!important;height:38px!important;margin:0!important;justify-content:center!important}
+body:not(.login) header.header-pro .top-search>span:not(.search-icon),body:not(.login) header.header-pro .top-search kbd{display:none!important}
+body:not(.login) header.header-pro .search-icon{display:grid;place-items:center;font-size:19px;line-height:1}
+body:not(.login) header.header-pro .search-icon svg{width:19px;height:19px}
+body:not(.login) header.header-pro #refresh{font-size:20px;line-height:1}
+body:not(.login) header.header-pro .header-bell{position:relative!important}
+body:not(.login) header.header-pro .header-bell svg{width:20px;height:20px}
+body:not(.login) header.header-pro .header-bell>i{display:none}
+body:not(.login) header.header-pro .header-bell::after{content:"";position:absolute;top:8px;right:9px;width:7px;height:7px;border-radius:50%;background:#e8c36b;box-shadow:0 0 8px #e8c36b;pointer-events:none}
+body:not(.login) header.header-pro .ui-bell-count{top:2px;right:2px;z-index:1}
+body:not(.login) header.header-pro .account-menu-wrap{position:relative;display:flex}
+body:not(.login) header.header-pro .header-account,body:not(.login) header.header-pro .account-chevron{display:none!important}
+body:not(.login) header.header-pro .header-user-icon{width:36px;height:36px;border-radius:50%;background:linear-gradient(145deg,#1b4a7d,#0a2547);border:1.5px solid rgba(232,195,107,.7);display:grid;place-items:center;font-weight:800;font-size:14px;color:#fff}
+body:not(.login) header.header-pro .account-dropdown{top:calc(100% + 14px);right:0}
+body:not(.login) header.header-pro button:focus-visible,body:not(.login) .header-brand:focus-visible{outline:2px solid #42d9f2;outline-offset:2px}
+/* Menu no computador recolhe a barra lateral */
+@media(min-width:701px){
+ body.sidebar-collapsed:not(.login) #sidebar{transform:translateX(-105%);transition:transform .24s ease}
+ body:not(.login) #sidebar{transition:transform .24s ease}
+ body.sidebar-collapsed:not(.login) .workspace{margin-left:0!important;transition:margin .24s ease}
+ body:not(.login) .workspace{transition:margin .24s ease}
+}
+@media(max-width:700px){
+ body:not(.login) header.header-pro{top:8px;margin:8px 10px 2px;padding:7px 7px 7px 9px!important;min-height:54px;border-radius:19px;gap:6px}
+ body:not(.login) .header-left{gap:6px}
+ body:not(.login) header.header-pro #menu-toggle{width:32px;height:32px;font-size:18px}
+ body:not(.login) .header-brand{gap:7px}
+ body:not(.login) .header-slogo{width:33px;height:33px;font-size:18px;border-radius:10px}
+ body:not(.login) .header-brand-text b{font-size:10.5px;letter-spacing:.6px}
+ body:not(.login) .header-brand-text small{display:none}
+ body:not(.login) header.header-pro .header-capsule{gap:1px;padding:3px;border-radius:14px}
+ body:not(.login) header.header-pro .header-capsule>button,body:not(.login) header.header-pro .account-menu-toggle{width:29px;height:29px;border-radius:10px;font-size:16px}
+ body:not(.login) header.header-pro .top-search{width:29px!important;min-width:29px!important;height:29px!important}
+ body:not(.login) header.header-pro .header-user-icon{width:28px;height:28px;font-size:12px}
+ body:not(.login) header.header-pro .header-bell::after{top:6px;right:7px;width:6px;height:6px}
+ body:not(.login) header.header-pro .account-dropdown{right:-6px;min-width:min(230px,86vw)}
+}
+@media(prefers-reduced-motion:reduce){body:not(.login) #sidebar,body:not(.login) .workspace{transition:none!important}}
