@@ -284,3 +284,85 @@ def test_tls_verifies_original_hostname_not_ip(monkeypatch):
     server.starttls(context=FakeContext())
     assert seen['server_hostname'] == 'smtp.gmail.com'
     assert server.sock == 'socket-tls'
+
+
+BREVO_CONFIG = dict(CONFIG, email_method='brevo', brevo_api_key='xkeysib-chave-secreta',
+                    brevo_from_email='loja@gmail.com', brevo_from_name='Shelby Systems')
+
+
+def test_brevo_config_never_returns_key_and_preserves_smtp():
+    with admin() as client:
+        assert client.put('/api/email/config', json=CONFIG).status_code == 200
+        assert client.put('/api/email/config', json=BREVO_CONFIG).status_code == 200
+        got = client.get('/api/email/config')
+        data = got.json()
+        assert data['email_method'] == 'brevo' and data['brevo_key_configured'] is True
+        assert data['configured'] is True
+        assert 'xkeysib-chave-secreta' not in got.text and 'brevo_api_key' not in data
+        # SMTP antigo preservado para voltar quando quiser.
+        assert data['smtp_host'] == 'smtp.exemplo.com'
+        again = dict(BREVO_CONFIG, brevo_api_key='')
+        assert client.put('/api/email/config', json=again).status_code == 200
+    with db() as c:
+        stored = c.execute("SELECT value FROM settings WHERE key='brevo_api_key'").fetchone()[0]
+    assert stored != 'xkeysib-chave-secreta' and decrypt(stored) == 'xkeysib-chave-secreta'
+
+
+def _brevo_cfg():
+    return {'email_method': 'brevo', 'brevo_api_key': 'xkeysib-chave-secreta',
+            'brevo_from_email': 'loja@gmail.com', 'brevo_from_name': 'Shelby Systems'}
+
+
+def test_brevo_send_https_payload_and_header(monkeypatch):
+    import json as jsonlib
+    seen = {}
+
+    class FakeResponse:
+        def read(self):
+            return b'{"messageId":"<1@brevo>"}'
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake_urlopen(request, timeout=0):
+        seen['url'] = request.full_url
+        seen['timeout'] = timeout
+        seen['key'] = request.get_header('Api-key')
+        seen['payload'] = jsonlib.loads(request.data.decode())
+        return FakeResponse()
+
+    monkeypatch.setattr(email_smtp.urllib.request, 'urlopen', fake_urlopen)
+    email_smtp.send_email(_brevo_cfg(), 'ana@exemplo.com', 'Recibo', 'Texto', '<p>Oi</p>')
+    assert seen['url'] == 'https://api.brevo.com/v3/smtp/email'
+    assert seen['timeout'] == 15 and seen['key'] == 'xkeysib-chave-secreta'
+    assert seen['payload']['sender'] == {'name': 'Shelby Systems', 'email': 'loja@gmail.com'}
+    assert seen['payload']['to'] == [{'email': 'ana@exemplo.com'}]
+    assert seen['payload']['subject'] == 'Recibo'
+    assert seen['payload']['textContent'] == 'Texto'
+    assert seen['payload']['htmlContent'] == '<p>Oi</p>'
+
+
+def test_brevo_errors_in_portuguese(monkeypatch):
+    import io
+
+    def http_error(status, payload):
+        return email_smtp.urllib.error.HTTPError(
+            email_smtp.BREVO_ENDPOINT, status, 'erro', {},
+            io.BytesIO(payload.encode()))
+
+    cases = [
+        (401, '{"code":"unauthorized","message":"Key not found"}', 'recusou a chave'),
+        (400, '{"code":"invalid_parameter","message":"sender is not valid"}', 'verifique o e-mail do remetente'),
+        (402, '{"code":"not_enough_credits","message":"no credits"}', '300 e-mails por dia'),
+    ]
+    for status, payload, expected in cases:
+        monkeypatch.setattr(email_smtp.urllib.request, 'urlopen',
+                            lambda *a, _e=http_error(status, payload), **k: (_ for _ in ()).throw(_e))
+        try:
+            email_smtp.send_email(_brevo_cfg(), 'ana@exemplo.com', 'Oi', 'Texto')
+            raise AssertionError('deveria ter falhado')
+        except email_smtp.BrevoError as exc:
+            assert expected in email_smtp.friendly_error(exc, _brevo_cfg())
