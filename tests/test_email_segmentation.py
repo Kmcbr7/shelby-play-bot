@@ -153,7 +153,7 @@ def test_smtp_send_gmail_starttls_login_without_spaces(monkeypatch):
         def quit(self):
             calls.append(('quit',))
 
-    monkeypatch.setattr(email_smtp.smtplib, 'SMTP', FakeSMTP)
+    monkeypatch.setattr(email_smtp, '_SMTP', FakeSMTP)
     cfg = {'smtp_host': 'smtp.gmail.com', 'smtp_port': 587, 'smtp_security': 'starttls',
            'smtp_username': 'Loja@Gmail.com', 'smtp_password': 'abcd efgh ijkl mnop',
            'smtp_from_email': 'loja@gmail.com', 'smtp_from_name': 'Shelby Systems'}
@@ -173,3 +173,114 @@ def test_friendly_errors_distinguish_causes():
     auth = email_smtp.friendly_error(
         email_smtp.smtplib.SMTPAuthenticationError(535, b'no'), cfg)
     assert 'não é o nome do aplicativo' in auth
+
+
+def _fake_dns_and_sockets(monkeypatch, outcomes):
+    """DNS devolve IPv6 primeiro; outcomes[ip] é exceção ou None (conecta)."""
+    sock = email_smtp.socket
+    infos = [
+        (sock.AF_INET6, sock.SOCK_STREAM, 6, '', ('2001:db8::1', 587, 0, 0)),
+        (sock.AF_INET, sock.SOCK_STREAM, 6, '', ('192.0.2.1', 587)),
+    ]
+    monkeypatch.setattr(sock, 'getaddrinfo', lambda *a, **k: infos)
+    tried = []
+
+    class FakeSocket:
+        def __init__(self, family, socktype, proto):
+            self.family = family
+            self.timeouts = []
+            self.closed = False
+
+        def settimeout(self, value):
+            self.timeouts.append(value)
+
+        def bind(self, address):
+            pass
+
+        def connect(self, sockaddr):
+            tried.append(sockaddr[0])
+            error = outcomes.get(sockaddr[0])
+            if error is not None:
+                raise error
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(sock, 'socket', FakeSocket)
+    return tried
+
+
+def test_connect_prefers_ipv4_when_ipv6_has_no_route(monkeypatch):
+    # Cenário do EasyPanel: IPv6 sem rota (errno 101). IPv4 é tentado
+    # primeiro e conecta, sem nem depender do IPv6 quebrado.
+    tried = _fake_dns_and_sockets(monkeypatch, {
+        '2001:db8::1': OSError(email_smtp.errno.ENETUNREACH, 'Network is unreachable'),
+        '192.0.2.1': None,
+    })
+    connected = email_smtp._connect_socket('smtp.gmail.com', 587, timeout=15)
+    assert tried == ['192.0.2.1']
+    assert connected.family == email_smtp.socket.AF_INET
+    assert connected.timeouts[-1] == 15  # timeout cheio restaurado p/ a sessão
+
+
+def test_connect_falls_back_to_next_address(monkeypatch):
+    tried = _fake_dns_and_sockets(monkeypatch, {
+        '192.0.2.1': OSError(email_smtp.errno.ENETUNREACH, 'Network is unreachable'),
+        '2001:db8::1': None,
+    })
+    connected = email_smtp._connect_socket('smtp.gmail.com', 587, timeout=15)
+    assert tried == ['192.0.2.1', '2001:db8::1']
+    assert connected.family == email_smtp.socket.AF_INET6
+
+
+def test_connect_all_addresses_fail_clear_error(monkeypatch):
+    _fake_dns_and_sockets(monkeypatch, {
+        '192.0.2.1': OSError(email_smtp.errno.ENETUNREACH, 'Network is unreachable'),
+        '2001:db8::1': OSError(email_smtp.errno.ENETUNREACH, 'Network is unreachable'),
+    })
+    try:
+        email_smtp._connect_socket('smtp.gmail.com', 587, timeout=15)
+        raise AssertionError('deveria ter falhado')
+    except email_smtp.SMTPConnectFailed as exc:
+        assert [a[0] for a in exc.attempts] == ['IPv4', 'IPv6']
+        message = email_smtp.friendly_error(
+            exc, {'smtp_host': 'smtp.gmail.com', 'smtp_port': 587})
+        assert 'não tem rota de saída' in message
+        assert 'hospedagem precisa liberar' in message
+        assert 'Não é a senha' in message
+
+
+def test_tls_verifies_original_hostname_not_ip(monkeypatch):
+    seen = {}
+
+    class FakeContext:
+        def wrap_socket(self, raw, server_hostname=None):
+            seen['server_hostname'] = server_hostname
+            seen['raw'] = raw
+            return 'socket-tls'
+
+    # SSL direto (porta 465): wrap com o nome, mesmo conectando num IP.
+    raw = object()
+    monkeypatch.setattr(email_smtp, '_connect_socket', lambda *a, **k: raw)
+    server = object.__new__(email_smtp._SMTP_SSL)
+    server._host = 'smtp.gmail.com'
+    server.context = FakeContext()
+    server.source_address = None
+    assert server._get_socket('smtp.gmail.com', 465, 15) == 'socket-tls'
+    assert seen == {'server_hostname': 'smtp.gmail.com', 'raw': raw}
+
+    # STARTTLS (porta 587): a biblioteca usa self._host, que continua
+    # sendo o nome original, não o IP conectado.
+    seen.clear()
+    server = object.__new__(email_smtp._SMTP)
+    server._host = 'smtp.gmail.com'
+    server.sock = raw
+    server.file = None
+    server.helo_resp = b'ok'
+    server.ehlo_resp = b'ok'
+    server.esmtp_features = {'starttls': ''}
+    server.does_esmtp = True
+    server.docmd = lambda *a, **k: (220, b'go ahead')
+    server.starttls(context=FakeContext())
+    assert seen['server_hostname'] == 'smtp.gmail.com'
+    assert server.sock == 'socket-tls'
