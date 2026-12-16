@@ -188,7 +188,7 @@ def test_typed_insistence_after_ai_and_max_rounds():
         r2=ev(c,'Não encontrei a loja')
     run(r2)
     with db() as c:
-        assert 'Falar com atendente' in texts(c)[-1]
+        assert 'Suporte' in texts(c)[-1]
         assert ev(c,'Continua sem aparecer') is None
         assert 'Limite de rodadas' in tickets(c)[0]['summary']
 

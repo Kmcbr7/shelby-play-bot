@@ -24,12 +24,13 @@ def open_hours(monkeypatch):
 def clean():
     init_db()
     with db() as c:
-        for table in ['client_otps','client_sessions','bot_studio_versions','provider_returns','marketing_account_clock','marketing_deliveries','campaign_runs','marketing_groups','account_commands','service_accounts','marketing_campaigns','marketing_consents','marketing_suppressions','notification_reads','support_messages','connection_commands','channel_controls','sessions','admins','attempts','outbox','orders','tickets','master_trials','trial_attempts','trials','identities','conversations','customers','events','audit','connections','apps']:
+        for table in ['email_outbox','admin_password_resets','email_attempts','customer_interests','client_otps','client_sessions','bot_studio_versions','provider_returns','marketing_account_clock','marketing_deliveries','campaign_runs','marketing_groups','account_commands','service_accounts','marketing_campaigns','marketing_consents','marketing_suppressions','notification_reads','support_messages','connection_commands','channel_controls','sessions','admins','attempts','outbox','orders','tickets','master_trials','trial_attempts','trials','identities','conversations','customers','events','audit','connections','apps']:
             c.execute('DELETE FROM '+table)
         c.execute("DELETE FROM settings WHERE key='telegram_token' OR key LIKE 'welcome:%' OR key LIKE 'trial_url_%'")
         for channel in ['whatsapp','telegram']:
             c.execute('INSERT INTO channel_controls(channel) VALUES(?)',(channel,))
-        c.execute('UPDATE settings SET value="false" WHERE key IN ("trials_enabled","master_enabled","client_area_enabled")')
+        c.execute('UPDATE settings SET value="false" WHERE key IN ("trials_enabled","master_enabled","client_area_enabled","smtp_enabled")')
+        c.execute("DELETE FROM settings WHERE key='smtp_password'")
         c.execute('UPDATE settings SET value="" WHERE key IN ("master_whatsapp_phones","master_telegram_ids")')
         # v2.5.3: cada teste começa com a IA desligada e sem chave.
         c.execute("DELETE FROM settings WHERE key IN ('support_ai_key','support_ai_provider') OR key LIKE 'ai_usage:%'")
