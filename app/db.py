@@ -67,6 +67,8 @@ def init_db():
         from .segmentation import SCHEMA as SEG_SCHEMA, upgrade as seg_upgrade
         c.executescript(SEG_SCHEMA)
         seg_upgrade(c)
+        from .tutorials import SCHEMA as TUTORIAL_SCHEMA
+        c.executescript(TUTORIAL_SCHEMA)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
         for _col in ("humanize","warmup","optout_guard"):
@@ -114,7 +116,7 @@ def init_db():
         for key,value in [('master_enabled','false'),('master_whatsapp_phones',''),('master_telegram_ids',''),('ticket_resolved_message','')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         # v2.5.3 · Assistente IA Shelby. Instalações com chave já salva continuam na OpenAI.
-        from .support_ai import DEFAULT_INSTRUCTIONS, OLD_DEFAULT_INSTRUCTIONS, V253_DEFAULT_INSTRUCTIONS
+        from .support_ai import DEFAULT_INSTRUCTIONS, OLD_DEFAULT_INSTRUCTIONS, V253_DEFAULT_INSTRUCTIONS, PREVIOUS_DEFAULT_INSTRUCTIONS
         if not setting(c,'support_ai_provider'):
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',('support_ai_provider','openai' if setting(c,'support_ai_key') else 'gemini'))
         for key,value in [('support_ai_knowledge',''),('support_ai_max_rounds','6'),('support_ai_while_waiting','false'),('notify_connected_number','true')]:
@@ -124,7 +126,7 @@ def init_db():
         for key,value in [('support_hours_json',HOURS_DEFAULT),('support_ai_min_attempts','2')]:
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         # Instruções só são trocadas se o dono nunca as editou (vazias ou padrão de versões anteriores).
-        if setting(c,'support_ai_instructions') in ('',OLD_DEFAULT_INSTRUCTIONS,V253_DEFAULT_INSTRUCTIONS):
+        if setting(c,'support_ai_instructions') in ('',OLD_DEFAULT_INSTRUCTIONS,V253_DEFAULT_INSTRUCTIONS,PREVIOUS_DEFAULT_INSTRUCTIONS):
             c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('support_ai_instructions',DEFAULT_INSTRUCTIONS))
 
 def setting(c, key, default=''):

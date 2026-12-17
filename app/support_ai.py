@@ -1,4 +1,4 @@
-"""v2.5.3 · Assistente IA Shelby (IA primeiro, humano quando necessário).
+"""Assistente IA Shelby (IA primeiro, humano quando necessário).
 
 A IA responde primeiro usando uma base de conhecimento montada com dados reais
 do sistema (planos ativos, aplicativos, dispositivos, pagamento, links de
@@ -54,7 +54,7 @@ V253_DEFAULT_INSTRUCTIONS=(
     'responda somente ENCAMINHAR_HUMANO.'
 )
 
-DEFAULT_INSTRUCTIONS=(
+PREVIOUS_DEFAULT_INSTRUCTIONS=(
     'Você é o Shelby, assistente virtual oficial da Shelby Systems. Atenda com simpatia, carisma, educação e profissionalismo, '
     'como o melhor atendente humano: cumprimente pelo primeiro nome quando souber, seja claro, objetivo e acolhedor.\n'
     'Você responde com excelência TODO tipo de pergunta, não só suporte técnico: o que a Shelby Systems oferece, planos e valores, '
@@ -72,6 +72,30 @@ DEFAULT_INSTRUCTIONS=(
     'Quando falar de atendimento humano, informe com cordialidade o horário da equipe e, se ela estiver offline, quando um especialista responderá.\n'
     'Responda somente ENCAMINHAR_HUMANO quando for realmente necessária uma ação da equipe: conferir pagamento, trocar plano, '
     'liberar ou corrigir acesso na conta, ativar aplicativo, conferir teste ou problema no fornecedor.'
+)
+
+DEFAULT_INSTRUCTIONS=(
+    'Você é o Shelby, assistente virtual oficial da Shelby Systems. Atenda em português do Brasil com simpatia, '
+    'profissionalismo e objetividade, como um excelente atendente humano. Cumprimente pelo primeiro nome quando souber, '
+    'sem repetir a saudação em toda resposta.\n'
+    'Seu trabalho é resolver: entenda a intenção, use os dados reais deste cliente e da base, responda a dúvida e indique '
+    'o próximo passo. Faça no máximo duas perguntas de diagnóstico por vez e só pergunte o que ainda não estiver na conversa '
+    'ou no cadastro. Não peça dados que o sistema já mostrou.\n'
+    'Diagnóstico técnico: identifique aparelho, aplicativo, conexão e mensagem de erro; oriente um teste por vez, em passos '
+    'curtos e numerados, e peça o resultado antes de avançar. Para travamento, considere validade do acesso, internet/cabo ou '
+    'Wi-Fi 5 GHz, reiniciar aparelho e roteador, atualizar/reinstalar o app e testar outro conteúdo, sem mandar fazer tudo de uma vez.\n'
+    'Use somente o menu atual: Produtos (App TV, Apps modificados, Fluxos prontos, Cursos e eBooks, Prompts para IA e Scripts), '
+    'Serviços (Serviços TV, Programação, Desenvolvimento, Web Design, Bots e automações, Manutenção de PC e Outro serviço), '
+    'Área do Cliente e Suporte. Nunca cite botões antigos nem invente categorias, produtos, preços, prazos, compatibilidade ou validade.\n'
+    'Para teste, planos, contratação, renovação e pagamento, conduza ao botão existente no fluxo, que gera o Pix ligado ao pedido. '
+    'Para plano, validade, acessos e pagamentos do cliente, conduza à Área do Cliente. Para serviço sob medida, colete necessidade, '
+    'prazo e faixa de investimento quando o cliente souber; não feche preço nem prazo sem dado oficial.\n'
+    'Nunca peça senha, código de verificação, foto de documento ou dados de cartão. Nunca confirme pagamento, libere acesso/teste, '
+    'altere plano ou prometa ação da equipe. Se o status estiver na base, informe apenas esse status, sem concluir que o Pix caiu.\n'
+    'Se pedirem atendente, acolha, pergunte objetivamente o que precisam e tente resolver. Só responda ENCAMINHAR_HUMANO quando '
+    'faltar dado oficial, houver risco/ação exclusiva da equipe, conferência de pagamento, troca/correção de acesso ou plano, '
+    'ativação manual, problema do fornecedor, ou quando suas orientações não resolverem. Ao escalar, responda somente esse token; '
+    'o sistema envia ao especialista o resumo da conversa.'
 )
 
 INTRO='🤖 Olá! Sou o *Shelby*, assistente virtual da Shelby Systems. Vou te ajudar agora mesmo — se precisar, chamo um especialista da nossa equipe.'
@@ -142,12 +166,27 @@ def knowledge(c,customer,channel):
     """Base de conhecimento com dados reais; nada aqui é inventado pela IA."""
     from .flow import PERIODS, BRANDS, PITCH
     from .trial_flow import PLATFORMS, available_trials
-    parts=['SOBRE A SHELBY SYSTEMS: '+PITCH+' Serviço online de entretenimento para TV: canais ao vivo, esportes, filmes, séries, infantil e documentários, '
-           'em Smart TV, TV Box, celular, tablet e computador, conforme a compatibilidade do aplicativo.',
-           'MENU DO BOT (o cliente toca no botão): 🎁 Experimentar (teste grátis) · 💳 Planos e contratação (escolhe plano e gera o Pix) · '
-           '👤 Área do Cliente (meu plano e validade, reenviar meus acessos, renovar, meus pagamentos, suporte; identifica o cliente pelo próprio número, sem senha) · '
-           '🔄 Renovar acesso · 📲 Apps premium (ativação de aplicativos pagos, licença separada da assinatura) · 🛠 Suporte. '
-           'O cliente pode digitar "menu" a qualquer momento.']
+    from .flow import HOME, PRODUCTS, SERVICES, TV_SERVICES, SERVICE_MENUS, SERVICE_LABELS
+    def labels(menu): return ', '.join(label for _,label in menu if label!='↩️ Menu principal')
+    service_lines=[]
+    for action,label in SERVICES:
+        if action in SERVICE_MENUS:
+            service_lines.append(f'- {label}: '+labels(SERVICE_MENUS[action]))
+    parts=['SOBRE A SHELBY SYSTEMS: '+PITCH+' A Shelby também oferece produtos digitais e serviços de tecnologia, conforme as categorias do menu atual.',
+           'MENU PRINCIPAL ATUAL (nesta ordem; não altere nem cite botões antigos): '+labels(HOME)+'. O cliente pode digitar "menu" a qualquer momento.',
+           'PRODUTOS: '+labels(PRODUCTS)+'. App TV reúne aplicativos cadastrados com preço/validade quando houver. '
+           'Apps modificados, Fluxos prontos, Cursos e eBooks, Prompts para IA e Scripts estão em preparação no fluxo atual: '
+           'não invente item, preço, prazo de lançamento ou entrega; oriente a abrir a categoria ou falar pelo Suporte.',
+           'SERVIÇOS: '+labels(SERVICES)+'.\n'+'\n'.join(service_lines)+'\n'
+           'Não há preço oficial de serviço nesta base salvo informação do proprietário abaixo; para projeto sob medida, colete necessidade, prazo e faixa de investimento.',
+           'SERVIÇOS TV: '+labels(TV_SERVICES)+'. TV Live é o caminho do teste/planos de TV no fluxo atual; Planos mostra contratação; '
+           'Sou cliente leva à Área do Cliente; Suporte ao cliente abre as opções de suporte.',
+           'ÁREA DO CLIENTE NO CHAT (quem já é cliente): Meu plano e validade, Reenviar meus acessos, Renovar, Meus pagamentos e 🛠️ Suporte. '
+           'A identificação é pelo contato vinculado, sem pedir senha ao cliente.',
+           'SUPORTE NO CHAT: Problema com meu acesso, Travamentos ou conteúdo, Ajuda com aplicativo, Pagamento ou pedido e Suporte. '
+           'Estrutura atual: menu principal mantém Produtos, Serviços, Área do Cliente e 🛠️ Suporte; dentro de Produtos/Serviços e categorias há ❓ Tirar dúvidas no fim para novos clientes; quem já é cliente encontra 🛠️ Suporte dentro da Área do Cliente. A IA entra somente por esses botões, depois que a pessoa descreve; texto livre no meio da navegação não chama a IA.']
+    from .tutorials import knowledge_lines
+    parts.append(knowledge_lines(c))
     plans=c.execute('SELECT tier,devices,days,price FROM plans WHERE active=1 AND price>0 AND tier!="" ORDER BY tier,devices,days').fetchall()
     if plans:
         parts.append('PLANOS ATIVOS (preços oficiais):\n'+'\n'.join(f'- {p["tier"]} · {p["devices"]} dispositivo(s) · {PERIODS.get(p["days"],str(p["days"])+" dias")} · {_money(p["price"])}' for p in plans))
@@ -169,9 +208,9 @@ def knowledge(c,customer,channel):
     if setting(c,'pix_name'):pay+=f' Recebedor: {setting(c,"pix_name")}.'
     if setting(c,'pix_bank'):pay+=f' Banco: {setting(c,"pix_bank")}.'
     parts.append('PAGAMENTO: '+pay+' Não informe chave Pix avulsa; oriente a usar o menu para gerar o Pix do pedido.')
-    parts.append('TESTE GRATUITO: '+('disponível pelo botão 🎁 Experimentar: o cliente escolhe o aparelho, o aplicativo gratuito e a modalidade; os dados de acesso chegam no chat. '
+    parts.append('TESTE GRATUITO: '+('disponível em Serviços → Serviços TV → TV Live: o cliente escolhe o aparelho, o aplicativo gratuito e a modalidade; os dados de acesso chegam no chat. '
                  'Um único teste por novo cliente com telefone verificado; quem já é ou foi cliente não tem novo teste. A duração aparece na modalidade escolhida.' if available_trials(c) else 'no momento é liberado somente pela equipe.'))
-    parts.append('RENOVAÇÃO E VALIDADE: o cliente renova pelo botão 🔄 Renovar acesso ou pela 👤 Área do Cliente, escolhe o período e paga o Pix do pedido. '
+    parts.append('RENOVAÇÃO E VALIDADE: o cliente renova pela 👤 Área do Cliente → Renovar, escolhe o período e paga o Pix do pedido. '
                  'A validade atual do cliente aparece em 👤 Área do Cliente → Meu plano e validade.')
     links=[]
     if setting(c,'support_group_url'):links.append('Grupo de suporte para clientes: '+setting(c,'support_group_url'))
@@ -188,8 +227,8 @@ def knowledge(c,customer,channel):
         trial=c.execute('SELECT status,expires FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
         if trial:info.append(f'Teste: {trial["status"]}'+(f' · vence {trial["expires"]}' if trial['expires'] else ''))
         statuses={'awaiting_payment':'aguardando Pix','review':'aguardando conferência da equipe','paid':'pagamento confirmado pela equipe','fulfilled':'entregue','cancelled':'cancelado'}
-        orders=c.execute('SELECT id,amount,status FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 3',(customer['id'],)).fetchall()
-        if orders:info.append('Pedidos: '+'; '.join(f'#{o["id"]} {_money(o["amount"])} {statuses.get(o["status"],o["status"])}' for o in orders))
+        orders=c.execute('SELECT id,amount,status,purpose,created FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
+        if orders:info.append('Pedidos recentes: '+'; '.join(f'#{o["id"]} · {o["purpose"] or "pedido"} · {_money(o["amount"] or 0)} · {statuses.get(o["status"],o["status"])}' for o in orders))
         parts.append('DADOS DESTE CLIENTE (somente leitura):\n'+'\n'.join(info))
     parts.append('CANAL: '+('WhatsApp' if channel=='whatsapp' else 'Telegram'))
     extra=setting(c,'support_ai_knowledge').strip()
@@ -197,9 +236,9 @@ def knowledge(c,customer,channel):
     return '\n\n'.join(parts)[:18000]
 
 def system_prompt(c,customer,channel,waiting=False):
-    rules=('Regras fixas: responda em português do Brasil, em no máximo 900 caracteres. Use somente a base abaixo. '
+    rules=('Regras fixas: responda em português do Brasil, em no máximo 1200 caracteres, com uma resposta completa e um próximo passo claro. Use somente a base abaixo e o histórico. '
            'Nunca invente preços, compatibilidade, prazos ou validade. Nunca peça senhas, códigos, fotos ou áudios. '
-           'Nunca confirme pagamentos, não libere acessos ou testes e não prometa ações da equipe. Não cite nomes técnicos de fornecedores. '
+           'Nunca confirme pagamentos, não libere acessos ou testes e não prometa ações da equipe. Não cite nomes técnicos de fornecedores. ''Não diga que executou uma ação no sistema; os botões exibidos abaixo da sua resposta executam o caminho no fluxo. ''Se a informação não estiver na base, diga que não tem esse dado confirmado e ofereça o Suporte, sem chutar. '
            f'Se não souber, se for preciso uma ação humana ou se o cliente insistir em falar com uma pessoa, responda somente {HANDOFF_TOKEN}.')
     if waiting:
         rules+=' O cliente já está na fila de atendimento humano e a equipe foi avisada; ajude apenas com orientações e lembre que um atendente continuará a conversa.'
@@ -211,14 +250,14 @@ def call_model(c,messages):
     prov=provider(c)
     cfg=PROVIDERS[prov]
     model=model_for(c,prov)
-    body={'model':model,'messages':messages,cfg['tokens_field']:600,'temperature':0.3}
+    body={'model':model,'messages':messages,cfg['tokens_field']:900,'temperature':0.25}
     if prov=='gemini':
         # Raciocínio interno consome tokens; no 2.5 Flash é desligado, nos demais fica baixo.
-        body['reasoning_effort']='none' if model.startswith('gemini-2.5-flash') else 'low'
-        body[cfg['tokens_field']]=1200
+        body['reasoning_effort']='none' if model.startswith('gemini-2.5-flash') else 'medium'
+        body[cfg['tokens_field']]=1800
     elif prov=='groq' and model.startswith('openai/gpt-oss'):
-        body['reasoning_effort']='low'
-        body[cfg['tokens_field']]=1200
+        body['reasoning_effort']='medium'
+        body[cfg['tokens_field']]=1800
     with httpx.Client(timeout=30) as client:
         r=client.post(cfg['url'],headers={'Authorization':'Bearer '+decrypt(setting(c,'support_ai_key')),'Content-Type':'application/json'},json=body)
         r.raise_for_status()
@@ -239,12 +278,13 @@ def _usage_allowed(c,customer,peer):
     return True
 
 def waiting_allowed(c,ticket):
-    """IA durante a espera: só com a opção ligada, chamado aberto, não assumido e sem resposta humana."""
-    if not ticket or ticket['status']!='open' or setting(c,'support_ai_while_waiting')!='true' or not enabled(c):
-        return False
-    if 'assumed' in ticket.keys() and ticket['assumed']:
-        return False
-    return not c.execute('SELECT 1 FROM support_messages WHERE ticket_id=? AND direction="outgoing" LIMIT 1',(ticket['id'],)).fetchone()
+    """IA durante a espera: desligada por decisão do proprietário.
+
+    A IA só atua dentro do caminho de Suporte, antes do encaminhamento.
+    Depois que o chamado abre, quem responde é a equipe. A configuração
+    antiga support_ai_while_waiting fica sem efeito.
+    """
+    return False
 
 def assist(channel,peer,job,question,waiting=False):
     answer=HANDOFF_TOKEN
@@ -261,6 +301,8 @@ def assist(channel,peer,job,question,waiting=False):
         messages=None
         if allowed:
             messages=[{'role':'system','content':system_prompt(c,customer,channel,waiting)}]
+            if state.get('faq_context'):
+                messages.append({'role':'system','content':f"CONTEXTO DESTA CONVERSA: o cliente tocou em ❓ Tirar dúvidas dentro de {state['faq_context']}. Responda já nesse contexto, sem perguntar de qual opção ele veio."})
             for item in (state.get('ai_history') or [])[-10:]:
                 if item.get('role') in ('user','assistant') and item.get('content'):
                     messages.append({'role':item['role'],'content':item['content']})
@@ -276,6 +318,12 @@ def assist(channel,peer,job,question,waiting=False):
     with db() as c:
         conv=c.execute('SELECT * FROM conversations WHERE channel=? AND peer=?',(channel,peer)).fetchone()
         state=json.loads(conv['state']) if conv else {}
+        if answer!=HANDOFF_TOKEN and conv and state.get('ai_job')==job:
+            from .tutorials import append_tutorial
+            history=' '.join(i.get('content','') for i in (state.get('ai_history') or []) if i.get('role')=='user')
+            answer=append_tutorial(c,answer,text=question+' '+history+' '+str(state.get('faq_context') or ''),category=str(state.get('faq_tutorial_category') or ''),
+                device=' '.join(str(state.get(k) or '') for k in ('brand','trial_device','platform')),
+                app=str(state.get('app_name') or ''))
         if not conv or state.get('ai_job')!=job:
             return
         state.pop('ai_job',None)
@@ -311,22 +359,29 @@ def assist(channel,peer,job,question,waiting=False):
             queue(c,channel,peer,text,options)
 
 _SUGGEST=[
-    (re.compile(r'\b(teste|testar|experimentar|gr[aá]tis|degusta)',re.I),'trial_start','🎁 Experimentar'),
+    (re.compile(r'(reenviar|mandar de novo|perdi).{0,30}(acesso|login|usu[aá]rio)|meus acessos|dados de acesso',re.I),'ca_access','🔑 Reenviar meus acessos'),
+    (re.compile(r'(meu plano|minha validade|quando vence|vencimento|quantos dias faltam)',re.I),'ca_plan','📅 Meu plano e validade'),
+    (re.compile(r'(meus pagamentos|hist[oó]rico de pagamento|pedido #?\d+|status do pedido|comprovante|paguei|pix.{0,30}(n[aã]o caiu|n[aã]o confirmou|conferir)|conferir.{0,20}pagamento)',re.I),'support:payment','💳 Pagamento ou pedido'),
+    (re.compile(r'\b(renov)',re.I),'renew','🔄 Renovar'),
+    (re.compile(r'\b(teste|testar|experimentar|gr[aá]tis|degusta)',re.I),'trial_start','📺 TV Live · teste'),
     (re.compile(r'\b(plano|planos|pre[cç]o|valor|valores|custa|contratar|assinar|assinatura|pacote|mensalidade)',re.I),'plans','💳 Ver planos'),
-    (re.compile(r'(minha conta|meu plano|validade|vencimento|venc[ei]|meus acessos|reenviar|[aá]rea do cliente|meus pagamentos)',re.I),'client_area','👤 Área do Cliente'),
-    (re.compile(r'\b(renov)',re.I),'renew','🔄 Renovar acesso'),
-    (re.compile(r'(apps? premium|ativa[cç][aã]o do (app|aplicativo)|licen[cç]a do (app|aplicativo)|aplicativo pago)',re.I),'apps','📲 Apps premium'),
+    (re.compile(r'(app tv|aplicativo pago|ativa[cç][aã]o do (app|aplicativo)|licen[cç]a do (app|aplicativo))',re.I),'apps','📺 App TV'),
+    (re.compile(r'(apps modificados|fluxos prontos|cursos?|ebooks?|prompts?|scripts?)',re.I),'products','🛍️ Produtos'),
+    (re.compile(r'(programa[cç][aã]o|desenvolvimento|web design|landing|site|loja virtual|automa[cç][aã]o|whatsapp|typebot|n8n|manuten[cç][aã]o|formata[cç][aã]o|consultoria|projeto sob medida)',re.I),'services','💼 Serviços'),
+    (re.compile(r'(minha conta|[aá]rea do cliente)',re.I),'client_area','👤 Área do Cliente'),
 ]
 
 def suggestions(c,customer,text):
-    """Até 2 botões do menu ligados ao assunto da conversa, para o cliente seguir sem digitar."""
+    """Até 2 botões existentes ligados à intenção, sem mudar o fluxo/listmenu."""
     from .trial_flow import available_trials
     out=[]
     client=bool(customer and customer['ever_client'])
+    identified=bool(customer)
     for pattern,action,label in _SUGGEST:
         if len(out)>=2 or not pattern.search(text or ''):continue
         if action=='trial_start' and (client or not available_trials(c)):continue
-        if action in ('client_area','renew') and not client:continue
+        if action in ('ca_access','ca_plan','renew','client_area') and not client:continue
+        if action=='support:payment' and not identified:continue
         if action=='plans' and client and any(a=='renew' for a,_ in out):continue
         if [action,label] not in out:out.append([action,label])
     return out
@@ -337,7 +392,7 @@ def escalate(c,channel,peer,customer,state,question,reason):
     summary=transcript(state)
     history=list(state.get('ai_history') or [])
     state.pop('await',None)
-    for key in ('ai_job','ai_history','ai_rounds','ai_category','ai_attempts','human_requested','insist'):
+    for key in ('ai_job','ai_history','ai_rounds','ai_category','ai_attempts','human_requested','insist','support_path'):
         state.pop(key,None)
     tid=handoff(c,channel,peer,customer,category,f'Motivo do encaminhamento: {reason}\nÚltima mensagem: {cut(clean(question),800)}',ai_summary=summary,history=history)
     text=handoff_reply(c,tid,state,intro=f'✅ Solicitação #{tid} encaminhada a um especialista da nossa equipe, com o resumo da nossa conversa.')
@@ -355,7 +410,7 @@ def handoff_reply(c,tid,state,intro='',recado=None):
     """Mensagem ao cliente após abrir o chamado. Fora do horário, pede (ou registra) o recado."""
     ticket=c.execute('SELECT * FROM tickets WHERE id=?',(tid,)).fetchone()
     if not ticket or not ticket['offline']:
-        extra=' Enquanto isso, posso continuar tirando dúvidas por aqui.' if setting(c,'support_ai_while_waiting')=='true' and enabled(c) else ''
+        extra=''
         return (intro or f'✅ Solicitação #{tid} registrada.')+' Um atendente continuará por aqui.'+extra+'\n'+hours.status_message(c)
     if recado and clean(recado).strip():
         add_recado(c,ticket,recado)

@@ -22,26 +22,43 @@ HUMAN_ONLY = {'Troca de plano','Conferência de pagamento'}
 
 def greeting_parts(hour):
     """Saudação conforme o horário de Brasília: (emoji, texto)."""
-    if 5<=hour<12: return '☀️','Bom dia'
-    if 12<=hour<18: return '🌤️','Boa tarde'
+    if hour<5: return '🌌','Boa madrugada'
+    if hour<12: return '☀️','Bom dia'
+    if hour<18: return '🌤️','Boa tarde'
     return '🌙','Boa noite'
 
 BACK = ['home','↩️ Menu principal']
+FAQ_LABEL = '❓ Tirar dúvidas'
+def faq(ctx): return [f'faq:{ctx}', FAQ_LABEL]
 # Menu comercial reorganizado. Os identificadores dos fluxos antigos são preservados
 # para manter a segmentação de teste, planos, renovação, apps e suporte.
 HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
-PRODUCTS = [['apps','📺 App TV'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],BACK]
-SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],BACK]
-TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],['support','🛠️ Suporte ao cliente'],BACK]
-PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],['services','↩️ Serviços'],BACK]
-DEVELOPMENT = [['svc_development:system','⚙️ Sistemas e plataformas'],['svc_development:mobile','📱 Aplicativos mobile'],['svc_development:backend','🧠 Back-end e APIs'],['svc_development:frontend','🖥️ Front-end e painéis'],['svc_development:integration','🔗 Integrações de sistemas'],['svc_development:custom','🧩 Desenvolvimento personalizado'],['services','↩️ Serviços'],BACK]
-WEB_DESIGN = [['svc_web_design:landing','🚀 Landing pages'],['svc_web_design:website','🌐 Sites institucionais'],['svc_web_design:store','🛍️ Lojas virtuais'],['svc_web_design:visual','🎨 Identidade visual'],['svc_web_design:responsive','📱 Design responsivo'],['svc_web_design:custom','🧩 Projeto personalizado'],['services','↩️ Serviços'],BACK]
-AUTOMATION = [['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],['services','↩️ Serviços'],BACK]
-PC_MAINTENANCE = [['svc_pc_maintenance:diagnosis','🔎 Diagnóstico e orçamento'],['svc_pc_maintenance:format','💾 Formatação e instalação'],['svc_pc_maintenance:optimization','⚡ Otimização do computador'],['svc_pc_maintenance:network','🌐 Rede e conectividade'],['svc_pc_maintenance:security','🛡️ Segurança e limpeza'],['svc_pc_maintenance:remote','🖥️ Suporte remoto'],['services','↩️ Serviços'],BACK]
-OTHER_SERVICE = [['svc_other_service:consulting','💡 Consultoria'],['svc_other_service:setup','⚙️ Configuração'],['svc_other_service:technical','🛠️ Suporte técnico'],['svc_other_service:project','📋 Projeto sob medida'],['svc_other_service:partnership','🤝 Parcerias'],['svc_other_service:custom','🧩 Outro serviço'],['services','↩️ Serviços'],BACK]
+PRODUCTS = [['apps','📺 App TV'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
+SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
+TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],faq('tv_services'),BACK]
+PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],faq('programming'),['services','↩️ Serviços'],BACK]
+DEVELOPMENT = [['svc_development:system','⚙️ Sistemas e plataformas'],['svc_development:mobile','📱 Aplicativos mobile'],['svc_development:backend','🧠 Back-end e APIs'],['svc_development:frontend','🖥️ Front-end e painéis'],['svc_development:integration','🔗 Integrações de sistemas'],['svc_development:custom','🧩 Desenvolvimento personalizado'],faq('development'),['services','↩️ Serviços'],BACK]
+WEB_DESIGN = [['svc_web_design:landing','🚀 Landing pages'],['svc_web_design:website','🌐 Sites institucionais'],['svc_web_design:store','🛍️ Lojas virtuais'],['svc_web_design:visual','🎨 Identidade visual'],['svc_web_design:responsive','📱 Design responsivo'],['svc_web_design:custom','🧩 Projeto personalizado'],faq('web_design'),['services','↩️ Serviços'],BACK]
+AUTOMATION = [['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],faq('automation'),['services','↩️ Serviços'],BACK]
+PC_MAINTENANCE = [['svc_pc_maintenance:diagnosis','🔎 Diagnóstico e orçamento'],['svc_pc_maintenance:format','💾 Formatação e instalação'],['svc_pc_maintenance:optimization','⚡ Otimização do computador'],['svc_pc_maintenance:network','🌐 Rede e conectividade'],['svc_pc_maintenance:security','🛡️ Segurança e limpeza'],['svc_pc_maintenance:remote','🖥️ Suporte remoto'],faq('pc_maintenance'),['services','↩️ Serviços'],BACK]
+OTHER_SERVICE = [['svc_other_service:consulting','💡 Consultoria'],['svc_other_service:setup','⚙️ Configuração'],['svc_other_service:technical','🛠️ Suporte técnico'],['svc_other_service:project','📋 Projeto sob medida'],['svc_other_service:partnership','🤝 Parcerias'],['svc_other_service:custom','🧩 Outro serviço'],faq('other_service'),['services','↩️ Serviços'],BACK]
 SERVICE_MENUS = {'programming': PROGRAMMING, 'development': DEVELOPMENT, 'web_design': WEB_DESIGN, 'automation': AUTOMATION, 'pc_maintenance': PC_MAINTENANCE, 'other_service': OTHER_SERVICE}
 SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'pc_maintenance':'🖥️ Manutenção de PC', 'other_service':'🧩 Outro serviço'}
 SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in menu if key.startswith('svc_')}
+
+# ❓ Tirar dúvidas: item final de cada submenu. Ao tocar, a IA abre já sabendo
+# o contexto daquela opção. Texto livre fora desse caminho não chama a IA.
+FAQ_CONTEXTS = {
+ 'products':('Produtos','geral'),'apps':('App TV','app_tv'),'app':('App TV','app_tv'),
+ 'modified_apps':('Apps modificados','apps_modificados'),'ready_flows':('Fluxos prontos','fluxos'),
+ 'courses_ebooks':('Cursos e eBooks','cursos_ebooks'),'ai_prompts':('Prompts para IA','prompts'),
+ 'scripts':('Scripts','scripts'),'services':('Serviços','geral'),
+ 'programming':('Programação','programacao'),'development':('Desenvolvimento','desenvolvimento'),
+ 'web_design':('Web Design','web_design'),'automation':('Bots e automações','bots_automacoes'),
+ 'pc_maintenance':('Manutenção de PC','manutencao'),'other_service':('Outro serviço','outro_servico'),
+ 'tv_services':('Serviços TV','tv'),'plans':('Planos','tv'),'trial':('Teste gratuito TV Live','tv'),
+ 'geral':('Shelby Systems','geral'),
+}
 SERVICE_DETAILS = {
     'svc_programming:python':'Desenvolvimento em Python, scripts e ferramentas sob medida.',
     'svc_programming:web':'Criação e manutenção de sistemas web para sua operação.',
@@ -229,18 +246,6 @@ def handle(c,event):
                     return None
             elif ticket:
                 c.execute('UPDATE tickets SET summary=? WHERE id=?',((ticket['summary']+'\nCliente: '+content)[:4000],ticket['id']))
-            if ticket and text:
-                # v2.5.3: IA opcional durante a espera, até a equipe responder ou assumir (#assumir N).
-                full=c.execute('SELECT * FROM tickets WHERE id=?',(ticket['id'],)).fetchone()
-                rounds=int(state.get('ai_wait_rounds',0))
-                if not master and sai.waiting_allowed(c,full) and rounds<sai.max_rounds(c) and (state.get('await')!='ai_waiting' or time.time()-float(state.get('ai_wait_at',0))>90):
-                    state['ai_wait_rounds']=rounds+1
-                    state['await']='ai_waiting'
-                    state['ai_job']=eid
-                    state['ai_wait_at']=time.time()
-                    sai.remember(state,'user',text)
-                    c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
-                    return {'support_ai':True,'channel':channel,'peer':peer,'job':eid,'question':text[:2000],'waiting':True}
         return None
     if not action and text.casefold()=='/master':
         action='master_home'
@@ -257,7 +262,7 @@ def handle(c,event):
                 action=oid
                 break
     ai_on=sai.enabled(c) and not master
-    if expired and not (ai_on and not event.get('action') and not action and (looks_like_question(text) or (sai.wants_human(text) and text.casefold().strip('!?. ') not in GREETINGS))):
+    if expired:
         action='home'
     result=None
     sent=False
@@ -435,9 +440,9 @@ def handle(c,event):
 
     def client_area(step):
         """v2.5.4 · Área do Cliente no próprio chat. Identidade = número verificado do WhatsApp / ID do Telegram."""
-        menu=[['ca_plan','📅 Meu plano e validade'],['ca_access','🔑 Reenviar meus acessos'],['renew','🔄 Renovar'],['ca_payments','🧾 Meus pagamentos'],['support','🛠 Suporte'],BACK]
+        menu=[['ca_plan','📅 Meu plano e validade'],['ca_access','🔑 Reenviar meus acessos'],['renew','🔄 Renovar'],['ca_payments','🧾 Meus pagamentos'],['support','🛠️ Suporte'],BACK]
         if not customer or not customer['ever_client']:
-            opts=([['trial_start','🎁 Experimentar']] if not customer or eligible() else [])+[['plans','💳 Planos e contratação'],BACK]
+            opts=([['trial_start','🎁 Experimentar']] if not customer or eligible() else [])+[['plans','💳 Planos e contratação'],faq('geral'),BACK]
             send('👤 Área do Cliente\n\nVocê ainda não tem plano ativo com a gente. 😊\nQue tal experimentar ou conhecer nossos planos?',opts)
             return
         v=validity(customer['expires'])
@@ -453,21 +458,21 @@ def handle(c,event):
                 days=max(0,int((exp-time.time())//86400))
                 left=f'\n⏳ Faltam {days} dia(s).' if days else '\n⏳ Vence hoje.'
             send(f'📅 Meu plano e validade\n\n📦 Plano: {customer["plan"] or "A confirmar"}\n📱 Dispositivos: {customer["devices"] or 1}\n📅 Vencimento: {customer["expires"] or "A confirmar"}\nSituação: {situation}{left}',
-                 [['renew','🔄 Renovar'],['client_area','↩️ Área do Cliente'],BACK])
+                 [['renew','🔄 Renovar'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
         elif step=='ca_access':
             data=decrypt(customer['access']) if customer['access'] else ''
             if v is False:
-                send('⚠️ Seu plano está vencido. Renove para voltar a usar seus acessos.',[['renew','🔄 Renovar'],['client_area','↩️ Área do Cliente'],BACK])
+                send('⚠️ Seu plano está vencido. Renove para voltar a usar seus acessos.',[['renew','🔄 Renovar'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
             elif not data.strip():
-                send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support:human','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
+                send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
             else:
                 audit(c,'bot','client_access_resent',customer['id'])
-                send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['client_area','↩️ Área do Cliente'],BACK])
+                send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
         elif step=='ca_payments':
             statuses={'awaiting_payment':'⏳ Aguardando Pix','review':'🔎 Em conferência','paid':'✅ Pago','fulfilled':'✅ Entregue','cancelled':'❌ Cancelado'}
             rows=c.execute('SELECT id,amount,status,created FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
             lines=[f'#{o["id"]} · {datetime.fromtimestamp(o["created"] or 0,ZoneInfo("America/Sao_Paulo")).strftime("%d/%m/%Y")} · {money(o["amount"] or 0)} · {statuses.get(o["status"],o["status"])}' for o in rows]
-            send('🧾 Meus pagamentos\n\n'+('\n'.join(lines) if lines else 'Nenhum pagamento encontrado no seu cadastro.'),[['support:payment','💳 Ajuda com pagamento'],['client_area','↩️ Área do Cliente'],BACK])
+            send('🧾 Meus pagamentos\n\n'+('\n'.join(lines) if lines else 'Nenhum pagamento encontrado no seu cadastro.'),[['support:payment','💳 Ajuda com pagamento'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
         else:
             send('👤 Área do Cliente\nEscolha uma opção:',menu)
 
@@ -493,7 +498,7 @@ def handle(c,event):
         history=list(state.get('ai_history') or [])
         if recado and not history:
             history=[{'role':'user','content':recado}]
-        for key in ('ai_job','ai_history','ai_rounds','ai_category','human_direct','ai_attempts','human_requested','insist'):
+        for key in ('ai_job','ai_history','ai_rounds','ai_category','human_direct','ai_attempts','human_requested','insist','support_path','faq_context','faq_tutorial_category'):
             state.pop(key,None)
         context=f'Plano: {state.get("tier", "não selecionado")}\nDispositivo: {state.get("trial_device", "não informado")}\nMarca: {state.get("brand", "não informada")}\nApp: {state.get("app_name", "não informado")}\n'+clean(description)
         tid=handoff(c,channel,peer,customer,category,context,ai_summary=ai_summary,history=history)
@@ -544,9 +549,11 @@ def handle(c,event):
         return any(i.get('role')=='assistant' for i in state.get('ai_history') or [])
 
     def start_ai(question,category='Suporte após IA',fallback=None):
-        """IA primeiro: só encaminha ao humano quando ela não resolve."""
+        """IA só dentro do caminho de Suporte: a pessoa tocou em Suporte/ajuda
+        e descreveu, ou pediu atendente já dentro desse caminho. Texto livre
+        no meio do listmenu nunca chama a IA (não atropela a navegação)."""
         nonlocal result
-        if not ai_on or category in HUMAN_ONLY:
+        if not ai_on or category in HUMAN_ONLY or not state.get('support_path'):
             humans(category,fallback or question,recado=text or None)
             return
         if sai.wants_human(question):
@@ -575,6 +582,15 @@ def handle(c,event):
 
     if customer and phone and state.get('pending') and not action:
         action=state.pop('pending')
+    if action:
+        # A IA nunca atropela o fluxo: qualquer botão/listmenu cancela uma resposta
+        # pendente. Só Suporte/Resolvido preservam o contexto para escalar/encerrar.
+        state.pop('ai_job',None)
+        if state.get('await')=='ai_pending':
+            state.pop('await',None)
+        if action not in ('support:human','ai_ok'):
+            for key in ('ai_history','ai_rounds','ai_category','ai_attempts','human_requested','insist','support_path','faq_context','faq_tutorial_category'):
+                state.pop(key,None)
     if action in ['home','products','services','tv_services','plans','renew','apps','support','about','client_area','client_shortcut','programming','development','web_design','automation','pc_maintenance','other_service','modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts'] or action.startswith('ca_'):
         state.pop('await',None)
         state.pop('pending',None)
@@ -615,7 +631,9 @@ def handle(c,event):
             if app:
                 action=f'trialapp:{app["id"]}'
             else:
-                start_ai(f'Tenho o aplicativo "{text}" instalado no meu aparelho ({state.get("trial_device","dispositivo não informado")} {state.get("brand") or state.get("platform") or ""}). Ele é compatível? Como devo usar?','Compatibilidade de aplicativo','Aplicativo informado: '+text)
+                state.pop('await',None)
+                state['app_name']=text[:80]
+                send(f'📲 {text[:80]} não está na lista de aplicativos gratuitos do TV Live.\n\nPara continuar o teste sem interrupção, escolha um aplicativo da lista. Se precisar de ajuda, toque em Suporte e descreva o aparelho.',[['install_app','↩️ Ver aplicativos gratuitos'],['apps','📺 App TV'],['support:human','🛠️ Suporte'],BACK])
     elif not action and awaiting=='human':
         if text:
             category=state.get('human_direct') or state.get('category','Atendimento')
@@ -624,7 +642,9 @@ def handle(c,event):
             send('Descreva sua dúvida por texto para encaminharmos ao atendente.',[BACK])
     elif not action and awaiting=='model':
         if text:
-            start_ai(f'Não encontrei o aplicativo na loja. Meu aparelho é: {text}. O que posso instalar?','Instalação de aplicativo','Modelo da TV informado: '+text)
+            state.pop('await',None)
+            state['device_model']=text[:120]
+            send('📺 Modelo registrado: '+text[:120]+'\n\nVolte à lista de aplicativos gratuitos para continuar o teste. Se nenhum aparecer na loja do aparelho, toque em Suporte e descreva o que aparece na tela.',[['install_app','↩️ Ver aplicativos gratuitos'],['support:human','🛠️ Suporte'],BACK])
         else:
             send('Informe o modelo e o sistema do aparelho por texto. Não é necessário enviar fotos ou áudios.',[BACK])
     elif not action and awaiting=='proof':
@@ -644,15 +664,9 @@ def handle(c,event):
         if awaiting=='ai_pending':
             send('Aguarde a orientação ou solicite um atendente.',[['support:human','🛠️ Suporte']])
     elif not action:
-        # Texto livre que o menu não entende: a IA responde (se ligada); senão, menu principal.
-        if ai_on and sai.wants_human(text) and text.casefold().strip('!?. ') not in GREETINGS:
-            state['ai_category']='Atendimento'
-            start_ai(text,'Atendimento')
-        elif ai_on and looks_like_question(text,first_contact=not state.get('options')):
-            state['ai_category']='Dúvida geral'
-            start_ai(text,'Dúvida geral')
-        else:
-            action='home'
+        # Texto livre fora do Suporte NÃO chama a IA: o menu responde do
+        # jeito atual, sem interferência na navegação do listmenu.
+        action='home'
 
     if customer and not master:
         _interests={'tv_services':'interesse:tv','plans':'interesse:tv','apps':'interesse:tv','trial_start':'interesse:tv',
@@ -689,17 +703,17 @@ def handle(c,event):
             send('🔒 Esta opção é exclusiva para clientes com cadastro ativo.\n\nSe você já contratou, use o mesmo contato da compra ou fale com a equipe.',[['plans','💳 Planos e contratação'],['support:human','🛠️ Suporte'],['tv_services','↩️ Serviços TV'],BACK])
     elif action in ['modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts']:
         labels={'modified_apps':'🛠️ Apps modificados','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
-        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[['support:human','🛠️ Suporte'],['products','↩️ Produtos'],BACK])
+        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[faq(action),['products','↩️ Produtos'],BACK])
     elif action in ['programming','development','web_design','automation','pc_maintenance','other_service']:
         send(f'{SERVICE_LABELS[action]}\n\nEscolha o tipo de serviço que você procura:',SERVICE_MENUS[action],key='services')
     elif action in SERVICE_ITEMS:
         label=SERVICE_ITEMS[action]
         detail=SERVICE_DETAILS[action]
         category=action.split(':',1)[0].replace('svc_','')
-        # A IA faz a triagem comercial e técnica primeiro; a equipe entra somente
-        # quando o escopo estiver claro ou a solicitação exigir desenvolvimento.
-        question=f'Quero solicitar o serviço {label}. {detail} Ainda preciso explicar melhor o que desejo.'
-        start_ai(question,f'Solicitação de serviço · {SERVICE_LABELS[category]}',f'Cliente selecionou {label}: {detail}')
+        # Escolher no listmenu não chama a IA. Ela só entra se a pessoa tocar em
+        # Suporte e descrever a necessidade por texto.
+        state['category']=f'Solicitação de serviço · {SERVICE_LABELS[category]}'
+        send(f'{label}\n\n{detail}\n\nPara solicitar ou tirar dúvidas, toque em ❓ Tirar dúvidas e conte o que você precisa, o prazo e a faixa de investimento, se já souber.',[faq(action),['services','↩️ Serviços'],BACK])
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
@@ -736,7 +750,7 @@ def handle(c,event):
     elif action=='plans':
         state.clear()
         state['purpose']='purchase'
-        send('💳 Planos e contratação\nEscolha seu plano:',[['tier:Start','🌟 Start · 1 dispositivo'],['tier:Premium','💎 Premium · 1 a 2 dispositivos'],['tier:Family','👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'],BACK],key='plans')
+        send('💳 Planos e contratação\nEscolha seu plano:',[['tier:Start','🌟 Start · 1 dispositivo'],['tier:Premium','💎 Premium · 1 a 2 dispositivos'],['tier:Family','👨‍👩‍👧‍👦 Family · 3 a 4 dispositivos'],faq('plans'),BACK],key='plans')
     elif action.startswith('tier:'):
         tier=action.split(':',1)[1]
         if tier in ['Start','Premium','Family']:
@@ -862,7 +876,7 @@ def handle(c,event):
                 state.pop('trial_kind',None)
                 state.pop('profile_ready',None)
                 if available_trials(c,include_disabled=master):
-                    tail=[['understood','↩️ Resumo do plano'],BACK] if get_plan() else [BACK]
+                    tail=([['understood','↩️ Resumo do plano']] if get_plan() else [])+[faq('trial'),BACK]
                     send('🎁 Experimente a Shelby Systems\nEscolha seu dispositivo. A duração depende da modalidade. Um único teste gratuito por número.',[[f'trialdevice:{d}',label] for d,label in [('tv','📺 Smart TV'),('mobile','📱 Celular'),('box','📦 TV Box'),('computer','💻 Computador')]]+tail,key='trial_start')
                 else:
                     send('Os testes automáticos estão indisponíveis no momento. Nenhum teste foi solicitado neste passo.',[['support:human','👤 Consultar disponibilidade'],BACK])
@@ -926,8 +940,11 @@ def handle(c,event):
     elif action in ['no_store','install_human']:
         where=state.get('brand') or state.get('platform') or state.get('trial_device') or 'meu aparelho'
         app_name=state.get('app_name') or 'o aplicativo indicado'
-        question=(f'Minha TV ({where}) não tem Google Play. Como instalo {app_name}?' if action=='no_store' else f'Preciso de ajuda para instalar {app_name} em {where}. Pode me explicar o passo a passo?')
-        start_ai(question,'Ajuda para instalar','Cliente solicitou ajuda com instalação ou TV sem Google Play.')
+        state['category']='Ajuda para instalar'
+        state['await']='human'
+        state['support_path']=True
+        from .tutorials import append_tutorial
+        send(append_tutorial(c,f'📲 Ajuda para instalar {app_name} em {where}.\n\nDescreva por texto o que aparece na tela e em qual passo você parou. Aí eu tento resolver na hora, sem interromper seu teste.',text='instalar aplicativo',device=where,app=app_name,topic='instalar'),[BACK])
     elif action in ['magic_app','android_app'] or action.startswith('trialapp:'):
         a=None if action in ['magic_app','android_app'] else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
         builtin=(action=='magic_app' and state.get('trial_device')=='tv' and state.get('brand')=='TCL') or (action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
@@ -997,6 +1014,8 @@ def handle(c,event):
         ctx=json.loads(t['context']) if t else {}
         a=c.execute('SELECT * FROM apps WHERE id=?',(ctx.get('trial_app_id',-1),)).fetchone()
         instructions=a['instructions'] if a else 'Abra o aplicativo escolhido e siga os campos de acesso recebidos. Use usuário, senha e endereço do servidor somente se o aplicativo solicitar. Se houver dúvida, peça ajuda.'
+        from .tutorials import append_tutorial
+        instructions=append_tutorial(c,instructions,text='como acessar entrar com acesso',app=ctx.get('app_name',''),topic='entrar')
         send('📲 Como acessar\nAplicativo: '+ctx.get('app_name','Confira os dados enviados')+'\n\n'+instructions,[['trial_contract','💳 Contratar meu plano'],['access_help','🆘 Preciso de ajuda'],BACK])
     elif action=='trial_contract' and customer:
         t=c.execute('SELECT plan_id FROM trials WHERE customer_id=?',(customer['id'],)).fetchone()
@@ -1011,9 +1030,9 @@ def handle(c,event):
         state['purpose']='activation'
         apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
         if apps:
-            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[['support:human','🛠️ Suporte'],BACK])
+            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[faq('apps'),BACK])
         else:
-            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[['support:human','🛠️ Suporte'],BACK])
+            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[faq('apps'),BACK])
     elif action.startswith('app:'):
         a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(action.split(':',1)[1],)).fetchone()
         if a:
@@ -1024,7 +1043,7 @@ def handle(c,event):
             if instructions:
                 msg+='\n\n'+instructions
             msg+='\n\nNossa equipe confirmará a compatibilidade e orientará a ativação após a confirmação do pagamento.'
-            send(msg,[['app_contract','💳 Solicitar ativação'],['apps_list','📱 Ver outros aplicativos'],BACK])
+            send(msg,[['app_contract','💳 Solicitar ativação'],faq('app'),['apps_list','📱 Ver outros aplicativos'],BACK])
         else:
             send('Este aplicativo não está disponível no momento.',[['apps_list','📱 Ver aplicativos'],BACK])
     elif action=='app_contract' and state.get('activation_app'):
@@ -1036,6 +1055,28 @@ def handle(c,event):
             send('Selecione um aplicativo disponível.',[['apps_list','📱 Ver aplicativos'],BACK])
     elif action=='client_area' or action.startswith('ca_'):
         client_area(action)
+    elif action.startswith('faq:'):
+        ctx=action[4:]
+        if ctx in SERVICE_ITEMS:
+            cat=ctx.split(':',1)[0].replace('svc_','')
+            label=f"{SERVICE_LABELS[cat]} · {SERVICE_ITEMS[ctx]}"
+            tut_cat=FAQ_CONTEXTS.get(cat,('','geral'))[1]
+        elif ctx=='app' and state.get('activation_app'):
+            row=c.execute('SELECT name FROM apps WHERE id=?',(state['activation_app'],)).fetchone()
+            label=f"App TV · {row['name']}" if row else 'App TV'
+            tut_cat='app_tv'
+        else:
+            label,tut_cat=FAQ_CONTEXTS.get(ctx,('Shelby Systems','geral'))
+        state['support_path']=True
+        state['faq_context']=label
+        state['faq_tutorial_category']=tut_cat
+        state['ai_category']=f'Dúvidas · {label}'
+        state['category']=state['ai_category']
+        state['await']='human'
+        if ai_on:
+            send(f'❓ Tirar dúvidas · {label}\n\nDescreva sua dúvida ou problema por texto. Eu, o Shelby, já sei que você veio de {label} e tento resolver na hora; se precisar, chamo um especialista.\n'+support_hours(c),[BACK])
+        else:
+            send(f'❓ Tirar dúvidas · {label}\n\nDescreva sua dúvida ou problema por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(c),[BACK])
     elif action=='support':
         opts=[['support:access','🔐 Problema com meu acesso'],['support:playback','📶 Travamentos ou conteúdo'],['support:app','📲 Ajuda com aplicativo'],['support:payment','💳 Pagamento ou pedido'],['support:human','🛠️ Suporte']]
         if customer and customer['ever_client'] and setting(c,'support_group_url'):
@@ -1050,6 +1091,7 @@ def handle(c,event):
             humans('Conferir validade','Não foi possível confirmar a validade do acesso no cadastro.')
         else:
             state['await']='support_problem'
+            state['support_path']=True
             send('Seu acesso está dentro da validade. Descreva o problema por texto, incluindo dispositivo, aplicativo e mensagem de erro. Não envie senhas.',[['support:human','🛠️ Suporte'],BACK])
     elif action=='support:payment' and identified('support:payment'):
         orders=c.execute('SELECT id,status,amount FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
@@ -1058,6 +1100,7 @@ def handle(c,event):
         # Conferência de pagamento sempre vai para a equipe (a IA nunca confirma pagamentos).
         state['human_direct']='Conferência de pagamento'
     elif action=='support:human' and ai_on and state.get('human_direct')!='Conferência de pagamento':
+        state['support_path']=True
         # v2.5.4: o Shelby se apresenta, pede detalhes e só chama a equipe após tentar (ou se a IA decidir).
         if attempts()>=sai.min_attempts(c):
             humans(state.get('ai_category') or 'Suporte após IA','Cliente pediu um atendente após a orientação da IA.')
@@ -1070,12 +1113,13 @@ def handle(c,event):
             state.pop('human_direct',None)
         state['category']='Aplicativo' if action in ['support:app','access_help'] else 'Atendimento'
         state['await']='human'
+        state['support_path']=True
         if ai_on and state.get('human_direct')!='Conferência de pagamento':
             send('✍️ Descreva brevemente o que precisa por texto. Eu, o Shelby, tento resolver na hora e, se precisar, chamo um especialista da nossa equipe.\n'+support_hours(c),[BACK],key='support_human')
         else:
             send('Descreva brevemente o que precisa por texto. Nossa equipe receberá sua solicitação.\n'+support_hours(c),[BACK],key='support_human')
     elif action=='ai_ok':
-        for key in ('ai_history','ai_rounds','ai_category','ai_job'):
+        for key in ('ai_history','ai_rounds','ai_category','ai_job','support_path'):
             state.pop(key,None)
         state.pop('await',None)
         send('😊 Que bom que consegui ajudar! Se precisar de algo mais, é só me chamar.',[BACK])

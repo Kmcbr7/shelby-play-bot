@@ -29,7 +29,7 @@ SEGMENTS = ['novo', 'ativo', 'vencido', 'teste']
 VARIABLES = {
     'nome': 'Nome do cliente', 'primeiro_nome': 'Primeiro nome', 'plano': 'Plano atual',
     'vencimento': 'Vencimento', 'valor': 'Valor do pedido', 'link_area_cliente': 'Link da Área do Cliente',
-    'saudacao': 'Bom dia/Boa tarde/Boa noite', 'emoji_saudacao': '☀️ manhã / 🌤️ tarde / 🌙 noite', 'pedido': 'Número do pedido', 'detalhes': 'Detalhes do pedido',
+    'saudacao': 'Boa madrugada/Bom dia/Boa tarde/Boa noite', 'emoji_saudacao': '🌌 madrugada / ☀️ manhã / 🌤️ tarde / 🌙 noite', 'pedido': 'Número do pedido', 'detalhes': 'Detalhes do pedido',
     'horario': 'Aviso de horário de atendimento', 'aviso_master': 'Aviso de acesso Master (vazio para clientes)',
     'situacao': 'Situação do acesso (renovação)', 'dispositivos': 'Dispositivos (renovação)',
     'chave_pix': 'Chave Pix', 'favorecido': 'Favorecido Pix', 'instituicao': 'Instituição Pix',

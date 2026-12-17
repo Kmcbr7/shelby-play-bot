@@ -334,4 +334,44 @@ def register(app,require_admin):
                 c.execute('INSERT OR IGNORE INTO notification_reads(admin_id,item_key) VALUES(?,?)',(s['admin_id'],key))
         return {'ok':True}
 
+
+    @router.get('/tutorials')
+    def tutorials_list():
+        from .tutorials import list_tutorials,TOPICS,CATEGORIES,KINDS
+        with db() as c:
+            return {'items':list_tutorials(c),'topics':TOPICS,'categories':CATEGORIES,'kinds':KINDS}
+
+    @router.post('/tutorials')
+    def tutorials_create(body:dict,s=Depends(require_admin)):
+        from .tutorials import create_tutorial
+        try:
+            with db() as c:
+                item=create_tutorial(c,body or {})
+                audit(c,s.get('email','admin'),'tutorial_create',item['id'])
+            return {'ok':True,'item':item}
+        except ValueError as e:
+            raise HTTPException(422,str(e))
+
+    @router.put('/tutorials/{tid}')
+    def tutorials_update(tid:int,body:dict,s=Depends(require_admin)):
+        from .tutorials import update_tutorial
+        try:
+            with db() as c:
+                item=update_tutorial(c,tid,body or {})
+                if not item:raise HTTPException(404,'Tutorial não encontrado.')
+                audit(c,s.get('email','admin'),'tutorial_update',tid)
+            return {'ok':True,'item':item}
+        except ValueError as e:
+            raise HTTPException(422,str(e))
+
+    @router.post('/tutorials/{tid}/toggle')
+    def tutorials_toggle(tid:int,s=Depends(require_admin)):
+        from .tutorials import update_tutorial
+        with db() as c:
+            row=c.execute('SELECT active FROM tutorials WHERE id=?',(tid,)).fetchone()
+            if not row:raise HTTPException(404,'Tutorial não encontrado.')
+            item=update_tutorial(c,tid,{'active':0 if row['active'] else 1})
+            audit(c,s.get('email','admin'),'tutorial_toggle',tid)
+        return {'ok':True,'item':item}
+
     app.include_router(router)
