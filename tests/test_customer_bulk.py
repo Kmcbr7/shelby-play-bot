@@ -39,7 +39,7 @@ def test_bulk_archive_restore_preserves_history_and_separates_clients():
 @pytest.mark.parametrize('patch',[
     {'ids':[]},{'ids':[True]},{'ids':['2']},{'ids':[-1]},
     {'ids':list(range(1,27))},{'confirmed':False},{'archived':'true'},
-    {'segment':'all'}, {'ids':[1,1]},
+{'ids':[1,1]},
 ])
 def test_bulk_rejects_invalid_requests_without_mutation(patch):
     a,b=seed()

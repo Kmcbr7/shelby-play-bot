@@ -94,8 +94,10 @@ def test_clients_and_contacts_are_separate_without_losing_history():
         c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,"family","expired",?)',(b,time.time()))
         c.execute('INSERT INTO customers(name,phone,ever_client,expires) VALUES("Ex-cliente","5511977776666",1,"2020-01-01")')
     with admin() as client:
-        clients=client.get('/api/ui/list/customers').json()
+        todos=client.get('/api/ui/list/customers').json()
+        clients=client.get('/api/ui/list/customers?segment=clients').json()
         contacts=client.get('/api/ui/list/customers?segment=contacts').json()
+        assert todos['total']==3 and todos['counts']=={'all':3,'clients':2,'contacts':1,'archived':0}
         assert clients['total']==2 and {r['id'] for r in clients['items']} != {b}
         assert contacts['total']==1 and contacts['items'][0]['id']==b
         assert client.get('/api/ui/list/customers?segment=contacts&status=trial').json()['total']==1
