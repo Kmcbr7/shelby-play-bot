@@ -1,8 +1,8 @@
 /* SHELBY SYSTEMS — sino de notificações premium */
 .sino-backdrop{position:fixed;inset:0;background:rgba(3,10,24,.55);backdrop-filter:blur(3px);z-index:200}
-.sino-panel{box-sizing:border-box;position:fixed;top:88px;right:18px;left:auto;width:min(400px,calc(100vw - 24px));transform-origin:top right;max-height:min(640px,calc(100dvh - 110px));overflow:visible;z-index:201;background:linear-gradient(160deg,rgba(18,42,78,.97),rgba(7,22,45,.98));border:1px solid rgba(232,195,107,.35);border-radius:20px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#eaf2ff;animation:sino-in .18s ease}
+.sino-panel{box-sizing:border-box;position:fixed;top:88px;right:18px;left:auto;width:min(380px,calc(100vw - 24px));height:auto;margin:0;transform:none!important;transition:none!important;max-height:min(640px,calc(100dvh - 110px));overflow:visible;z-index:201;background:linear-gradient(160deg,rgba(18,42,78,.97),rgba(7,22,45,.98));border:1px solid rgba(232,195,107,.35);border-radius:20px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#eaf2ff;animation:sino-in .18s ease}
 .sino-panel::before{content:'';position:absolute;top:-7px;right:34px;width:14px;height:14px;transform:rotate(45deg);background:rgba(18,42,78,.97);border-left:1px solid rgba(232,195,107,.35);border-top:1px solid rgba(232,195,107,.35)}
-@keyframes sino-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+@keyframes sino-in{from{opacity:0}to{opacity:1}}
 .sino-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .sino-head h3{margin:0;font-size:17px;letter-spacing:.02em}
 .sino-head small{color:#9db8d9;font-size:12px}

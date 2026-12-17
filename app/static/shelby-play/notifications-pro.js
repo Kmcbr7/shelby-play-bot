@@ -4,7 +4,7 @@
   if(!bell)return;
   var backdrop=document.createElement('div');
   backdrop.className='sino-backdrop';backdrop.hidden=true;
-  var panel=document.createElement('aside');
+  var panel=document.createElement('div');
   panel.className='sino-panel';panel.hidden=true;
   panel.setAttribute('role','dialog');panel.setAttribute('aria-label','Notificações');
   panel.innerHTML='<div class="sino-head"><div><h3>Notificações</h3><small id="sino-count"></small></div><button type="button" id="sino-close" aria-label="Fechar notificações">×</button></div><button type="button" id="sino-read-all" class="sino-read-all">Marcar todas como lidas</button><div id="sino-list" class="sino-list"></div>';
