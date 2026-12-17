@@ -235,3 +235,34 @@ def test_restart_marks_interrupted_master_jobs_unconfirmed_without_retry():
     with db() as c:
         row=c.execute('SELECT status,detail FROM master_trials').fetchone()
         assert row['status']=='review' and row['detail']=='restart_no_confirmation'
+
+
+@pytest.mark.parametrize('value,expected',[
+    ('5562988887777','5562988887777'),
+    ('+55 (62) 98888-7777','5562988887777'),
+    ('+55\u00a062 98888.7777\n+55 (11) 97777-4444','5562988887777\n5511977774444'),
+    ('\u200b５５６２９８８８８７７７７','5562988887777'),
+])
+def test_master_whatsapp_accepts_formatting_and_normalizes(value,expected):
+    assert canonical_contacts(value,'whatsapp')==expected
+
+
+@pytest.mark.parametrize('value,expected',[
+    ('123456789','123456789'),
+    ('+123 456 789','123456789'),
+    ('123.456.789\n987654321','123456789\n987654321'),
+    ('\ufeff１２３４５６７８９','123456789'),
+])
+def test_master_telegram_accepts_formatting_and_normalizes(value,expected):
+    assert canonical_contacts(value,'telegram')==expected
+
+
+@pytest.mark.parametrize('channel,value,field',[
+    ('whatsapp','55119999','WhatsApp, linha 1'),
+    ('whatsapp','+55 (11) 97777-4444\nabc','WhatsApp, linha 2'),
+    ('telegram','@owner','Telegram, linha 1'),
+    ('telegram','123456789\n-1001234567','Telegram, linha 2'),
+])
+def test_master_contact_errors_identify_field_and_line(channel,value,field):
+    with pytest.raises(ValueError,match=field):
+        canonical_contacts(value,channel)
