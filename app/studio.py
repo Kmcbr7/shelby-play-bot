@@ -88,14 +88,23 @@ def init(c):
 
 _OLD_WELCOME_PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
 _NEW_WELCOME_PITCH = '🚀 Produtos, serviços e automações com IA em um só lugar — atendimento rápido, marketing e suporte profissional.'
-_OLD_WELCOME_TEXTS = {
-    '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n' + _OLD_WELCOME_PITCH + '\n\n{aviso_master}Como posso ajudar?',
-    '👋 {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n' + _OLD_WELCOME_PITCH + '\n\n{aviso_master}Como posso ajudar?',
-}
+_OLD_WELCOME_RE = re.compile(
+    r'(?:📺\s*)?Canais\s+ao\s+vivo\s*,\s*filmes\s*,\s*s[ée]ries\s+e\s+esportes\s+'
+    r'em\s+um\s+s[óo]\s+lugar\s*(?:[—–-]\s*)?'
+    r'(?:na\s+sua\s+TV\s*,\s*celular\s+ou\s+computador\s*)?\.?',
+    re.IGNORECASE,
+)
+
+
+def _fix_welcome_pitch(text):
+    """Troca a frase antiga de canais em qualquer boas-vindas, preservando o resto."""
+    if not isinstance(text, str):
+        return text
+    return _OLD_WELCOME_RE.sub(_NEW_WELCOME_PITCH, text)
 
 
 def upgrade(c):
-    """Atualiza só a boas-vindas padrão antiga já salva; texto personalizado fica intacto."""
+    """Atualiza a frase antiga de canais em qualquer boas-vindas já salva."""
     try:
         rows = c.execute('SELECT id,config FROM bot_studio_versions').fetchall()
     except sqlite3.OperationalError:
@@ -108,9 +117,11 @@ def upgrade(c):
         welcome = (config.get('steps') or {}).get('welcome') or {}
         changed = False
         for data in welcome.values():
-            if isinstance(data, dict) and data.get('text') in _OLD_WELCOME_TEXTS:
-                data['text'] = data['text'].replace(_OLD_WELCOME_PITCH, _NEW_WELCOME_PITCH)
-                changed = True
+            if isinstance(data, dict) and isinstance(data.get('text'), str):
+                fixed = _fix_welcome_pitch(data['text'])
+                if fixed != data['text']:
+                    data['text'] = fixed
+                    changed = True
         if changed:
             c.execute('UPDATE bot_studio_versions SET config=? WHERE id=?',
                       (json.dumps(config, ensure_ascii=False), row['id']))
@@ -280,9 +291,11 @@ def apply(c, key, message, options, ctx):
         return message, options
     if text is not None:
         variables = base_variables(c, ctx)
-        if key == 'welcome' and text.lstrip().startswith('👋'):
-            # Versões publicadas antes da v2.5.1 usavam a mãozinha fixa.
-            text = '{emoji_saudacao}' + text.lstrip()[1:]
+        if key == 'welcome':
+            text = _fix_welcome_pitch(text)
+            if text.lstrip().startswith('👋'):
+                # Versões publicadas antes da v2.5.1 usavam a mãozinha fixa.
+                text = '{emoji_saudacao}' + text.lstrip()[1:]
         message = render(text, variables)
     if buttons and options:
         new = []

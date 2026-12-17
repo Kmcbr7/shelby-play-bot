@@ -97,7 +97,7 @@ SERVICE_DETAILS = {
     'svc_other_service:partnership':'Converse sobre uma parceria ou trabalho conjunto.',
     'svc_other_service:custom':'Descreva o que você precisa e a equipe analisará.',
 }
-PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
+PITCH = '🚀 Produtos, serviços e automações com IA em um só lugar — atendimento rápido, marketing e suporte profissional.'
 PLANS_BACK = ['plans','↩️ Voltar aos planos']
 BRANDS = ['Samsung','LG','TCL','Philips','AOC','Sony','Hisense','Outra marca']
 PERIODS = {30:'30 dias',90:'3 meses',180:'6 meses',365:'12 meses'}
