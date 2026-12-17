@@ -67,11 +67,12 @@ def seed_plan(c):
     c.execute('UPDATE plans SET price=0,active=0')
     c.execute('UPDATE plans SET price=4500,active=1 WHERE tier="Start" AND devices=1 AND days=30')
 
-def test_free_text_goes_to_ai_with_real_knowledge_and_gemini():
+def test_support_text_goes_to_ai_with_real_knowledge_and_gemini():
     with db() as c:
         ai_on(c,support_ai_knowledge='Instalação na Samsung: use a loja Samsung Apps.')
         seed_plan(c)
         ev(c,action='home')
+        ev(c,action='support:human')
         result=ev(c,'Quanto custa o plano para uma TV?')
         assert result['support_ai'] and state(c)['await']=='ai_pending'
         assert 'Sou o *Shelby*' in texts(c)[-1]  # v2.5.4: apresentação como Shelby
@@ -80,7 +81,7 @@ def test_free_text_goes_to_ai_with_real_knowledge_and_gemini():
     assert call['url']=='https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
     assert call['json']['model']=='gemini-3.5-flash-lite' and 'max_tokens' in call['json'] and 'max_completion_tokens' not in call['json']
     assert call['headers']['Authorization']=='Bearer test-key-1234567890'
-    assert call['json']['reasoning_effort']=='low'
+    assert call['json']['reasoning_effort']=='medium'
     system=call['json']['messages'][0]['content']
     assert 'R$ 45,00' in system and 'Samsung Apps' in system and 'Carla Lima' in system
     assert call['json']['messages'][-1]=={'role':'user','content':'Quanto custa o plano para uma TV?'}
@@ -94,6 +95,7 @@ def test_multi_turn_keeps_history_and_menu_still_works():
     with db() as c:
         ai_on(c)
         ev(c,action='home')
+        ev(c,action='support:human')
         r1=ev(c,'Meu app trava quando abro um filme, o que faço?')
     run(r1)
     with db() as c:
@@ -113,6 +115,7 @@ def test_ai_handoff_token_escalates_with_summary_and_notifies_whatsapp_master():
         c.execute('INSERT OR REPLACE INTO settings VALUES("admin_telegram_peer","123456")')
         c.execute('INSERT OR REPLACE INTO connections(channel,status,qr,updated,identity) VALUES("whatsapp","connected","",?,?)',(time.time(),BOT_NUMBER))
         ev(c,action='home')
+        ev(c,action='support:human')
         r1=ev(c,'Meu app trava quando abro um filme, o que faço?')
     run(r1)
     FakeAI.answer='ENCAMINHAR_HUMANO'
@@ -169,6 +172,7 @@ def test_typed_insistence_after_ai_and_max_rounds():
     with db() as c:
         ai_on(c,support_ai_max_rounds='2')
         ev(c,action='home')
+        ev(c,action='support:human')
         r=ev(c,'Como instalo o aplicativo na minha TV LG?')
     run(r)
     with db() as c:
@@ -182,6 +186,7 @@ def test_typed_insistence_after_ai_and_max_rounds():
         assert len(tickets(c))==1 and 'insistiu' in tickets(c)[0]['summary']
         c.execute('DELETE FROM tickets');c.execute('UPDATE conversations SET paused=0,state="{}"')
         ev(c,action='home')
+        ev(c,action='support:human')
         r1=ev(c,'Como instalo o aplicativo na minha TV LG?')
     run(r1)
     with db() as c:
@@ -206,6 +211,7 @@ def test_ai_failure_and_unsafe_answers_escalate():
     with db() as c:
         ai_on(c)
         ev(c,action='home')
+        ev(c,action='support:human')
         r=ev(c,'Minha tela fica preta quando abro o app, ajuda?')
     FakeAI.fail=True
     run(r)
@@ -213,6 +219,7 @@ def test_ai_failure_and_unsafe_answers_escalate():
         assert len(tickets(c))==1
         c.execute('DELETE FROM tickets');c.execute('UPDATE conversations SET paused=0,state="{}"')
         ev(c,action='home')
+        ev(c,action='support:human')
         r=ev(c,'Já paguei o Pix, está tudo certo com meu pagamento?')
     FakeAI.fail=False;FakeAI.answer='Sim, seu pagamento foi confirmado!'
     run(r)
@@ -236,7 +243,7 @@ def test_greeting_and_short_first_contact_still_show_menu():
         assert ev(c,'oi') is None and 'Como posso ajudar' in texts(c)[-1]
         assert ev(c,'teste') is None and 'Como posso ajudar' in texts(c)[-1]
 
-def test_ai_while_waiting_and_assumir():
+def test_no_ai_while_waiting_and_assumir():
     with db() as c:
         enable(c)
         ai_on(c,support_ai_while_waiting='true')
@@ -245,13 +252,12 @@ def test_ai_while_waiting_and_assumir():
         ev(c,action='support:human')
         ev(c,'Paguei e não liberou')
         tid=tickets(c)[0]['id']
+        # Mesmo com a opção antiga ligada, a IA não responde durante a espera.
         r=ev(c,'Enquanto espero, como reinicio o app?')
-        assert r and r['waiting']
-    run(r)
+        assert r is None
     with db() as c:
-        assert 'Um atendente já foi notificado' in texts(c)[-1]
         assert c.execute('SELECT paused FROM conversations WHERE peer=?',(CLIENT_PEER,)).fetchone()[0]==1
-        assert c.execute('SELECT count(*) FROM support_messages WHERE ticket_id=? AND direction="ai"',(tid,)).fetchone()[0]==1
+        assert c.execute('SELECT count(*) FROM support_messages WHERE ticket_id=? AND direction="ai"',(tid,)).fetchone()[0]==0
         # Menus continuam pausados enquanto o chamado está aberto.
         assert ev(c,action='plans') is None
         ev(c,f'#assumir {tid}',peer=PHONE+'@c.us',phone=PHONE)
@@ -285,6 +291,7 @@ def test_providers_openai_and_groq_payloads():
             c.execute('DELETE FROM conversations');c.execute('DELETE FROM events')
             ai_on(c,provider=prov)
             ev(c,action='home')
+            ev(c,action='support:human')
             r=ev(c,'Quais dispositivos vocês atendem?')
         run(r)
         call=FakeAI.calls[-1]

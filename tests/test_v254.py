@@ -124,7 +124,7 @@ def test_ai_knowledge_has_hours_general_info_and_client_area():
         assert 'HORÁRIO DA EQUIPE HUMANA' in k and 'Sábado: 09h às 15h' in k and 'ONLINE' in k
         assert 'Área do Cliente' in k and 'SOBRE A SHELBY SYSTEMS' in k and 'R$ 45,00' in k and 'RENOVAÇÃO' in k and 'PAGAMENTO' in k
         prompt = support_ai.system_prompt(c, None, 'whatsapp')
-        assert 'Não encaminhe só porque o cliente insiste' in prompt and 'horário' in prompt
+        assert 'tente resolver' in prompt and 'HORÁRIO DA EQUIPE HUMANA' in prompt
 
 
 def test_ai_knowledge_offline_says_when_specialist_returns(monkeypatch):
@@ -185,6 +185,7 @@ def test_notice_format_is_short_and_readable():
         enable(c)
         ai_on(c)
         ev(c, action='home')
+        ev(c, action='support:human')
         r = ev(c, 'Meu aplicativo fecha sozinho quando abro os canais de esporte, o que faço?')
     run(r)
     FakeAI.answer = 'ENCAMINHAR_HUMANO'
@@ -224,11 +225,12 @@ def test_human_button_greets_and_insistence_without_details_does_not_escalate():
         assert ev(c, 'quero atendente') is None and not tickets(c)
 
 
-def test_typed_human_request_on_first_contact_gets_intro_not_menu():
+def test_typed_human_request_outside_support_gets_menu_not_ai():
     with db() as c:
         ai_on(c)
+        # Pedido digitado fora do Suporte não chama a IA: menu principal.
         assert ev(c, 'quero humano') is None
-        assert '*Shelby*' in texts(c)[-1] and 'Como posso ajudar' not in texts(c)[-1]
+        assert 'Como posso ajudar' in texts(c)[-1] and FakeAI.calls == []
 
 
 def test_ai_judged_handoff_escalates_immediately_and_min_attempts_configurable():
@@ -257,7 +259,7 @@ def test_default_instructions_migration_replaces_only_unedited():
     init_db()
     with db() as c:
         assert setting(c, 'support_ai_instructions') == support_ai.DEFAULT_INSTRUCTIONS
-        assert 'Não encaminhe só porque o cliente insiste' in support_ai.DEFAULT_INSTRUCTIONS
+        assert 'Só responda ENCAMINHAR_HUMANO' in support_ai.DEFAULT_INSTRUCTIONS
         c.execute('UPDATE settings SET value="Minhas regras" WHERE key="support_ai_instructions"')
     init_db()
     with db() as c:
@@ -267,11 +269,13 @@ def test_default_instructions_migration_replaces_only_unedited():
 
 # ------------------------------------------------------------------ IA para dúvidas gerais
 
-def test_general_questions_go_to_ai_on_first_contact_with_menu_suggestions():
+def test_general_questions_go_to_ai_only_via_support_with_menu_suggestions():
     with db() as c:
         ai_on(c)
         seed_plan(c)
         c.execute('UPDATE settings SET value="true" WHERE key="trials_enabled"')
+        assert ev(c, 'quanto custa o plano mensal') is None  # texto livre: menu, sem IA
+        ev(c, action='support:human')
         r = ev(c, 'quanto custa o plano mensal')
         assert r and r['support_ai']
     FakeAI.answer = 'O plano Start para 1 tela custa R$ 45,00 por 30 dias. Você também pode fazer um teste grátis antes de contratar.'
@@ -286,12 +290,13 @@ def test_client_suggestion_points_to_client_area_and_greetings_stay_menu():
     with db() as c:
         ai_on(c)
         client_customer(c)
+        ev(c, action='support:human')
         r = ev(c, 'Até quando vai a validade do meu plano?')
     FakeAI.answer = 'Seu plano vence em 31/12/2099. Você pode conferir na Área do Cliente.'
     run(r)
     with db() as c:
         opts = [o[0] for o in last(c)['options']]
-        assert 'client_area' in opts and 'trial_start' not in opts
+        assert 'ca_plan' in opts and 'trial_start' not in opts
         c.execute('DELETE FROM conversations')
         for greeting in ['boa noite pessoal', 'oi', 'Olá, tudo bem']:
             assert ev(c, greeting) is None and 'Como posso ajudar' in texts(c)[-1]
@@ -351,7 +356,7 @@ def test_client_area_without_saved_access_or_expired():
     with db() as c:
         client_customer(c, access='')
         ev(c, action='ca_access')
-        assert 'Não encontrei dados de acesso' in texts(c)[-1] and 'support:human' in [o[0] for o in last(c)['options']]
+        assert 'Não encontrei dados de acesso' in texts(c)[-1] and 'support' in [o[0] for o in last(c)['options']]
         c.execute('UPDATE customers SET expires="01/01/2020",access=?', (encrypt('Usuário: x'),))
         ev(c, action='ca_access')
         assert 'vencido' in texts(c)[-1] and 'Usuário: x' not in texts(c)[-1]

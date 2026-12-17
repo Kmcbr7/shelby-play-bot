@@ -86,10 +86,11 @@ def test_expired_trial_routes_to_contract_without_ai():
 def test_notification_and_no_media_outside_proof():
     with db() as c:
         c.execute("INSERT OR REPLACE INTO settings VALUES('admin_telegram_peer','123456')")
-        call(c,'no_store')
-        notification=c.execute('SELECT payload FROM outbox WHERE peer="123456"').fetchone()
-        assert notification and 'bot está pausado' in notification[0]
-        assert c.execute('SELECT paused FROM conversations').fetchone()[0]==1
+        _,p=call(c,'no_store')
+        # Botão de ajuda não chama IA nem humano: pede a descrição primeiro.
+        assert 'Descreva por texto' in p['text']
+        assert not c.execute('SELECT 1 FROM outbox WHERE peer="123456"').fetchone()
+        assert c.execute('SELECT paused FROM conversations').fetchone()[0]==0
 
 def test_unknown_prices_never_generate_zero_order():
     with db() as c:
@@ -118,7 +119,7 @@ def test_activation_catalog_dynamic_and_confirmation_flow():
         c.execute("INSERT INTO apps(name,price,validity,brands,instructions,active,license_type) VALUES('Gratis',0,'3 horas','','',1,'free')")
         aid=c.execute("SELECT id FROM apps WHERE name='Duplex Pro'").fetchone()[0]
         _,p=call(c,'apps')
-        assert [x[0] for x in p['options']]==[f'app:{aid}','support:human','home']
+        assert [x[0] for x in p['options']]==[f'app:{aid}','faq:apps','home']
         for action in ('apps_list','apps_owned','apps_recommend'):
             _,p=call(c,action)
             assert [x[0] for x in p['options']][0]==f'app:{aid}'
@@ -126,7 +127,7 @@ def test_activation_catalog_dynamic_and_confirmation_flow():
             assert not any('Oculto' in x[1] or 'Gratis' in x[1] for x in p['options'])
         _,p=call(c,f'app:{aid}')
         assert '12 meses' in p['text']
-        assert [x[0] for x in p['options']][:2]==['app_contract','apps_list']
+        assert [x[0] for x in p['options']][:3]==['app_contract','faq:app','apps_list']
         _,p=call(c,'app_contract')
         assert p is not None
 
@@ -164,7 +165,7 @@ def test_animated_welcome_only_on_opening_and_keeps_menu_and_trial_rules():
         payloads=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox ORDER BY id')]
         assert payloads[0]['media']=='welcome' and payloads[1]['options'][0][0]=='products'
         lines=payloads[1]['text'].splitlines()
-        assert lines[0].split(' ')[0] in ('☀️','🌤️','🌙') and lines[0].endswith('Teste!')
+        assert lines[0].split(' ')[0] in ('🌌','☀️','🌤️','🌙') and lines[0].endswith('Teste!')
         assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Systems.'
         # v2.5.4: uma linha de apresentação da Shelby Systems no lugar do botão "Conhecer".
         assert lines[2].startswith('📺') and lines[3]=='' and lines[4]=='Como posso ajudar?'

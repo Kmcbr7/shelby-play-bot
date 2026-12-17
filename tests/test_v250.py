@@ -82,7 +82,7 @@ def test_publish_segments_priority_and_rollback():
         v1 = studio.publish(c, 'admin', 'primeira')
         handle(c, ev('oi'))
     msg = outbox_texts()[-1]
-    assert re.match(r'(Bom dia|Boa tarde|Boa noite), cliente ativo Ana$', msg['text'])
+    assert re.match(r'(Boa madrugada|Bom dia|Boa tarde|Boa noite), cliente ativo Ana$', msg['text'])
     ids = [o[0] for o in msg['options']]
     assert 'support' not in ids and ['services', 'Meus serviços'] in msg['options']
     # Segmento "novo" cai para o canal (prioridade segmento > canal > todos).

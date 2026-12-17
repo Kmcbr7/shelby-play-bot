@@ -41,5 +41,7 @@ def clean():
         from app.hours import DEFAULT_JSON
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_hours_json",?)',(DEFAULT_JSON,))
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_min_attempts","2")')
+        from app.support_ai import DEFAULT_INSTRUCTIONS
+        c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_instructions",?)',(DEFAULT_INSTRUCTIONS,))
         c.execute("DELETE FROM settings WHERE key LIKE 'blocked_notice:%'")
     yield
