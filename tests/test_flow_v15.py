@@ -168,7 +168,7 @@ def test_animated_welcome_only_on_opening_and_keeps_menu_and_trial_rules():
         assert lines[0].split(' ')[0] in ('🌌','☀️','🌤️','🌙') and lines[0].endswith('Teste!')
         assert lines[1]=='🤖 Sou o Shelby, assistente virtual da Shelby Systems.'
         # v2.5.4: uma linha de apresentação da Shelby Systems no lugar do botão "Conhecer".
-        assert lines[2].startswith('📺') and lines[3]=='' and lines[4]=='Como posso ajudar?'
+        assert lines[2].startswith('🚀') and lines[3]=='' and lines[4]=='Como posso ajudar?'
         assert len(payloads[0]['media_id'])==32
         call(c,'about',channel='telegram',peer='12345');call(c,'home',channel='telegram',peer='12345');call(c,'home',channel='telegram',peer='12345')
         media=[json.loads(r[0]) for r in c.execute('SELECT payload FROM outbox') if json.loads(r[0]).get('media')]
