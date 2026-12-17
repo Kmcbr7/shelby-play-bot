@@ -55,8 +55,9 @@ def init_db():
         c.executescript(DELIVERY_SCHEMA)
         from .payments import SCHEMA as PAYMENT_SCHEMA
         c.executescript(PAYMENT_SCHEMA)
-        from .studio import SCHEMA as STUDIO_SCHEMA
+        from .studio import SCHEMA as STUDIO_SCHEMA, upgrade as studio_upgrade
         c.executescript(STUDIO_SCHEMA)
+        studio_upgrade(c)
         from .client_area import SCHEMA as CLIENT_SCHEMA, upgrade as client_upgrade
         c.executescript(CLIENT_SCHEMA)
         client_upgrade(c)

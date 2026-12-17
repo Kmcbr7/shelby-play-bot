@@ -41,7 +41,7 @@ _PLANS_BACK = ['plans', '↩️ Voltar aos planos']
 # quando a etapa não tem personalização publicada.
 STEPS = {
     'welcome': {'label': 'Boas-vindas / Menu principal', 'hideable': True,
-                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.\n\n{aviso_master}Como posso ajudar?',
+                'text': '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n🚀 Produtos, serviços e automações com IA em um só lugar — atendimento rápido, marketing e suporte profissional.\n\n{aviso_master}Como posso ajudar?',
                 'buttons': [['products', '🛍️ Produtos'], ['services', '💼 Serviços'], ['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']]},
     'products': {'label': 'Produtos', 'text': '🛍️ Produtos\nEscolha uma categoria:',
                  'buttons': [['apps', '📺 App TV'], ['modified_apps', '🛠️ Apps modificados'], ['ready_flows', '🔄 Fluxos prontos'], ['courses_ebooks', '🎓 Cursos e eBooks'], ['ai_prompts', '🤖 Prompts para IA'], ['scripts', '💻 Scripts'], _BACK]},
@@ -84,6 +84,36 @@ _preview: ContextVar = ContextVar('studio_preview', default=None)
 
 def init(c):
     c.executescript(SCHEMA)
+
+
+_OLD_WELCOME_PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
+_NEW_WELCOME_PITCH = '🚀 Produtos, serviços e automações com IA em um só lugar — atendimento rápido, marketing e suporte profissional.'
+_OLD_WELCOME_TEXTS = {
+    '{emoji_saudacao} {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n' + _OLD_WELCOME_PITCH + '\n\n{aviso_master}Como posso ajudar?',
+    '👋 {saudacao}, {nome}!\n🤖 Sou o Shelby, assistente virtual da Shelby Systems.\n' + _OLD_WELCOME_PITCH + '\n\n{aviso_master}Como posso ajudar?',
+}
+
+
+def upgrade(c):
+    """Atualiza só a boas-vindas padrão antiga já salva; texto personalizado fica intacto."""
+    try:
+        rows = c.execute('SELECT id,config FROM bot_studio_versions').fetchall()
+    except sqlite3.OperationalError:
+        return
+    for row in rows:
+        try:
+            config = json.loads(row['config'] or '{}')
+        except (TypeError, ValueError):
+            continue
+        welcome = (config.get('steps') or {}).get('welcome') or {}
+        changed = False
+        for data in welcome.values():
+            if isinstance(data, dict) and data.get('text') in _OLD_WELCOME_TEXTS:
+                data['text'] = data['text'].replace(_OLD_WELCOME_PITCH, _NEW_WELCOME_PITCH)
+                changed = True
+        if changed:
+            c.execute('UPDATE bot_studio_versions SET config=? WHERE id=?',
+                      (json.dumps(config, ensure_ascii=False), row['id']))
 
 
 # ------------------------------------------------------------------ versões
