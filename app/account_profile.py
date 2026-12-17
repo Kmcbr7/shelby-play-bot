@@ -9,7 +9,7 @@ from .security import verify_password,hash_password
 
 class ProfileEdit(BaseModel):
     name:str=Field(min_length=2,max_length=80)
-    avatar:str=Field(default='robot',pattern='^(robot|man|woman)$')
+    avatar:str=Field(default='homem1',pattern='^(homem1|mulher1|mulher2|homem2)$')
     email:str=Field(min_length=3,max_length=254)
     current_password:str=Field(default='',max_length=256)
 
@@ -24,7 +24,7 @@ def register(app,require_admin):
         with db() as c:
             a=c.execute('SELECT display_name,email,totp,avatar FROM admins WHERE id=?',(s['admin_id'],)).fetchone()
             if not a:raise HTTPException(401)
-            return JSONResponse({'name':a['display_name'],'email':a['email'],'role':'Master','two_factor_enabled':bool(a['totp']),'avatar':a['avatar'] or 'robot'},headers={'Cache-Control':'no-store'})
+            return JSONResponse({'name':a['display_name'],'email':a['email'],'role':'Master','two_factor_enabled':bool(a['totp']),'avatar':{'robot':'homem1','man':'homem1','woman':'mulher1'}.get(a['avatar'],a['avatar'] if a['avatar'] in {'homem1','mulher1','mulher2','homem2'} else 'homem1')},headers={'Cache-Control':'no-store'})
 
     @app.put('/api/profile')
     def edit_profile(body:ProfileEdit,s=Depends(require_admin)):

@@ -88,7 +88,7 @@ def init_db():
         for channel in ['whatsapp','telegram']:
             c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
         upgrades = {
-            'admins': [('display_name', "TEXT DEFAULT 'Administrador'"),('avatar', "TEXT DEFAULT 'robot'")],
+            'admins': [('display_name', "TEXT DEFAULT 'Administrador'"),('avatar', "TEXT DEFAULT 'homem1'")],
             'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
@@ -101,6 +101,13 @@ def init_db():
             for name, definition in fields:
                 if name not in existing:
                     c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
+        c.execute("""UPDATE admins SET avatar=CASE avatar
+            WHEN 'woman' THEN 'mulher1'
+            WHEN 'homem1' THEN 'homem1'
+            WHEN 'mulher1' THEN 'mulher1'
+            WHEN 'mulher2' THEN 'mulher2'
+            WHEN 'homem2' THEN 'homem2'
+            ELSE 'homem1' END""")
         if not setting(c, 'flow_v2_migrated'):
             c.execute("UPDATE plans SET tier=CASE WHEN devices=1 THEN 'Start' ELSE 'Premium' END WHERE service='Completo' AND tier='' ")
             for tier, devices in [('Start',1), ('Premium',1), ('Premium',2), ('Family',3), ('Family',4)]:
