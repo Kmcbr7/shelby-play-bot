@@ -26,8 +26,8 @@ def test_backend_traz_solicitacao_com_cliente_e_resumo():
 
 
 def test_assets_carregam_por_ultimo_e_mobile():
-    assert "notifications-pro.css?v=3.4.1" in HTML
-    assert "notifications-pro.js?v=3.4.0" in HTML
+    assert "notifications-pro.css?v=3.4.2" in HTML
+    assert "notifications-pro.js?v=3.4.1" in HTML
     assert "@media(max-width:700px)" in CSS and "z-index:201" in CSS
 
 
@@ -36,3 +36,16 @@ def test_lista_ancorada_topo_direita_sem_cortar():
     assert "top:88px;right:18px;left:auto" in CSS
     assert "top:84px;bottom:auto;right:12px;left:auto" in CSS
     assert "bottom:92px" not in CSS
+
+
+def test_painel_nao_e_aside_nem_herda_transform_da_sidebar():
+    # panel.css joga todo <aside> para fora da tela no celular
+    # (aside{transform:translateX(-100%)}); o sino nao pode ser aside
+    # nem ter transform/animacao que o desloque.
+    assert "createElement('div')" in JS
+    assert "createElement('aside')" not in JS
+    assert "transform:none!important" in CSS
+    assert "transition:none!important" in CSS
+    assert "translateY" not in CSS and "translateX" not in CSS
+    assert "width:min(380px,calc(100vw - 24px))" in CSS
+    assert "position:fixed;top:88px;right:18px;left:auto" in CSS
