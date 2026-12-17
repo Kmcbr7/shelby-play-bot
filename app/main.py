@@ -194,7 +194,10 @@ def logout(s=Depends(require_admin)):
 @app.get('/api/dashboard')
 def dashboard(s=Depends(require_admin)):
     with db() as c:
-        return {'customers':c.execute('SELECT count(*) FROM customers').fetchone()[0], 'clients':c.execute('SELECT count(*) FROM customers WHERE ever_client=1').fetchone()[0], 'review':c.execute('SELECT count(*) FROM orders WHERE status="review"').fetchone()[0], 'tickets':c.execute('SELECT count(*) FROM tickets WHERE status="open"').fetchone()[0], 'trials':c.execute('SELECT count(*) FROM trials').fetchone()[0], 'revenue':c.execute('SELECT coalesce(sum(amount),0) FROM orders WHERE status IN ("paid","fulfilled")').fetchone()[0], 'connections':[dict(r) for r in c.execute('SELECT channel,status,updated FROM connections')], 'delivery_errors':c.execute('SELECT count(*) FROM outbox WHERE status="failed"').fetchone()[0]}
+        from .master import master_customer_ids
+        masters=master_customer_ids(c)
+        rows=c.execute('SELECT id,ever_client FROM customers').fetchall()
+        return {'customers':sum(r['id'] not in masters for r in rows), 'clients':sum(r['id'] not in masters and r['ever_client'] for r in rows), 'review':c.execute('SELECT count(*) FROM orders WHERE status="review"').fetchone()[0], 'tickets':c.execute('SELECT count(*) FROM tickets WHERE status="open"').fetchone()[0], 'trials':c.execute('SELECT count(*) FROM trials').fetchone()[0], 'revenue':c.execute('SELECT coalesce(sum(amount),0) FROM orders WHERE status IN ("paid","fulfilled")').fetchone()[0], 'connections':[dict(r) for r in c.execute('SELECT channel,status,updated FROM connections')], 'delivery_errors':c.execute('SELECT count(*) FROM outbox WHERE status="failed"').fetchone()[0]}
 
 from .marketing import register as register_marketing, handle_optout
 from .panel_api import register
@@ -293,7 +296,8 @@ def update_app(app_id:int,body:AppEdit,s=Depends(require_admin)):
 class CustomerEdit(BaseModel):
     name: str = Field(min_length=1,max_length=100)
     phone: str = Field(pattern=r'^\d{10,15}$')
-    ever_client: bool = True
+    # Sem marcar que já comprou, cadastro manual nasce Interessado, não Cliente.
+    ever_client: bool = False
     plan: str = Field(default='',max_length=100)
     expires: str = Field(default='',max_length=100)
     devices: int = Field(default=1,ge=1,le=4)

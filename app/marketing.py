@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 from .db import db, audit
 from .panel_api import customer_status
 from .segmentation import parse_filters,matches
+from .master import master_customer_ids
 
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS marketing_campaigns(id INTEGER PRIMARY KEY,title TEXT NOT NULL,channel TEXT NOT NULL,audience TEXT NOT NULL,content TEXT NOT NULL,status TEXT DEFAULT 'draft',created REAL,updated REAL);
@@ -62,6 +63,8 @@ def audience_preview(c,channel,audience,filters=None):
     records=c.execute('''SELECT m.status,c.id,c.ever_client,c.expires,
         EXISTS(SELECT 1 FROM identities i WHERE i.customer_id=c.id AND i.channel=m.channel AND NOT EXISTS(SELECT 1 FROM marketing_suppressions s WHERE s.channel=i.channel AND s.peer=i.peer)) AS reachable
         FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.channel=?''',(channel,)).fetchall()
+    masters=master_customer_ids(c)
+    records=[r for r in records if r['id'] not in masters]
     authorized=[r for r in records if r['status']=='opted_in']
     wanted=parse_filters(filters)
     matching=[r for r in authorized if (audience=='all' or customer_status(r)==audience) and matches(c,r,wanted)]
@@ -99,7 +102,9 @@ def register(app,require_admin):
             term='%'+q.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
             query='SELECT m.*,c.name,c.phone FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE c.name LIKE ? ESCAPE "\\" OR c.phone LIKE ? ESCAPE "\\"'
             total=c.execute('SELECT count(*) FROM ('+query+')',(term,term)).fetchone()[0]
-            consents=[dict(r) for r in c.execute(query+' ORDER BY m.updated DESC LIMIT 25 OFFSET ?',(term,term,offset))]
+            masters=master_customer_ids(c)
+            consents=[dict(r) for r in c.execute(query+' ORDER BY m.updated DESC',(term,term)) if r['customer_id'] not in masters]
+            total=len(consents);consents=consents[offset:offset+25]
             return {'campaigns':items,'campaign_total':c.execute('SELECT count(*) FROM marketing_campaigns').fetchone()[0],'drafts':c.execute('SELECT count(*) FROM marketing_campaigns WHERE status="draft"').fetchone()[0],'consents':consents,'consent_total':total,'channels':{x:audience_preview(c,x,'all') for x in ['whatsapp','telegram']},'sending_enabled':True}
 
     @router.post('/campaigns')

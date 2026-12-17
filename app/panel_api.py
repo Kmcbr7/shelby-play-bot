@@ -11,6 +11,7 @@ from .db import db,audit
 from .flow import validity
 from .security import decrypt,encrypt
 from .segmentation import tags_for,labeled,TAG_LABELS
+from .master import master_customer_ids
 
 TZ=ZoneInfo('America/Sao_Paulo')
 TABLES={'customers','orders','plans','trials','apps','audit','tickets'}
@@ -49,11 +50,13 @@ def base(table):
     return 'SELECT * FROM '+table
 
 def decorate(table,rows,c=None):
+    masters=master_customer_ids(c) if table=='customers' and c is not None else set()
     result=[]
     for row in rows:
         r=plain(row)
         if table=='customers':
             r['customer_status']=customer_status(r)
+            r['is_master']=r['id'] in masters
             if c is not None:r['tags']=labeled(tags_for(c,r))
         if table=='tickets':
             state=json.loads(r.pop('conversation_state',None) or '{}')
@@ -97,7 +100,11 @@ def register(app,require_admin):
             # Lock before checking: a simultaneous promotion to client must not be hidden.
             c.execute('BEGIN IMMEDIATE')
             found=c.execute(f'SELECT id,ever_client,archived FROM customers WHERE id IN ({marks})',ids).fetchall()
-            if len(found)!=len(ids) or any((body['segment']!='all' and bool(r['ever_client'])!=(body['segment']=='clients')) or bool(r['archived'])==archived for r in found):
+            masters=master_customer_ids(c)
+            def wrong_segment(r):
+                if r['id'] in masters:return True
+                return body['segment']!='all' and bool(r['ever_client'])!=(body['segment']=='clients')
+            if len(found)!=len(ids) or any(wrong_segment(r) or bool(r['archived'])==archived for r in found):
                 raise HTTPException(409,'A lista mudou. Atualize a página e selecione os cadastros novamente')
             c.execute(f'UPDATE customers SET archived=? WHERE id IN ({marks})',[int(archived),*ids])
             if archived:
@@ -210,7 +217,8 @@ def register(app,require_admin):
     @router.get('/overview')
     def overview():
         with db() as c:
-            customers=[dict(r) for r in c.execute('SELECT id,name,email,phone,plan,expires,ever_client FROM customers WHERE archived=0 AND ever_client=1')]
+            masters=master_customer_ids(c)
+            customers=[dict(r) for r in c.execute('SELECT id,name,email,phone,plan,expires,ever_client FROM customers WHERE archived=0 AND ever_client=1') if r['id'] not in masters]
             today=datetime.now(TZ).replace(hour=0,minute=0,second=0,microsecond=0)
             begin=today-timedelta(days=29)
             series=[{'date':(begin+timedelta(days=i)).date().isoformat(),'amount':0} for i in range(30)]
@@ -237,11 +245,20 @@ def register(app,require_admin):
             conditions=[];params=[]
             counts=None
             if table=='customers':
-                # Padrão "all": todo cadastro aparece. Clientes x contatos é só filtro.
-                row=c.execute('SELECT coalesce(sum(archived=0),0),coalesce(sum(archived=0 AND ever_client=1),0),coalesce(sum(archived=0 AND ever_client=0),0),coalesce(sum(archived=1),0) FROM customers').fetchone()
-                counts={'all':row[0],'clients':row[1],'contacts':row[2],'archived':row[3]}
+                # Dono/Master (perfil) nunca aparece em Todos/Clientes/Interessados.
+                masters=master_customer_ids(c)
+                counts={'all':0,'clients':0,'contacts':0,'archived':0}
+                for r in c.execute('SELECT id,ever_client,archived FROM customers'):
+                    if r['id'] in masters:
+                        pass  # dono/Master: fora de todas as contagens
+                    elif r['archived']:counts['archived']+=1
+                    else:
+                        counts['all']+=1
+                        counts['clients' if r['ever_client'] else 'contacts']+=1
                 conditions.append('archived=?');params.append(int(status=='archived'))
-                if segment!='all':conditions.append('ever_client=?');params.append(int(segment=='clients'))
+                if masters:
+                    conditions.append('id NOT IN ('+','.join('?' for _ in masters)+')');params.extend(sorted(masters))
+                if segment in ('clients','contacts'):conditions.append('ever_client=?');params.append(int(segment=='clients'))
             if table in ['trials','orders']:
                 conditions.append('archived=?');params.append(int(status=='archived'))
             searches={'customers':['name','phone','email','plan'],'orders':['name','phone','service','id'],'trials':['name','phone','kind','id'],'plans':['tier','service','devices','days'],'apps':['name','brands'],'tickets':['name','phone','category','summary','id'],'audit':['actor','action','target']}
@@ -283,11 +300,13 @@ def register(app,require_admin):
         if len(q.strip())<2:return {'items':[]}
         term='%'+q.strip().replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
         with db() as c:
+            masters=master_customer_ids(c)
             results=[]
             for table,fields in [('customers',['name','phone','email']),('orders',['id','name','phone']),('trials',['id','name','phone'])]:
                 rows=c.execute('SELECT * FROM ('+base(table)+') WHERE '+' OR '.join('cast('+f+' as text) LIKE ? ESCAPE "\\"' for f in fields)+' ORDER BY id DESC LIMIT 8',[term]*len(fields)).fetchall()
                 for r in rows:
-                    results.append({'page':table,'id':r['id'],'title':r['name'] if table=='customers' else ('Pedido' if table=='orders' else 'Teste')+' #'+str(r['id']),'subtitle':('Cliente · ' if r['ever_client'] else 'Contato · ')+r['phone'] if table=='customers' else r['name']+' · '+r['status']})
+                    if (table=='customers' and r['id'] in masters) or (table in ('orders','trials') and r['customer_id'] in masters):continue
+                    results.append({'page':table,'id':r['id'],'title':r['name'] if table=='customers' else ('Pedido' if table=='orders' else 'Teste')+' #'+str(r['id']),'subtitle':('Cliente · ' if r['ever_client'] else 'Interessado · ')+r['phone'] if table=='customers' else r['name']+' · '+r['status']})
             return {'items':results}
 
     @router.get('/customer/{customer_id}')

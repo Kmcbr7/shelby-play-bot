@@ -9,6 +9,7 @@ from .db import db,audit
 from .instances import account
 from .panel_api import customer_status
 from .segmentation import parse_filters,matches
+from .master import master_customer_ids
 TZ=ZoneInfo('America/Sao_Paulo')
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS campaign_runs(campaign_id INTEGER PRIMARY KEY REFERENCES marketing_campaigns(id),account_id INTEGER REFERENCES service_accounts(id),start_at REAL,interval INTEGER,daily_limit INTEGER,hour_start INTEGER,hour_end INTEGER,weekdays TEXT,target TEXT,status TEXT,next_at REAL DEFAULT 0);
@@ -67,11 +68,12 @@ def recipients(c,campaign,acc,target,groups):
   rows=c.execute('SELECT * FROM marketing_groups WHERE account_id=? AND id IN ('+','.join('?' for _ in groups)+')',(acc['id'],*groups)).fetchall()
   if len(rows)!=len(set(groups)) or any(not r['available'] or not r['authorized'] for r in rows):raise HTTPException(409,'Um grupo não está disponível ou não tem autorização')
   return [{'peer':r['peer'],'customer_id':None,'group_id':r['id']} for r in rows]
+ masters=master_customer_ids(c)
  rows=c.execute('SELECT c.*,i.peer FROM marketing_consents m JOIN customers c ON c.id=m.customer_id JOIN identities i ON i.customer_id=c.id AND i.channel=m.channel WHERE m.channel=? AND m.status="opted_in" AND i.peer LIKE ?',(acc['channel'],'conn:'+str(acc['id'])+':%')).fetchall()
  result={}
  for r in rows:
   peer=r['peer'].split(':',2)[2]
-  if r['archived'] or r['blocked']:continue
+  if r['id'] in masters or r['archived'] or r['blocked']:continue
   if campaign['audience']!='all' and customer_status(r)!=campaign['audience']:continue
   if not matches(c,r,parse_filters(campaign['audience_filters'] if 'audience_filters' in campaign.keys() else None)):continue
   if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],peer,r['peer'])).fetchone():continue
@@ -121,7 +123,7 @@ def claim(c,id,now=None):
     g=c.execute('SELECT * FROM marketing_groups WHERE id=? AND account_id=?',(job['group_id'],id)).fetchone();valid=bool(g and g['authorized'] and g['available'])
    else:
     m=c.execute('SELECT m.status,c.* FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.customer_id=? AND m.channel=?',(job['customer_id'],run['channel'])).fetchone()
-    valid=bool(m and m['status']=='opted_in' and not m['archived'] and not m['blocked'] and (run['audience']=='all' or customer_status(m)==run['audience']) and matches(c,m,parse_filters(run['audience_filters'])))
+    valid=bool(m and job['customer_id'] not in master_customer_ids(c) and m['status']=='opted_in' and not m['archived'] and not m['blocked'] and (run['audience']=='all' or customer_status(m)==run['audience']) and matches(c,m,parse_filters(run['audience_filters'])))
     valid=valid and not c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(run['channel'],job['peer'],'conn:'+str(id)+':'+job['peer'])).fetchone()
    if not valid:c.execute('UPDATE marketing_deliveries SET status="skipped",error="Permissão ou disponibilidade alterada" WHERE id=?',(job['id'],));continue
    c.execute('UPDATE marketing_deliveries SET status="sending",started=? WHERE id=?',(now,job['id']))

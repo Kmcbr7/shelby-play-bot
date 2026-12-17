@@ -49,3 +49,31 @@ def is_master(c, event):
         peer = raw_peer(event['peer'])
         return bool(re.fullmatch(r'[1-9]\d{4,19}', peer) and peer in setting(c, 'master_telegram_ids').splitlines())
     return False
+
+
+def _digits(value):
+    return re.sub(r'\D', '', str(value or ''))
+
+def master_customer_ids(c):
+    """IDs de cadastros que são Master pelas listas salvas (WhatsApp/Telegram).
+
+    Classificação dinâmica: entrou na lista Master, sai de Clientes/Contatos;
+    saiu da lista, volta — sem apagar nem mover o cadastro/histórico.
+    Vale pela identidade cadastrada, mesmo com a Área Master desligada no bot.
+    """
+    phones={_digits(x) for x in setting(c,'master_whatsapp_phones').splitlines() if _digits(x)}
+    telegram={_digits(x) for x in setting(c,'master_telegram_ids').splitlines() if _digits(x)}
+    if not phones and not telegram:
+        return set()
+    ids=set()
+    columns={r[1] for r in c.execute('PRAGMA table_info(customers)')}
+    fields='id,phone'+(',contact_phone' if 'contact_phone' in columns else '')
+    for row in c.execute(f'SELECT {fields} FROM customers'):
+        values=[row['phone']]+([row['contact_phone']] if 'contact_phone' in columns else [])
+        if phones and any(_digits(v) in phones for v in values):
+            ids.add(row['id'])
+    for row in c.execute('SELECT channel,peer,customer_id FROM identities'):
+        peer=_digits(raw_peer(row['peer']))
+        if (row['channel']=='whatsapp' and peer in phones) or (row['channel']=='telegram' and peer in telegram):
+            ids.add(row['customer_id'])
+    return ids
