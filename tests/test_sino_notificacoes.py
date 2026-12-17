@@ -26,6 +26,13 @@ def test_backend_traz_solicitacao_com_cliente_e_resumo():
 
 
 def test_assets_carregam_por_ultimo_e_mobile():
-    assert "notifications-pro.css?v=3.4.0" in HTML
+    assert "notifications-pro.css?v=3.4.1" in HTML
     assert "notifications-pro.js?v=3.4.0" in HTML
     assert "@media(max-width:700px)" in CSS and "z-index:201" in CSS
+
+
+def test_lista_ancorada_topo_direita_sem_cortar():
+    assert "box-sizing:border-box" in CSS
+    assert "top:88px;right:18px;left:auto" in CSS
+    assert "top:84px;bottom:auto;right:12px;left:auto" in CSS
+    assert "bottom:92px" not in CSS
