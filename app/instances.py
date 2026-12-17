@@ -8,7 +8,7 @@ from .security import encrypt,decrypt
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS service_accounts(id INTEGER PRIMARY KEY,name TEXT,channel TEXT,purpose TEXT,enabled INTEGER DEFAULT 1,attendance INTEGER DEFAULT 0,marketing INTEGER DEFAULT 0,token TEXT DEFAULT '',status TEXT DEFAULT 'starting',qr TEXT DEFAULT '',qr_created REAL DEFAULT 0,identity TEXT DEFAULT '',detail TEXT DEFAULT '',updated REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS account_commands(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),action TEXT,status TEXT DEFAULT 'pending',created REAL,message TEXT DEFAULT '');
-CREATE TABLE IF NOT EXISTS marketing_groups(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),peer TEXT,name TEXT,available INTEGER DEFAULT 0,authorized INTEGER DEFAULT 0,source TEXT DEFAULT '',updated REAL,UNIQUE(account_id,peer));
+CREATE TABLE IF NOT EXISTS marketing_groups(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),peer TEXT,name TEXT,available INTEGER DEFAULT 0,authorized INTEGER DEFAULT 0,source TEXT DEFAULT '',updated REAL,kind TEXT DEFAULT 'group',UNIQUE(account_id,peer));
 '''
 def account(c,id):
  r=c.execute('SELECT * FROM service_accounts WHERE id=?',(id,)).fetchone()
@@ -49,6 +49,11 @@ def marketing_incoming(c,acc,event,peer):
  if text=='quero receber':
   if not c.execute('INSERT OR IGNORE INTO events VALUES(?,?)',(acc['channel'],data['event_id'])).rowcount:return True
   who=c.execute('SELECT customer_id FROM identities WHERE channel=? AND peer=?',(acc['channel'],peer)).fetchone()
+  if not who and acc['channel']=='telegram':
+   raw=peer.split(':',2)[2] if peer.startswith('conn:') else peer
+   cid=c.execute('INSERT INTO customers(phone,name) VALUES(?,?)',('tg:'+str(acc['id'])+':'+raw,(event.name or 'Cliente Telegram')[:100])).lastrowid
+   c.execute('INSERT OR IGNORE INTO identities VALUES(?,?,?)',(acc['channel'],peer,cid))
+   who={'customer_id':cid}
   if not who:
    reply('Para registrar sua autorização, compartilhe seu próprio contato pelo botão. Depois envie QUERO RECEBER para confirmar.',True)
   else:
@@ -179,7 +184,8 @@ def register(app,admin,worker):
    for item in items:
     peer=str(item.get('peer',''));valid=re.fullmatch(r'\d{5,30}(?:-\d+)?@g\.us',peer) if r['channel']=='whatsapp' else re.fullmatch(r'-\d{5,20}',peer)
     if not valid:continue
-    c.execute('INSERT INTO marketing_groups(account_id,peer,name,available,updated) VALUES(?,?,?,?,?) ON CONFLICT(account_id,peer) DO UPDATE SET name=excluded.name,available=excluded.available,updated=excluded.updated',(id,peer,str(item.get('name',peer))[:150],int(bool(item.get('available'))),time.time()))
+    kind=item.get('kind') if item.get('kind') in ('group','channel') else 'group'
+    c.execute('INSERT INTO marketing_groups(account_id,peer,name,available,updated,kind) VALUES(?,?,?,?,?,?) ON CONFLICT(account_id,peer) DO UPDATE SET name=excluded.name,available=excluded.available,updated=excluded.updated,kind=excluded.kind',(id,peer,str(item.get('name',peer))[:150],int(bool(item.get('available'))),time.time(),kind))
   return {'ok':True}
  @internal.get('/{id}/outbox')
  def outbox(id:int):

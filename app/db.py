@@ -72,8 +72,9 @@ def init_db():
         c.executescript(TUTORIAL_SCHEMA)
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
-        for _col in ("humanize","warmup","optout_guard"):
+        for _col in ("humanize","warmup","optout_guard","repeat_days","cycles"):
             if _col not in _runs:c.execute(f"ALTER TABLE campaign_runs ADD COLUMN {_col} INTEGER DEFAULT 0")
+        if "kind" not in {r["name"] for r in c.execute("PRAGMA table_info(marketing_groups)")} :c.execute("ALTER TABLE marketing_groups ADD COLUMN kind TEXT DEFAULT 'group'")
         if "marketing_since" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN marketing_since REAL DEFAULT 0")
         if "kind" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")}:c.execute("ALTER TABLE outbox ADD COLUMN kind TEXT DEFAULT 'attendance'")
         if "connection_id" not in {r["name"] for r in c.execute("PRAGMA table_info(outbox)")} :c.execute("ALTER TABLE outbox ADD COLUMN connection_id INTEGER DEFAULT 0")

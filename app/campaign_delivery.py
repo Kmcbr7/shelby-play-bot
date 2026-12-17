@@ -11,6 +11,23 @@ from .panel_api import customer_status
 from .segmentation import parse_filters,matches
 from .master import master_customer_ids
 TZ=ZoneInfo('America/Sao_Paulo')
+# Proteções reforçadas para grupos (anti-spam/anti-banimento): ritmo bem mais
+# lento que contatos, teto diário próprio menor e pausa longa entre campanhas
+# no mesmo grupo. Valem no servidor, mesmo se a tela pedir menos.
+GROUP_INTERVAL_MIN=300  # no mínimo 5 min entre postagens em grupos
+GROUP_DAILY_LIMIT=10    # no máximo 10 grupos por dia por conexão
+GROUP_COOLDOWN=72*3600  # mesmo grupo só recebe campanha a cada 72h
+GROUP_FOOTER='\n\nShelby Systems · Divulgação autorizada pelo administrador do grupo. Se não quiser mais divulgações aqui, o administrador pode enviar SAIR neste grupo.'
+CHANNEL_FOOTER='\n\nShelby Systems · Divulgação autorizada pelo administrador do canal.'
+# Piso de ritmo para contatos (WhatsApp e Telegram): nunca menos de 1 min
+# entre pessoas, mesmo se a tela pedir segundos. Loop/repetição da campanha
+# só a partir de 7 dias, para não cansar o público nem gerar denúncia.
+PEOPLE_INTERVAL_MIN=60
+REPEAT_MIN_DAYS=7
+def group_footer(row):
+ try:kind=row['kind']
+ except Exception:kind='group'
+ return CHANNEL_FOOTER if kind=='channel' else GROUP_FOOTER
 SCHEMA='''
 CREATE TABLE IF NOT EXISTS campaign_runs(campaign_id INTEGER PRIMARY KEY REFERENCES marketing_campaigns(id),account_id INTEGER REFERENCES service_accounts(id),start_at REAL,interval INTEGER,daily_limit INTEGER,hour_start INTEGER,hour_end INTEGER,weekdays TEXT,target TEXT,status TEXT,next_at REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS marketing_deliveries(id INTEGER PRIMARY KEY,campaign_id INTEGER REFERENCES marketing_campaigns(id),account_id INTEGER REFERENCES service_accounts(id),peer TEXT,customer_id INTEGER,group_id INTEGER,status TEXT DEFAULT 'pending',started REAL DEFAULT 0,sent REAL DEFAULT 0,error TEXT DEFAULT '',UNIQUE(campaign_id,peer));
@@ -19,12 +36,14 @@ CREATE TABLE IF NOT EXISTS marketing_account_clock(account_id INTEGER PRIMARY KE
 class Schedule(BaseModel):
  account_id:int=Field(gt=0)
  start_at:float=Field(default=0,ge=0)
- interval:int=Field(default=60,ge=30,le=86400)
+ interval:int=Field(default=90,ge=30,le=86400)
+ interval_minutes:float|None=Field(default=None,ge=0.5,le=1440)
+ repeat_days:int=Field(default=0,ge=0,le=365)
  daily_limit:int=Field(default=100,ge=1,le=1000)
  hour_start:int=Field(default=8,ge=0,le=23)
  hour_end:int=Field(default=20,ge=1,le=24)
  weekdays:list[int]=Field(default=[0,1,2,3,4,5],min_length=1,max_length=7)
- target:Literal['people','groups']='people'
+ target:Literal['people','groups','both']='people'
  groups:list[int]=Field(default=[],max_length=2000)
  humanize:bool=False
  warmup:bool=False
@@ -62,12 +81,29 @@ def optout_tripped(c,run):
  outs=c.execute(f'SELECT count(DISTINCT peer) FROM marketing_suppressions WHERE channel=? AND created>=? AND (peer IN ({marks}) OR peer IN ({marks}))',(channel,run['start_at'],*peers,*['conn:'+str(acc)+':'+p for p in peers])).fetchone()[0]
  return outs>=max(3,len(peers)*0.05)
 
-def recipients(c,campaign,acc,target,groups):
- if target=='groups':
-  if not groups:raise HTTPException(422,'Escolha ao menos um grupo autorizado')
-  rows=c.execute('SELECT * FROM marketing_groups WHERE account_id=? AND id IN ('+','.join('?' for _ in groups)+')',(acc['id'],*groups)).fetchall()
-  if len(rows)!=len(set(groups)) or any(not r['available'] or not r['authorized'] for r in rows):raise HTTPException(409,'Um grupo não está disponível ou não tem autorização')
-  return [{'peer':r['peer'],'customer_id':None,'group_id':r['id']} for r in rows]
+def group_problem(c,acc,row,now=None):
+ """Motivo pelo qual um grupo selecionado não pode receber agora (ou '')."""
+ now=now if now is not None else time.time()
+ if not row['available']:return 'não está mais disponível nesta conexão'
+ if not row['authorized']:return 'sem autorização registrada do administrador'
+ if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],row['peer'],'conn:'+str(acc['id'])+':'+row['peer'])).fetchone():return 'pediu para sair (SAIR) e está descadastrado'
+ recent=c.execute("SELECT max(sent) FROM marketing_deliveries WHERE group_id=? AND status='sent' AND sent>?",(row['id'],now-GROUP_COOLDOWN)).fetchone()[0]
+ if recent:return 'já recebeu campanha nas últimas 72h (pausa anti-spam)'
+ return ''
+
+def group_selection(c,acc,groups):
+ """Só os grupos escolhidos manualmente, conferidos um a um."""
+ if not groups:raise HTTPException(422,'Escolha ao menos um grupo')
+ rows=c.execute('SELECT * FROM marketing_groups WHERE account_id=? AND id IN ('+','.join('?' for _ in groups)+')',(acc['id'],*groups)).fetchall()
+ if len(rows)!=len(set(groups)):raise HTTPException(409,'Um grupo selecionado não pertence a esta conexão')
+ ok=[];problems=[]
+ for r in rows:
+  why=group_problem(c,acc,r)
+  if why:problems.append(r['name']+': '+why)
+  else:ok.append({'peer':r['peer'],'customer_id':None,'group_id':r['id']})
+ return ok,problems
+
+def people_recipients(c,campaign,acc):
  masters=master_customer_ids(c)
  rows=c.execute('SELECT c.*,i.peer FROM marketing_consents m JOIN customers c ON c.id=m.customer_id JOIN identities i ON i.customer_id=c.id AND i.channel=m.channel WHERE m.channel=? AND m.status="opted_in" AND i.peer LIKE ?',(acc['channel'],'conn:'+str(acc['id'])+':%')).fetchall()
  result={}
@@ -80,9 +116,33 @@ def recipients(c,campaign,acc,target,groups):
   result[r['id']]={'peer':peer,'customer_id':r['id'],'group_id':None}
  return list(result.values())
 
-def complete(c,cid):
+def recipients(c,campaign,acc,target,groups,strict=True):
+ """Contatos, grupos selecionados ou ambos. strict=False só para prévia."""
+ people=people_recipients(c,campaign,acc) if target in ('people','both') else []
+ chosen=[];problems=[]
+ if target in ('groups','both'):
+  chosen,problems=group_selection(c,acc,groups)
+  if problems and strict:raise HTTPException(409,'Grupo(s) fora do envio: '+'; '.join(problems))
+ result={x['peer']:x for x in people+chosen}
+ return {'targets':list(result.values()),'people':len(people),'groups':len(chosen),'problems':problems}
+
+def complete(c,cid,now=None):
+ now=now if now is not None else time.time()
  pending=c.execute('SELECT count(*) FROM marketing_deliveries WHERE campaign_id=? AND status IN ("pending","sending")',(cid,)).fetchone()[0]
  if not pending:
+  run=c.execute('SELECT * FROM campaign_runs WHERE campaign_id=?',(cid,)).fetchone()
+  repeat=int(run['repeat_days'] or 0) if run and 'repeat_days' in run.keys() else 0
+  if repeat>=REPEAT_MIN_DAYS and run['status']=='running':
+   # Loop: reagenda o próximo ciclo. Consentimento, SAIR, autorização e
+   # cooldown de grupo são revalidados no claim de cada envio do novo ciclo.
+   last_sent=c.execute("SELECT max(sent) FROM marketing_deliveries WHERE campaign_id=?",(cid,)).fetchone()[0] or 0
+   # Ciclo atrasado não reenvia no mesmo dia: pelo menos 3 dias após o
+   # último envio (cooldown de grupo de 72h continua valendo no claim).
+   nxt=max(now,run['start_at']+repeat*86400,last_sent+3*86400)
+   # Preserva sent: é o histórico que alimenta o cooldown de 72h do grupo.
+   c.execute("UPDATE marketing_deliveries SET status='pending',started=0,error='' WHERE campaign_id=? AND status IN ('sent','skipped')",(cid,))
+   c.execute('UPDATE campaign_runs SET start_at=?,next_at=?,cycles=COALESCE(cycles,0)+1 WHERE campaign_id=?',(nxt,nxt,cid))
+   audit(c,'sistema','campaign_loop_rescheduled',cid);return
   errors=c.execute('SELECT count(*) FROM marketing_deliveries WHERE campaign_id=? AND status IN ("failed","uncertain")',(cid,)).fetchone()[0]
   state='completed_errors' if errors else 'completed'
   c.execute('UPDATE campaign_runs SET status=? WHERE campaign_id=?',(state,cid));c.execute('UPDATE marketing_campaigns SET status=? WHERE id=?',(state,cid))
@@ -117,23 +177,27 @@ def claim(c,id,now=None):
   effective_interval=max(run['interval'],policy[1] or run['interval'])
   used=c.execute("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ('sending','sent','failed','uncertain')",(id,day_start)).fetchone()[0]
   if used>=effective_limit:continue
+  groups_today=c.execute("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND group_id IS NOT NULL AND started>=? AND status IN ('sending','sent','failed','uncertain')",(id,day_start)).fetchone()[0]
   for job in c.execute('SELECT * FROM marketing_deliveries WHERE campaign_id=? AND status="pending" ORDER BY id',(run['campaign_id'],)).fetchall():
    valid=True
    if job['group_id']:
-    g=c.execute('SELECT * FROM marketing_groups WHERE id=? AND account_id=?',(job['group_id'],id)).fetchone();valid=bool(g and g['authorized'] and g['available'])
+    if groups_today>=GROUP_DAILY_LIMIT:continue  # teto de grupos do dia: espera amanhã, contatos seguem
+    g=c.execute('SELECT * FROM marketing_groups WHERE id=? AND account_id=?',(job['group_id'],id)).fetchone()
+    valid=bool(g) and not group_problem(c,acc,g,now)
    else:
     m=c.execute('SELECT m.status,c.* FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.customer_id=? AND m.channel=?',(job['customer_id'],run['channel'])).fetchone()
     valid=bool(m and job['customer_id'] not in master_customer_ids(c) and m['status']=='opted_in' and not m['archived'] and not m['blocked'] and (run['audience']=='all' or customer_status(m)==run['audience']) and matches(c,m,parse_filters(run['audience_filters'])))
     valid=valid and not c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(run['channel'],job['peer'],'conn:'+str(id)+':'+job['peer'])).fetchone()
    if not valid:c.execute('UPDATE marketing_deliveries SET status="skipped",error="Permissão ou disponibilidade alterada" WHERE id=?',(job['id'],));continue
+   job_interval=max(effective_interval,GROUP_INTERVAL_MIN) if job['group_id'] else effective_interval
    c.execute('UPDATE marketing_deliveries SET status="sending",started=? WHERE id=?',(now,job['id']))
-   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+pace(run['interval'],run['humanize']),run['campaign_id']))
-   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+pace(effective_interval,run['humanize'])))
+   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+pace(job_interval,run['humanize']),run['campaign_id']))
+   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+pace(job_interval,run['humanize'])))
    name=''
    if job['customer_id']:
     row=c.execute('SELECT name FROM customers WHERE id=?',(job['customer_id'],)).fetchone();name=row['name'] if row else ''
    text=render(run['content'],name)
-   if not job['group_id']:text+='\n\nShelby Systems · Para deixar de receber promoções, envie SAIR.'
+   text+=(group_footer(g) if job['group_id'] else '\n\nShelby Systems · Para deixar de receber promoções, envie SAIR.')
    return {'id':job['id'],'peer':job['peer'],'payload':{'text':text,'options':[]}}
   complete(c,run['campaign_id'])
  return None
@@ -147,23 +211,30 @@ def register(app,admin,worker):
    if not r:raise HTTPException(404)
    acc=account(c,b.account_id)
    if acc['channel']!=r['channel']:raise HTTPException(409,'Canal diferente da campanha')
-   return {'eligible':len(recipients(c,r,acc,b.target,b.groups))}
+   found=recipients(c,r,acc,b.target,b.groups,strict=False)
+   return {'eligible':len(found['targets']),'people':found['people'],'groups':found['groups'],'problems':found['problems'],'group_protections':{'interval_min':GROUP_INTERVAL_MIN,'daily_limit':GROUP_DAILY_LIMIT,'cooldown_hours':GROUP_COOLDOWN//3600},'people_interval_min':PEOPLE_INTERVAL_MIN,'repeat_min_days':REPEAT_MIN_DAYS,'channel':acc['channel']}
  @ui.post('/campaigns/{cid}/schedule')
  def schedule(cid:int,b:Schedule,s=Depends(admin)):
   if not b.confirmed:raise HTTPException(422,'Confirme a prévia e a autorização do público')
   if b.hour_end<=b.hour_start or any(x<0 or x>6 for x in b.weekdays):raise HTTPException(422,'Horários ou dias inválidos')
+  if b.repeat_days and b.repeat_days<REPEAT_MIN_DAYS:raise HTTPException(422,'Loop só a partir de 7 dias entre ciclos, para não cansar o público')
   with db() as c:
    c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT * FROM marketing_campaigns WHERE id=?',(cid,)).fetchone()
    if not r or r['status']!='draft':raise HTTPException(409,'Apenas rascunhos podem iniciar um novo envio')
    acc=account(c,b.account_id)
    if acc['channel']!=r['channel'] or acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
    if not acc['enabled'] or not acc['marketing']:raise HTTPException(409,'Ative Marketing nesta conta em Bots e serviços')
-   targets=recipients(c,r,acc,b.target,b.groups)
+   found=recipients(c,r,acc,b.target,b.groups);targets=found['targets']
    if not targets:raise HTTPException(409,'Nenhum destinatário autorizado nesta conexão')
-   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status,humanize,warmup,optout_guard) VALUES(?,?,?,?,?,?,?,?,?,"running",?,?,?)',(cid,acc['id'],b.start_at or time.time(),b.interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target,int(b.humanize),int(b.warmup),int(b.optout_guard)))
+   # Com grupos no destino, as proteções não são opcionais.
+   with_groups=b.target in ('groups','both')
+   humanize=b.humanize or with_groups;warmup=b.warmup or with_groups;optout_guard=b.optout_guard or with_groups
+   asked=int(round(b.interval_minutes*60)) if b.interval_minutes is not None else b.interval
+   interval=max(asked,GROUP_INTERVAL_MIN) if b.target=='groups' else max(asked,PEOPLE_INTERVAL_MIN)
+   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status,humanize,warmup,optout_guard,repeat_days) VALUES(?,?,?,?,?,?,?,?,?,"running",?,?,?,?)',(cid,acc['id'],b.start_at or time.time(),interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target,int(humanize),int(warmup),int(optout_guard),b.repeat_days))
    c.executemany('INSERT INTO marketing_deliveries(campaign_id,account_id,peer,customer_id,group_id) VALUES(?,?,?,?,?)',[(cid,acc['id'],x['peer'],x['customer_id'],x['group_id']) for x in targets])
    c.execute('UPDATE marketing_campaigns SET status="running",updated=? WHERE id=?',(time.time(),cid));audit(c,str(s['admin_id']),'campaign_scheduled',cid)
-   return {'ok':True,'recipients':len(targets)}
+   return {'ok':True,'recipients':len(targets),'people':found['people'],'groups':found['groups'],'interval':interval,'repeat_days':b.repeat_days,'channel':acc['channel']}
  @ui.get('/campaigns/{cid}/report')
  def report(cid:int):
   with db() as c:
