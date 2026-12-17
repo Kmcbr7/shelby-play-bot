@@ -57,7 +57,7 @@ body:not(.login) #toast{
   }
 }
 
-/* Aviso no topo, abaixo do cabeçalho, e avatar com robô Shelby. */
+/* Aviso no topo, abaixo do cabeçalho, e avatar premium do perfil. */
 body:not(.login) #toast{
   top:92px!important;bottom:auto!important;right:24px!important;left:auto!important;
   max-width:min(420px,calc(100vw - 32px))!important;text-align:center!important;line-height:1.35!important;
@@ -65,8 +65,6 @@ body:not(.login) #toast{
 body:not(.login) .header-user-icon,
 body:not(.login) #sidebar .avatar{
   font-size:0!important;color:transparent!important;overflow:hidden!important;
-  background-image:url('/static/shelby-play/login-robo.webp?v=6.3.0')!important;
-  background-size:185% auto!important;background-position:50% 8%!important;background-repeat:no-repeat!important;
   background-color:#071a3a!important;border:1.5px solid #e8c36b!important;
   box-shadow:0 0 0 2px rgba(232,195,107,.16),0 6px 18px rgba(0,0,0,.35)!important;
 }
@@ -74,20 +72,20 @@ body:not(.login) #sidebar .avatar{
   body:not(.login) #toast{top:84px!important;left:14px!important;right:14px!important;max-width:none!important}
 }
 
-/* Avatar escolhido no perfil: robô, homenzinho ou mulherzinha. */
+/* Avatar premium escolhido no perfil: dois homens e duas mulheres. */
 body:not(.login) .header-user-icon,body:not(.login) #sidebar .avatar{
   display:grid!important;place-items:center!important;padding:0!important;
   background-image:none!important;background-color:#071a3a!important;
 }
-body:not(.login) .header-user-icon svg,body:not(.login) #sidebar .avatar svg,
-.avatar-choice svg,.profile-avatar-large svg{width:100%;height:100%;display:block}
-.avatar-robot{display:block;width:100%;height:100%;background:url('/static/shelby-play/login-robo.webp?v=6.3.0') 42% 0%/132% auto no-repeat}
+.avatar-photo{width:100%;height:100%;display:block;object-fit:cover;border-radius:50%}
 .avatar-picker{border:1px solid rgba(143,180,216,.25);border-radius:14px;padding:14px;margin:0 0 16px}
 .avatar-picker legend{padding:0 6px;color:#dbeafe;font-weight:600}
-.avatar-options{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.avatar-options{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 .avatar-option{display:grid;justify-items:center;gap:7px;cursor:pointer;text-align:center}
 .avatar-option input{position:absolute;opacity:0}
-.avatar-choice{width:64px;height:64px;border-radius:50%;overflow:hidden;border:2px solid rgba(143,180,216,.35);background:#071a3a;transition:.15s}
+.avatar-choice{width:min(76px,100%);aspect-ratio:1;border-radius:50%;overflow:hidden;border:2px solid rgba(143,180,216,.35);background:#071a3a;transition:.15s}
 .avatar-option:has(input:checked) .avatar-choice{border-color:#e8c36b;box-shadow:0 0 0 3px rgba(232,195,107,.2)}
 .avatar-option:has(input:focus-visible) .avatar-choice{outline:2px solid #42d9f2;outline-offset:2px}
 .profile-avatar-large{overflow:hidden;border:2px solid #e8c36b!important;background:#071a3a!important}
+
+@media(max-width:520px){.avatar-options{grid-template-columns:repeat(2,1fr);gap:14px 10px}.avatar-choice{width:82px}}
