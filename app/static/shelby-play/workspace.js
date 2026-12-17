@@ -7,7 +7,7 @@ const uiNames={not_generated:'Não gerado · disponível',skipped:'Ignorado',act
 const chip=(value,label)=>`<span class="ui-chip ${['active','generated','connected','fulfilled','free'].includes(value)?'positive':['expired','failed','error'].includes(value)?'negative':['human','review','reserved','requesting','unknown'].includes(value)?'attention':''}">${esc(label||uiNames[value]||statusNames[value]||value)}</span>`;
 let viewQuery='',viewStatus='',viewStart='',viewEnd='',viewOffset=0,viewTotal=0,viewToken=0,selectedTicket=null,notifyItems=[],notifyTimer,searchTimer,filterTimer;
 const LIMIT=25;
-let customerSegment='clients';
+let customerSegment='all';let customerCounts=null;
 let rowSelection=new Set();
 const legacyNavigate=navigate,legacySettings=settings,legacyModal=modal;
 function surfaceEmpty(title,note){return `<div class="ui-empty">${svg(pageIcons[page])}<h3>${esc(title)}</h3><p>${esc(note)}</p></div>`;}
@@ -36,7 +36,7 @@ function filterControl(){return `<div class="ui-filter-row"><label class="ui-sea
 tablePage=async function(){
  if(page==='marketing'){await marketingPage();return;}
  if(page==='services'){await servicesPage();return;}
- $('#content').innerHTML=`${page==='customers'?`<div class="ui-tabs" role="tablist" aria-label="Tipo de relacionamento"><button type="button" role="tab" data-customer-segment="clients" aria-selected="${customerSegment==='clients'}" class="${customerSegment==='clients'?'selected':''}">Clientes</button><button type="button" role="tab" data-customer-segment="contacts" aria-selected="${customerSegment==='contacts'}" class="${customerSegment==='contacts'?'selected':''}">Contatos / interessados</button></div><p class="ui-muted">${customerSegment==='clients'?'Clientes atuais e antigos. Conversas e testes gratuitos ficam em Contatos / interessados.':'Pessoas que interagiram ou fizeram teste, sem contratação registrada. O histórico de testes permanece preservado.'}</p>`:''}${filterControl()}<div id="list" aria-live="polite"><div class="ui-loading">Carregando registros…</div></div><div id="ui-pagination"></div><div id="ui-page-note"></div>`;
+ $('#content').innerHTML=`${page==='customers'?`<div class="ui-tabs" role="tablist" aria-label="Tipo de relacionamento">${[['all','Todos'],['clients','Clientes'],['contacts','Contatos / interessados']].map(([v,l])=>`<button type="button" role="tab" data-customer-segment="${v}" aria-selected="${customerSegment===v}" class="${customerSegment===v?'selected':''}">${l}${customerCounts?` (${customerCounts[v]})`:''}</button>`).join('')}</div><p class="ui-muted">${customerSegment==='all'?'Todos os cadastros: clientes e contatos/interessados juntos. Ninguém fica escondido.':customerSegment==='clients'?'Só quem já é ou já foi cliente. Os demais ficam em Contatos / interessados — ou veja tudo em Todos.':'Pessoas que interagiram ou fizeram teste, sem contratação registrada. O histórico de testes permanece preservado.'}</p>`:''}${filterControl()}<div id="list" aria-live="polite"><div class="ui-loading">Carregando registros…</div></div><div id="ui-pagination"></div><div id="ui-page-note"></div>`;
  $('#search').oninput=()=>{clearTimeout(filterTimer);filterTimer=setTimeout(()=>{viewQuery=$('#search').value;viewOffset=0;loadRows();},250);};
  const status=$('#status-filter');if(status)status.onchange=()=>{viewStatus=status.value;viewOffset=0;loadRows();};
  for(const [id,key] of [['filter-start','start'],['filter-end','end']]){const el=$('#'+id);if(el)el.onchange=()=>{if(key==='start')viewStart=el.value;else viewEnd=el.value;viewOffset=0;loadRows();};}
@@ -46,7 +46,7 @@ async function loadRows(){
  rowSelection.clear();updateRowSelection();$('#list')?.setAttribute('inert','');
  const token=++viewToken;const current=page;
  try{const query=new URLSearchParams({q:viewQuery,status:viewStatus,start:viewStart,end:viewEnd,offset:viewOffset,limit:LIMIT,segment:customerSegment});const r=await api('/api/ui/list/'+page+'?'+query);
- if(current!==page||token!==viewToken)return;rowSelection.clear();$('#list').removeAttribute('inert');if(!r.items.length&&r.total&&viewOffset>=r.total){viewOffset=Math.floor((r.total-1)/LIMIT)*LIMIT;return loadRows();}rows=r.items;viewTotal=r.total;renderRows('');
+ if(current!==page||token!==viewToken)return;rowSelection.clear();$('#list').removeAttribute('inert');if(!r.items.length&&r.total&&viewOffset>=r.total){viewOffset=Math.floor((r.total-1)/LIMIT)*LIMIT;return loadRows();}rows=r.items;viewTotal=r.total;if(page==='customers'&&r.counts){customerCounts=r.counts;document.querySelectorAll('[data-customer-segment]').forEach(b=>{const l={all:'Todos',clients:'Clientes',contacts:'Contatos / interessados'}[b.dataset.customerSegment];b.textContent=`${l} (${customerCounts[b.dataset.customerSegment]})`;});}renderRows('');
  $('#ui-pagination').innerHTML=`<span>${r.total?viewOffset+1:0}–${Math.min(viewOffset+LIMIT,r.total)} de ${r.total} registros</span><div><button id="prev-page" ${viewOffset===0?'disabled':''}>← Anterior</button><button id="next-page" ${viewOffset+LIMIT>=r.total?'disabled':''}>Próxima →</button></div>`;
  $('#prev-page').onclick=()=>{viewOffset=Math.max(0,viewOffset-LIMIT);loadRows();};$('#next-page').onclick=()=>{viewOffset+=LIMIT;loadRows();};
  const notes={plans:'Preços ainda não definidos permanecem indisponíveis. Editar valores não altera pedidos existentes.',trials:'Teste permitido uma única vez por novo cliente. Clientes atuais, antigos ou com teste anterior permanecem bloqueados.',apps:'A licença do aplicativo é separada do serviço de conteúdo.',orders:'Comprovante recebido não confirma o dinheiro na conta. Confira o Pix antes de aprovar.'};$('#ui-page-note').innerHTML=notes[page]?`<p class="ui-footnote">${svg('shield')}${notes[page]}</p>`:'';
@@ -195,7 +195,7 @@ function updateRowSelection(){
 function confirmBulkSelection(){
  const ids=[...rowSelection],segment=customerSegment,archived=viewStatus!=='archived',table=page;
  if(!ids.length)return;
- const noun=table==='orders'?'pedido(s)':segment==='contacts'?'contato(s)':'cliente(s)';
+ const noun=table==='orders'?'pedido(s)':segment==='contacts'?'contato(s)':segment==='clients'?'cliente(s)':'cadastro(s)';
  openDrawer(archived?'Excluir selecionados da lista':'Restaurar selecionados',`<p>${archived?'Excluir da lista':'Restaurar'} <strong>${ids.length} ${noun}</strong> selecionado(s) nesta página?</p><p>O histórico de testes e pedidos será preservado. Esta ação não libera outro teste gratuito.</p>${archived?(table==='orders'?'<p>Você poderá restaurar pelo filtro “Excluídos da lista”. O status, os pagamentos e os comprovantes permanecem no histórico.</p>':'<p>Você poderá restaurar pelo filtro “Excluídos da lista”. As permissões de marketing dos selecionados serão desativadas.</p>'):(table==='orders'?'<p>O pedido voltará à lista com o mesmo status.</p>':'<p>A restauração não reativa permissões de marketing.</p>')}<ul>${rows.filter(r=>ids.includes(r.id)).map(r=>`<li>${esc(r.name||'Cadastro')} · #${r.id}</li>`).join('')}</ul><p id="customer-bulk-error" role="alert"></p><div class="ui-heading-actions"><button id="customer-bulk-cancel">Cancelar</button><button id="customer-bulk-confirm" class="gold">Confirmar ${archived?'exclusão da lista':'restauração'}</button></div>`);
  $('#customer-bulk-cancel').onclick=closeDrawer;
  $('#customer-bulk-confirm').onclick=async()=>{
@@ -205,3 +205,9 @@ function confirmBulkSelection(){
   finally{confirm.disabled=false;}
  };
 }
+/* Novo cadastro sempre visível: volta para Todos e limpa filtros que escondiam. */
+const legacyEditCustomer=edit;
+edit=function(kind,id){
+ if(kind==='customers'&&!id){customerSegment='all';viewQuery='';viewStatus='';viewOffset=0;if(typeof segCustomerTag!=='undefined')segCustomerTag='';}
+ return legacyEditCustomer(kind,id);
+};
