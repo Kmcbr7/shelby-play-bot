@@ -1,13 +1,14 @@
 /* SHELBY SYSTEMS — sino de notificações premium */
 .sino-backdrop{position:fixed;inset:0;background:rgba(3,10,24,.55);backdrop-filter:blur(3px);z-index:200}
-.sino-panel{position:fixed;top:88px;right:18px;width:min(400px,calc(100vw - 24px));max-height:min(640px,calc(100dvh - 110px));overflow:auto;z-index:201;background:linear-gradient(160deg,rgba(18,42,78,.97),rgba(7,22,45,.98));border:1px solid rgba(232,195,107,.35);border-radius:20px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#eaf2ff;animation:sino-in .18s ease}
+.sino-panel{box-sizing:border-box;position:fixed;top:88px;right:18px;left:auto;width:min(400px,calc(100vw - 24px));transform-origin:top right;max-height:min(640px,calc(100dvh - 110px));overflow:visible;z-index:201;background:linear-gradient(160deg,rgba(18,42,78,.97),rgba(7,22,45,.98));border:1px solid rgba(232,195,107,.35);border-radius:20px;padding:18px;box-shadow:0 24px 60px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.08);color:#eaf2ff;animation:sino-in .18s ease}
+.sino-panel::before{content:'';position:absolute;top:-7px;right:34px;width:14px;height:14px;transform:rotate(45deg);background:rgba(18,42,78,.97);border-left:1px solid rgba(232,195,107,.35);border-top:1px solid rgba(232,195,107,.35)}
 @keyframes sino-in{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
 .sino-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .sino-head h3{margin:0;font-size:17px;letter-spacing:.02em}
 .sino-head small{color:#9db8d9;font-size:12px}
 #sino-close{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);color:#eaf2ff;width:34px;height:34px;border-radius:10px;font-size:18px;cursor:pointer;flex:none}
 .sino-read-all{margin:12px 0 4px;background:transparent;border:1px solid rgba(232,195,107,.45);color:#e8c36b;border-radius:999px;padding:7px 14px;font-size:12px;cursor:pointer}
-.sino-list{display:flex;flex-direction:column}
+.sino-list{display:flex;flex-direction:column;overflow-y:auto;max-height:calc(min(640px,100dvh - 110px) - 120px)}
 .sino-item{display:flex;gap:12px;align-items:flex-start;width:100%;text-align:left;background:transparent;border:0;border-top:1px solid rgba(120,160,210,.18);padding:14px 6px;color:#eaf2ff;cursor:pointer;border-radius:12px}
 .sino-item:hover{background:rgba(90,150,230,.10)}
 .sino-item.unread{background:rgba(232,195,107,.07)}
@@ -19,4 +20,4 @@
 .sino-when i{width:8px;height:8px;border-radius:50%;background:#e8c36b;box-shadow:0 0 8px #e8c36b}
 .sino-empty{display:flex;flex-direction:column;gap:4px;align-items:center;text-align:center;padding:30px 12px;color:#a9c2e2}
 .sino-empty strong{color:#eaf2ff;font-size:14px}
-@media(max-width:700px){.sino-panel{top:auto;bottom:92px;right:12px;left:12px;width:auto;max-height:calc(100dvh - 190px)}}
+@media(max-width:700px){.sino-panel{top:84px;bottom:auto;right:12px;left:auto;width:min(380px,calc(100vw - 24px));max-height:calc(100dvh - 190px)}.sino-panel::before{right:52px}}
