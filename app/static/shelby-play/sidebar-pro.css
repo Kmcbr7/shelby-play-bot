@@ -1,0 +1,45 @@
+/* Topo da sidebar Shelby Systems: robô atual do login, integrado ao fundo.
+   Carregado depois de workspace.css/header/banner/tutorials; não altera itens do menu. */
+body:not(.login) #sidebar .brand{
+  height:auto!important;min-height:0!important;max-height:none!important;
+  display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;
+  gap:8px!important;margin:0 0 16px!important;padding:16px 10px 18px!important;width:100%!important;
+  overflow:visible!important;text-align:center!important;text-decoration:none!important;
+  background:radial-gradient(190px 130px at 50% 38%,rgba(66,217,242,.14),transparent 70%),radial-gradient(150px 90px at 50% 88%,rgba(232,195,107,.10),transparent 72%)!important;
+  border-bottom:1px solid rgba(143,180,216,.16)!important;border-radius:0!important;
+}
+body:not(.login) #sidebar .brand .brand-image{
+  width:112px!important;max-width:112px!important;height:auto!important;max-height:118px!important;
+  flex:0 0 auto!important;object-fit:contain!important;object-position:center!important;
+  background:transparent!important;border:0!important;border-radius:0!important;
+  filter:drop-shadow(0 10px 18px rgba(24,151,255,.28))!important;
+}
+body:not(.login) #sidebar .brand .brand-wordmark{
+  display:block!important;margin:0!important;color:#eef7ff!important;
+  font-family:Inter,"Segoe UI",Arial,sans-serif!important;font-style:normal!important;font-size:15px!important;font-weight:800!important;line-height:1.2!important;letter-spacing:2.4px!important;white-space:nowrap!important;
+}
+body:not(.login) #sidebar .brand .brand-wordmark span{color:#e8c36b!important}
+body:not(.login) #sidebar .brand .brand-wordmark small{
+  display:block!important;margin-top:4px!important;color:#8fb4d8!important;
+  font-size:8.5px!important;font-weight:600!important;line-height:1.2!important;letter-spacing:3.2px!important;
+}
+body:not(.login) #sidebar>.nav-label{margin-top:0!important}
+@media(max-width:700px){
+  body:not(.login) #sidebar .brand{padding:12px 10px 16px!important;margin-bottom:14px!important}
+  body:not(.login) #sidebar .brand .brand-image{width:104px!important;max-width:104px!important;max-height:110px!important}
+}
+@media(prefers-reduced-motion:reduce){body:not(.login) #sidebar .brand .brand-image{filter:none!important}}
+
+/* Menu agrupado: poucos itens principais, resto em grupos recolhíveis. */
+body:not(.login) #sidebar nav .nav-group{margin-top:6px}
+body:not(.login) #sidebar nav .nav-group-toggle{
+  display:flex!important;align-items:center!important;gap:13px!important;width:100%!important;
+  text-align:left!important;border:0!important;background:transparent!important;color:#8fb4d8!important;
+  margin:4px 0!important;padding:12px 16px!important;font-size:14px!important;font-weight:600!important;cursor:pointer!important;
+}
+body:not(.login) #sidebar nav .nav-group-toggle:hover{background:#182840!important;color:#fff!important}
+body:not(.login) #sidebar nav .nav-group-toggle .nav-group-chevron{margin-left:auto;font-size:12px;transition:transform .18s}
+body:not(.login) #sidebar nav .nav-group.open .nav-group-chevron{transform:rotate(180deg)}
+body:not(.login) #sidebar nav .nav-group-items{margin:0 0 4px 18px;padding-left:10px;border-left:1px solid rgba(143,180,216,.18)}
+body:not(.login) #sidebar nav .nav-group-items button{padding:10px 12px!important;font-size:13.5px!important}
+body:not(.login) #sidebar nav .nav-group-items[hidden]{display:none!important}
