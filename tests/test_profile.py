@@ -48,3 +48,11 @@ def test_profile_email_collision_and_extra_id_cannot_update_other_admin():
         assert client.put('/api/profile',json={'name':'Nome próprio','email':'other@example.com','current_password':'test-password-ui'}).status_code==409
         assert client.put('/api/profile',json={'id':other,'name':'Nome próprio','email':'ui@example.com'}).status_code==200
         with db() as c:assert c.execute('SELECT display_name FROM admins WHERE id=?',(other,)).fetchone()[0]=='Outro administrador'
+
+
+def test_profile_avatar_choice_is_saved():
+    with admin() as client:
+        assert client.get('/api/profile').json()['avatar']=='robot'
+        assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':'woman'}).status_code==200
+        assert client.get('/api/profile').json()['avatar']=='woman'
+        assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':'emoji'}).status_code==422
