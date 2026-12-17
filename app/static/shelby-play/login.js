@@ -131,14 +131,14 @@
 
   function clearError() {
     errorBox.textContent = '';
-    [email, password, otp].forEach((field) => field.removeAttribute('aria-invalid'));
+    [email, password, otp].filter(Boolean).forEach((field) => field.removeAttribute('aria-invalid'));
   }
 
-  [email, password, otp].forEach((field) => {
+  [email, password, otp].filter(Boolean).forEach((field) => {
     field.addEventListener('input', () => field.removeAttribute('aria-invalid'));
   });
 
-  details2fa.addEventListener('toggle', () => {
+  if (details2fa && otp) details2fa.addEventListener('toggle', () => {
     if (details2fa.open) otp.focus();
   });
 
@@ -167,7 +167,7 @@
       showError('Informe sua senha.', password);
       return;
     }
-    if (otp.value && !/^\d{6}$/.test(otp.value.trim())) {
+    if (otp && otp.value && !/^\d{6}$/.test(otp.value.trim())) {
       details2fa.open = true;
       showError('O código do autenticador deve ter 6 números.', otp);
       return;
@@ -188,7 +188,7 @@
         body: JSON.stringify({
           email: emailValue,
           password: password.value,
-          otp: otp.value.trim(),
+          otp: otp ? otp.value.trim() : '',
         }),
         signal: controller.signal,
       });
