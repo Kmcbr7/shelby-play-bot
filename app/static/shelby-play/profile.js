@@ -1,19 +1,25 @@
 /* Perfil pessoal e contatos Master, separados da gestão de clientes. */
+const avatarIcons={
+ man:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#0b1c34"/><path d="M12 56c2-12 10-18 20-18s18 6 20 18" fill="#2563eb"/><path d="M26 40h12l-6 8z" fill="#dbeafe"/><circle cx="32" cy="25" r="12" fill="#f2c49b"/><path d="M20 24c0-9 5-14 12-14s12 5 12 14c-3-6-7-8-12-8s-9 2-12 8z" fill="#172554"/><circle cx="27" cy="26" r="1.6" fill="#172554"/><circle cx="37" cy="26" r="1.6" fill="#172554"/><path d="M27 32c3 2 7 2 10 0" stroke="#9a3412" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
+ woman:'<svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="#0b1c34"/><path d="M17 52c-4-20 1-38 15-38s19 18 15 38l-8-4c2-13 0-24-7-24s-9 11-7 24z" fill="#3b1d4d"/><path d="M13 56c2-11 9-17 19-17s17 6 19 17" fill="#db2777"/><circle cx="32" cy="25" r="11" fill="#f2c49b"/><path d="M21 24c1-8 5-12 11-12s10 4 11 12c-3-5-6-7-11-7s-8 2-11 7z" fill="#3b1d4d"/><circle cx="27" cy="26" r="1.6" fill="#172554"/><circle cx="37" cy="26" r="1.6" fill="#172554"/><path d="M27 32c3 2 7 2 10 0" stroke="#be185d" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="21" cy="31" r="1.8" fill="#f0c567"/><circle cx="43" cy="31" r="1.8" fill="#f0c567"/></svg>'
+};
+function avatarMarkup(kind){return kind==='robot'?'<span class="avatar-robot" aria-hidden="true"></span>':(avatarIcons[kind]||avatarIcons.man);}
+function applyAvatar(kind){
+ document.querySelectorAll('.header-user-icon,.sidebar-foot .avatar').forEach(el=>{el.dataset.avatar=kind;el.innerHTML=avatarMarkup(kind);});
+}
 async function refreshProfile(){
  const p=await api('/api/profile');
  document.querySelector('.header-account strong').textContent=p.name;
  document.querySelector('.header-account small').textContent='MASTER · SHELBY SYSTEMS';
  document.querySelector('.account-dropdown-heading strong').textContent=p.name;
  document.querySelector('.account-dropdown-heading small').textContent='Conta Master · Acesso administrativo';
- const initials=p.name.trim().split(/\s+/).slice(0,2).map(v=>v[0]).join('').toUpperCase();
- document.querySelector('.header-user-icon').textContent=initials;
- document.querySelector('.sidebar-foot .avatar').textContent=initials;
+ applyAvatar(p.avatar||'robot');
  const foot=document.querySelector('.sidebar-foot>div');if(foot?.firstChild)foot.firstChild.textContent=p.name;
  return p;
 }
 async function profileDrawer(){
  const p=await refreshProfile();
- openDrawer('Meu perfil',`<div class="ui-profile"><span class="ui-avatar large">${esc(p.name[0])}</span><div><h3>${esc(p.name)}</h3><span class="ui-chip positive">Master</span></div></div><form id="own-profile-form" class="ui-admin-form"><label>Seu nome<input name="name" value="${esc(p.name)}" minlength="2" maxlength="80" required autocomplete="name"></label><label>E-mail de acesso<input name="email" type="email" value="${esc(p.email)}" maxlength="254" required autocomplete="username"></label><label>Senha atual · necessária ao alterar o e-mail<input name="current_password" type="password" autocomplete="current-password"></label><p id="own-profile-error" role="alert"></p><button type="submit" class="gold">Salvar perfil</button></form><div class="ui-heading-actions"><button data-profile-action="master">Contatos Master do bot</button><button data-profile-action="security">Segurança da conta</button></div>`);
+ openDrawer('Meu perfil',`<div class="ui-profile"><span class="ui-avatar large profile-avatar-large" data-avatar="${esc(p.avatar||'robot')}">${avatarMarkup(p.avatar||'robot')}</span><div><h3>${esc(p.name)}</h3><span class="ui-chip positive">Master</span></div></div><form id="own-profile-form" class="ui-admin-form"><label>Seu nome<input name="name" value="${esc(p.name)}" minlength="2" maxlength="80" required autocomplete="name"></label><label>E-mail de acesso<input name="email" type="email" value="${esc(p.email)}" maxlength="254" required autocomplete="username"></label><fieldset class="avatar-picker"><legend>Foto do perfil</legend><div class="avatar-options">${[['robot','Robô Shelby'],['man','Homenzinho'],['woman','Mulherzinha']].map(([v,l])=>`<label class="avatar-option"><input type="radio" name="avatar" value="${v}" ${(p.avatar||'robot')===v?'checked':''}><span class="avatar-choice" data-avatar="${v}">${avatarMarkup(v)}</span><small>${l}</small></label>`).join('')}</div></fieldset><label>Senha atual · necessária ao alterar o e-mail<input name="current_password" type="password" autocomplete="current-password"></label><p id="own-profile-error" role="alert"></p><button type="submit" class="gold">Salvar perfil</button></form><div class="ui-heading-actions"><button data-profile-action="master">Contatos Master do bot</button><button data-profile-action="security">Segurança da conta</button></div>`);
  $('#own-profile-form').onsubmit=async e=>{e.preventDefault();const btn=e.target.querySelector('[type=submit]');btn.disabled=true;try{await api('/api/profile','PUT',Object.fromEntries(new FormData(e.target)));await refreshProfile();await profileDrawer();toast('Perfil atualizado.');}catch(err){$('#own-profile-error').textContent=err.message;}finally{if(btn.isConnected)btn.disabled=false;}};
 }
 async function masterContactsDrawer(){
