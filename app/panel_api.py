@@ -338,11 +338,12 @@ def register(app,require_admin):
         with db() as c:
             items=[]
             for r in c.execute('SELECT o.id,o.status,o.created,c.name FROM orders o JOIN customers c ON c.id=o.customer_id WHERE o.status IN ("review","paid") ORDER BY o.id DESC LIMIT 25'):
-                items.append({'key':f'order:{r["id"]}:{r["status"]}','title':'Conferir Pix' if r['status']=='review' else 'Entregar acesso','detail':r['name']+' · Pedido #'+str(r['id']),'page':'orders','id':r['id'],'created':r['created']})
-            for r in c.execute('SELECT id,category,created FROM tickets WHERE status="open" ORDER BY id DESC LIMIT 25'):
-                items.append({'key':f'ticket:{r["id"]}','title':'Atendimento aberto','detail':r['category']+' · #'+str(r['id']),'page':'tickets','id':r['id'],'created':r['created']})
+                items.append({'key':f'order:{r["id"]}:{r["status"]}','kind':'pix','title':'Conferir Pix' if r['status']=='review' else 'Entregar acesso','detail':r['name']+' · Pedido #'+str(r['id']),'page':'orders','id':r['id'],'created':r['created']})
+            for r in c.execute('SELECT t.id,t.category,t.summary,t.created,COALESCE(c.name,"") AS customer FROM tickets t LEFT JOIN customers c ON c.id=t.customer_id WHERE t.status="open" ORDER BY t.id DESC LIMIT 25'):
+                items.append({'key':f'ticket:{r["id"]}','kind':'ticket','title':'Solicitação aguardando você','detail':((r['customer']+' · ') if r['customer'] else '')+(r['summary'] or r['category'])+' · #'+str(r['id']),'page':'tickets','id':r['id'],'created':r['created']})
             errors=c.execute('SELECT count(*) FROM outbox WHERE status="failed"').fetchone()[0]
-            if errors:items.append({'key':'delivery:'+str(errors),'title':'Falha de entrega','detail':f'{errors} mensagem(ns) não entregue(s). Confira os workers.','page':'connections','id':0,'created':0})
+            if errors:items.append({'key':'delivery:'+str(errors),'kind':'alert','title':'Falha de entrega','detail':f'{errors} mensagem(ns) não entregue(s). Confira os workers.','page':'connections','id':0,'created':0})
+            items.sort(key=lambda x:x['created'] or 0,reverse=True)
             read={r[0] for r in c.execute('SELECT item_key FROM notification_reads WHERE admin_id=?',(s['admin_id'],))}
             for item in items:item['read']=item['key'] in read
             return {'items':items,'unread':sum(not r['read'] for r in items)}
