@@ -52,7 +52,18 @@ def test_profile_email_collision_and_extra_id_cannot_update_other_admin():
 
 def test_profile_avatar_choice_is_saved():
     with admin() as client:
-        assert client.get('/api/profile').json()['avatar']=='robot'
-        assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':'woman'}).status_code==200
-        assert client.get('/api/profile').json()['avatar']=='woman'
-        assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':'emoji'}).status_code==422
+        assert client.get('/api/profile').json()['avatar']=='homem1'
+        for avatar in ('homem1','mulher1','mulher2','homem2'):
+            assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':avatar}).status_code==200
+            assert client.get('/api/profile').json()['avatar']==avatar
+        for legacy in ('robot','man','woman','emoji'):
+            assert client.put('/api/profile',json={'name':'Shelby Master','email':'ui@example.com','avatar':legacy}).status_code==422
+
+
+def test_profile_avatar_legacy_values_are_migrated():
+    from app.db import init_db
+    with admin() as client:
+        for legacy,expected in [('robot','homem1'),('man','homem1'),('woman','mulher1'),(None,'homem1'),('desconhecido','homem1')]:
+            with db() as c:c.execute('UPDATE admins SET avatar=?',(legacy,))
+            init_db()
+            assert client.get('/api/profile').json()['avatar']==expected
