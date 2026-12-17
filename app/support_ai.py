@@ -214,7 +214,6 @@ def knowledge(c,customer,channel):
                  'A validade atual do cliente aparece em 👤 Área do Cliente → Meu plano e validade.')
     links=[]
     if setting(c,'support_group_url'):links.append('Grupo de suporte para clientes: '+setting(c,'support_group_url'))
-    if setting(c,'magic_store_url'):links.append('MagicTV Player na Google Play: '+setting(c,'magic_store_url'))
     if setting(c,'support_phone'):links.append('Contato de suporte: '+setting(c,'support_phone'))
     if links:parts.append('LINKS:\n'+'\n'.join(links))
     parts.append(hours.ai_context(c))

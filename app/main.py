@@ -362,7 +362,7 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
-PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','magic_store_url','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message','support_ai_provider','support_ai_knowledge','support_ai_max_rounds','support_ai_while_waiting','notify_connected_number','support_hours_json','support_ai_min_attempts']
+PUBLIC_SETTINGS=['client_area_enabled','master_enabled','master_whatsapp_phones','master_telegram_ids','external_bridge_enabled','pix_key','pix_name','support_phone','trials_enabled','provider_response','provider_success_regex','provider_user_field','provider_password_field','provider_message_field','provider_expiry_field','provider_expiry_format','provider_expiry_regex','provider_method','pix_bank','support_group_url','admin_telegram_peer','support_ai_enabled','support_ai_model','support_ai_daily_limit','support_ai_instructions','ticket_resolved_message','support_ai_provider','support_ai_knowledge','support_ai_max_rounds','support_ai_while_waiting','notify_connected_number','support_hours_json','support_ai_min_attempts']
 # Textos longos permitidos (demais configurações: até 1.000 caracteres).
 LONG_SETTINGS={'support_ai_knowledge':8000,'support_ai_instructions':4000}
 @app.get('/api/config/settings')
@@ -490,9 +490,9 @@ def config_put(body:dict,s=Depends(require_admin)):
                     raise HTTPException(400,'Provedor de IA inválido: use gemini, openai ou groq')
                 if key=='support_ai_model' and value and not re.fullmatch(r'[A-Za-z0-9._:/-]{2,80}',str(value)):
                     raise HTTPException(400,'Nome de modelo inválido')
-                if key in ['magic_store_url','support_group_url'] and value:
+                if key in ['support_group_url'] and value:
                     u=urlparse(str(value))
-                    allowed=['play.google.com'] if key=='magic_store_url' else ['t.me','chat.whatsapp.com']
+                    allowed=['t.me','chat.whatsapp.com']
                     if u.scheme!='https' or u.hostname not in allowed:
                         raise HTTPException(400,'Link de loja ou grupo inválido')
                 if key=='provider_method' and value not in ['GET','POST']:

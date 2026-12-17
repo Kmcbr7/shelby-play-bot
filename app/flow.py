@@ -97,7 +97,7 @@ SERVICE_DETAILS = {
     'svc_other_service:partnership':'Converse sobre uma parceria ou trabalho conjunto.',
     'svc_other_service:custom':'Descreva o que você precisa e a equipe analisará.',
 }
-PITCH = '🚀 Produtos, serviços e automações com IA em um só lugar — atendimento rápido, marketing e suporte profissional.'
+PITCH = '📺 Canais ao vivo, filmes, séries e esportes em um só lugar — na sua TV, celular ou computador.'
 PLANS_BACK = ['plans','↩️ Voltar aos planos']
 BRANDS = ['Samsung','LG','TCL','Philips','AOC','Sony','Hisense','Outra marca']
 PERIODS = {30:'30 dias',90:'3 meses',180:'6 meses',365:'12 meses'}
@@ -477,7 +477,7 @@ def handle(c,event):
             send('👤 Área do Cliente\nEscolha uma opção:',menu)
 
     # Botões críticos antigos não podem mudar o ramo em andamento.
-    guarded=action in ['understood','contract','trial','profile_confirm','profile_edit','profile_use_phone','app_ready','have_app','install_app','app_contract','magic_app','android_app','payment','generate_trial'] or action.startswith(('test:','trialdevice:','brand:','platform:','trialapp:','trial_modes:','menu_page:','master_test:'))
+    guarded=action in ['understood','contract','trial','profile_confirm','profile_edit','profile_use_phone','app_ready','have_app','install_app','app_contract','android_app','payment','generate_trial'] or action.startswith(('test:','trialdevice:','brand:','platform:','trialapp:','trial_modes:','menu_page:','master_test:'))
     offered={o[0] for o in state.get('options',[])}
     if event.get('action') and not expired and guarded and action not in offered and (offered or action.startswith('master_test:') or (master and action.startswith('test:'))):
         cached_menu=state.get('menu_full')
@@ -918,8 +918,6 @@ def handle(c,event):
         # TV Live oferece somente aplicativos gratuitos/configurados para teste.
         apps=[a for a in c.execute('SELECT * FROM apps WHERE active=1 AND coalesce(license_type,"paid")!="paid" ORDER BY name') if app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))]
         opts=[[f'trialapp:{a["id"]}','📲 '+a['name']] for a in apps]
-        if state.get('trial_device')=='tv' and state.get('brand')=='TCL':
-            opts.insert(0,['magic_app','MagicTV Player · TV com Google Play'])
         if state.get('platform') in ['Android','Android TV','Fire TV']:
             opts.insert(0,['android_app','📲 Power Smarters V3'])
         if action=='have_app':
@@ -945,21 +943,19 @@ def handle(c,event):
         state['support_path']=True
         from .tutorials import append_tutorial
         send(append_tutorial(c,f'📲 Ajuda para instalar {app_name} em {where}.\n\nDescreva por texto o que aparece na tela e em qual passo você parou. Aí eu tento resolver na hora, sem interromper seu teste.',text='instalar aplicativo',device=where,app=app_name,topic='instalar'),[BACK])
-    elif action in ['magic_app','android_app'] or action.startswith('trialapp:'):
-        a=None if action in ['magic_app','android_app'] else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
-        builtin=(action=='magic_app' and state.get('trial_device')=='tv' and state.get('brand')=='TCL') or (action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
+    elif action=='android_app' or action.startswith('trialapp:'):
+        a=None if action=='android_app' else c.execute('SELECT * FROM apps WHERE id=? AND active=1',(action.split(':')[1],)).fetchone()
+        builtin=(action=='android_app' and state.get('platform') in ['Android','Android TV','Fire TV'])
         if (a and a['license_type']!='paid' and app_matches(a,state.get('trial_device'),state.get('brand',''),state.get('platform',''))) or builtin:
-            state['app_name']=a['name'] if a else 'MagicTV Player' if action=='magic_app' else 'Power Smarters V3'
+            state['app_name']=a['name'] if a else 'Power Smarters V3'
             state['trial_app_id']=a['id'] if a else None
             state.pop('await',None)
-            url=a['store_url'] if a else setting(c,'magic_store_url') if action=='magic_app' else ('https://play.google.com/store/apps/details?id=com.artv.powerv3' if state.get('platform')!='Fire TV' else '')
+            url=a['store_url'] if a else ('https://play.google.com/store/apps/details?id=com.artv.powerv3' if state.get('platform')!='Fire TV' else '')
             message=f'📲 {state["app_name"]}\n'
             if state.get('installing'):
                 message+='Abra a loja oficial do aparelho, pesquise o nome acima, confira o desenvolvedor e a compatibilidade, selecione Instalar e abra o aplicativo. Se não encontrar, solicite ajuda.\n'
             if a:
                 message+=a['instructions']+'\n'
-            elif action=='magic_app':
-                message+='Para TV TCL com Google Play. Após gerar o teste, insira o usuário e a senha recebidos. A disponibilidade e eventual licença devem ser conferidas na loja.\n'
             else:
                 message+='Para aparelhos Android compatíveis. Após receber os dados, siga a orientação de login enviada. No Fire TV, confirme a disponibilidade na loja do aparelho.\n'
             message+='\nA duração do teste será indicada na modalidade escolhida e nos dados de acesso. A avaliação/licença do aplicativo é independente da assinatura Shelby Systems.'

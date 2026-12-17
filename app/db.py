@@ -88,7 +88,7 @@ def init_db():
         for channel in ['whatsapp','telegram']:
             c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
         upgrades = {
-            'admins': [('display_name', "TEXT DEFAULT 'Administrador'"),('avatar', "TEXT DEFAULT 'homem1'")],
+            'admins': [('display_name', "TEXT DEFAULT 'Administrador'")],
             'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
@@ -101,13 +101,6 @@ def init_db():
             for name, definition in fields:
                 if name not in existing:
                     c.execute(f'ALTER TABLE {table} ADD COLUMN {name} {definition}')
-        c.execute("""UPDATE admins SET avatar=CASE avatar
-            WHEN 'woman' THEN 'mulher1'
-            WHEN 'homem1' THEN 'homem1'
-            WHEN 'mulher1' THEN 'mulher1'
-            WHEN 'mulher2' THEN 'mulher2'
-            WHEN 'homem2' THEN 'homem2'
-            ELSE 'homem1' END""")
         if not setting(c, 'flow_v2_migrated'):
             c.execute("UPDATE plans SET tier=CASE WHEN devices=1 THEN 'Start' ELSE 'Premium' END WHERE service='Completo' AND tier='' ")
             for tier, devices in [('Start',1), ('Premium',1), ('Premium',2), ('Family',3), ('Family',4)]:
@@ -116,7 +109,7 @@ def init_db():
                         price = 3500 if (tier,devices,days)==('Start',1,30) else 0
                         c.execute('INSERT INTO plans(service,tier,devices,days,price,active) VALUES(?,?,?,?,?,?)',('Completo',tier,devices,days,price,int(price>0)))
             c.execute("INSERT INTO settings VALUES('flow_v2_migrated','true')")
-        defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','magic_store_url':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
+        defaults = {'pix_key':'','pix_name':'','pix_bank':'','support_group_url':'','admin_telegram_peer':'','support_ai_enabled':'false','support_ai_model':'gpt-4.1-mini','support_ai_daily_limit':'20','support_ai_instructions':'','support_phone':'','trials_enabled':'false', 'external_bridge_enabled':'false', 'provider_response':'text', 'provider_success_regex':r'Usuário:\s*\S+', 'provider_user_field':'username', 'provider_password_field':'password', 'provider_message_field':'message', 'provider_expiry_field':'expires_at', 'provider_expiry_format':'%d/%m/%Y %H:%M:%S', 'provider_expiry_regex':r'Vencimento:\s*([^\n]+)', 'provider_method':'GET'}
         for key, value in defaults.items():
             c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(key,value))
         for key,value in [('payment_provider','manual'),('pix_expiration_minutes','30'),('renewal_reminders_enabled','false'),('backup_telegram_enabled','false')]:
