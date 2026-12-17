@@ -1,4 +1,4 @@
-/* Marketing Pro 2.3.0: escudo anti-spam, score de entrega e proteção inteligente. */
+/* Marketing Pro 2.5.0: escudo anti-spam, score de entrega e proteção inteligente. */
 icons.megaphone='M3 11v2a1 1 0 0 0 1 1h3l5 4V6L7 10H4a1 1 0 0 0-1 1z M16 9a3 3 0 0 1 0 6 M19 6a7 7 0 0 1 0 12';
 icons.spark='M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z';
 pageIcons.marketing='megaphone';
@@ -41,9 +41,9 @@ api=async function(path,method='GET',body){
 const proScheduleBase=campaignSchedule;
 campaignSchedule=async function(id){
  await proScheduleBase(id);const f=$('#campaign-schedule');if(!f)return;
- f.elements.interval.value=90;f.elements.daily_limit.value=80;f.elements.hour_start.value=9;
+ if(f.elements.interval_minutes)f.elements.interval_minutes.value=1.5;f.elements.daily_limit.value=80;f.elements.hour_start.value=9;
  const days=f.querySelector('.ui-weekdays');
- days.insertAdjacentHTML('afterend',`<fieldset class="mk-protect"><legend>${svg('shield')} Proteção inteligente</legend><label class="mk-switch"><input type="checkbox" name="humanize" checked><span><b>Ritmo humanizado</b><small>Varia o intervalo em até +60% para não parecer robô.</small></span></label><label class="mk-switch"><input type="checkbox" name="warmup" checked><span><b>Aquecimento de número</b><small>Número novo começa com 20 envios/dia e sobe 15 por dia.</small></span></label><label class="mk-switch"><input type="checkbox" name="optout_guard" checked><span><b>Pausa por descadastros</b><small>Pausa sozinha se 5% (mín. 3) pedirem SAIR.</small></span></label><p class="ui-footnote">Recomendado: intervalo de 90s ou mais, até 80/dia e horário comercial. Nenhuma proteção garante zero bloqueio, mas reduz muito o risco.</p></fieldset>`);
+ days.insertAdjacentHTML('afterend',`<fieldset class="mk-protect"><legend>${svg('shield')} Proteção inteligente</legend><label class="mk-switch"><input type="checkbox" name="humanize" checked><span><b>Ritmo humanizado</b><small>Varia o intervalo em até +60% para não parecer robô.</small></span></label><label class="mk-switch"><input type="checkbox" name="warmup" checked><span><b>Aquecimento de número</b><small>Número novo começa com 20 envios/dia e sobe 15 por dia.</small></span></label><label class="mk-switch"><input type="checkbox" name="optout_guard" checked><span><b>Pausa por descadastros</b><small>Pausa sozinha se 5% (mín. 3) pedirem SAIR.</small></span></label><p class="ui-footnote">Recomendado: intervalo de 1,5 min ou mais entre contatos, até 80/dia e horário comercial. Com grupos no destino, ritmo humanizado, aquecimento e pausa por descadastros são obrigatórios, com no mínimo 5 min entre grupos/canais e no máximo 10 por dia, no WhatsApp e no Telegram. Nenhuma proteção garante zero bloqueio, mas reduz muito o risco.</p></fieldset>`);
 };
 
 const proReportBase=campaignReport;
