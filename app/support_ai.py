@@ -120,6 +120,46 @@ def model_for(c,prov=None):
 def enabled(c):
     return setting(c,'support_ai_enabled')=='true' and bool(setting(c,'support_ai_key'))
 
+def status(c):
+    prov=provider(c)
+    ligada=setting(c,'support_ai_enabled')=='true'
+    chave=bool(setting(c,'support_ai_key'))
+    if not ligada:
+        aviso='A IA está desligada: ligue o interruptor Habilitar Assistente IA e salve. Sem isso, Tirar dúvidas e Suporte vão direto para a equipe.'
+    elif not chave:
+        aviso='Falta a chave da IA: cole a chave do provedor e salve. Sem chave, Tirar dúvidas e Suporte vão direto para a equipe.'
+    else:
+        aviso=''
+    return {'enabled':ligada and chave,'switch_on':ligada,'key_configured':chave,
+            'provider':prov,'provider_label':PROVIDERS[prov]['label'],'model':model_for(c,prov),'warning':aviso}
+
+def test_connection(c):
+    """Teste rápido pelo painel: resultado claro em português, sem expor a chave."""
+    st=status(c)
+    if st['warning']:
+        return {'ok':False,'message':'⚠️ '+st['warning'],'provider_label':st['provider_label'],'model':st['model']}
+    try:
+        answer=call_model(c,[{'role':'user','content':'Responda somente: OK'}])
+    except httpx.HTTPStatusError as exc:
+        code=exc.response.status_code if exc.response is not None else 0
+        if code in (400,404):
+            msg=f"❌ O provedor recusou o modelo {st['model']}. Deixe o campo Modelo vazio para usar o padrão do {st['provider_label']} e salve de novo."
+        elif code in (401,403):
+            msg=f"❌ Chave recusada pelo {st['provider_label']}. Gere uma chave nova, cole no campo Chave da IA e salve."
+        elif code==429:
+            msg=f"⚠️ Limite do {st['provider_label']} atingido por agora. Aguarde um pouco e teste de novo; a chave pode estar certa."
+        else:
+            msg=f"❌ O {st['provider_label']} respondeu com erro ({code or 'sem código'}). Confira provedor, modelo e chave, salve e teste de novo."
+        return {'ok':False,'message':msg,'provider_label':st['provider_label'],'model':st['model']}
+    except Exception:
+        return {'ok':False,'message':'❌ Não consegui falar com o provedor de IA agora (rede ou chave ilegível). Confira a chave, salve e teste de novo.',
+                'provider_label':st['provider_label'],'model':st['model']}
+    if not answer or answer==HANDOFF_TOKEN:
+        return {'ok':False,'message':'⚠️ O provedor respondeu vazio. Deixe o Modelo vazio, salve e teste de novo.',
+                'provider_label':st['provider_label'],'model':st['model']}
+    return {'ok':True,'message':f"✅ IA funcionando: {st['provider_label']} · modelo {st['model']}. Ela já responde em Tirar dúvidas e Suporte antes de chamar a equipe.",
+            'provider_label':st['provider_label'],'model':st['model']}
+
 def max_rounds(c):
     value=setting(c,'support_ai_max_rounds','6')
     return max(1,min(int(value),20)) if str(value).isdigit() else 6
@@ -296,7 +336,9 @@ def assist(channel,peer,job,question,waiting=False):
             return
         identity=c.execute('SELECT customer_id FROM identities WHERE channel=? AND peer=?',(channel,peer)).fetchone()
         customer=c.execute('SELECT * FROM customers WHERE id=?',(identity['customer_id'],)).fetchone() if identity else None
-        allowed=enabled(c) and _usage_allowed(c,customer,peer)
+        from .master import is_master
+        dono=is_master(c,{'channel':channel,'peer':peer,'verified_phone':(customer['phone'] if customer else '')})
+        allowed=enabled(c) and (dono or _usage_allowed(c,customer,peer))
         messages=None
         if allowed:
             messages=[{'role':'system','content':system_prompt(c,customer,channel,waiting)}]

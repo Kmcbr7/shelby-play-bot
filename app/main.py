@@ -370,6 +370,8 @@ def config_get(s=Depends(require_admin)):
     with db() as c:
         result={key:setting(c,key) for key in PUBLIC_SETTINGS}
         result['support_ai_key_configured']=bool(setting(c,'support_ai_key'))
+        from .support_ai import status as ai_status
+        result['support_ai_status']=ai_status(c)
         from .support_ai import PROVIDERS, provider as ai_provider
         result['support_ai_provider']=ai_provider(c)
         result['support_ai_providers']=[{'id':k,'label':v['label'],'model':v['model']} for k,v in PROVIDERS.items()]
@@ -377,6 +379,14 @@ def config_get(s=Depends(require_admin)):
         result['trial_catalog']=TRIAL_CATALOG
         result['legacy_trial_catalog']=LEGACY_TRIAL_CATALOG
         return result
+
+@app.post('/api/config/support-ai/test')
+def support_ai_test(s=Depends(require_admin)):
+    from .support_ai import test_connection
+    with db() as c:
+        result=test_connection(c)
+        audit(c,str(s['admin_id']),'support_ai_test','ok' if result['ok'] else 'falhou')
+    return JSONResponse(result,headers={'Cache-Control':'no-store'})
 
 from .provider_returns import register as register_provider_returns
 register_provider_returns(app,require_admin)

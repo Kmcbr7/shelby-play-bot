@@ -2,14 +2,25 @@ import re
 import time
 from .db import setting, queue, audit
 from .textsafe import clean, cut, short_summary, readable_phone
+from .config import BASE_URL
 
 CHANNEL_NAMES={'whatsapp':'WhatsApp','telegram':'Telegram','cliente':'Área do Cliente'}
 
+def telegram_master_targets(c):
+    """IDs Telegram do dono: contatos Master do perfil + alerta antigo, sem repetir."""
+    ids=[p.strip() for p in setting(c,'master_telegram_ids').splitlines() if re.fullmatch(r'[1-9]\d{4,19}',p.strip())]
+    peer=setting(c,'admin_telegram_peer').strip()
+    if peer and peer.lstrip('-').isdigit() and peer not in ids:
+        ids.append(peer)
+    return ids
+
 def notify(c, subject, detail):
     audit(c, 'system', 'notification', subject[:150])
-    peer = setting(c, 'admin_telegram_peer')
-    if peer and peer.lstrip('-').isdigit():
-        queue(c, 'telegram', peer, '🔔 Shelby Systems\n'+subject+'\n\n'+detail)
+    text='🔔 Shelby Systems\n'+subject+'\n\n'+detail
+    # Telegram do dono sempre que houver ID, mesmo com WhatsApp desconectado.
+    for peer in telegram_master_targets(c):
+        queue(c, 'telegram', peer, text.replace('*',''))
+    notify_whatsapp_team(c, text)
 
 def _route(c, channel, peer):
     """Prefixo de conexão do WhatsApp para os avisos e o número conectado a ela.
@@ -20,13 +31,15 @@ def _route(c, channel, peer):
     if match:
         acc=c.execute('SELECT id,identity,status,attendance,enabled FROM service_accounts WHERE id=? AND channel="whatsapp"',(int(match.group(1)),)).fetchone()
         if acc and acc['enabled'] and acc['attendance']:
-            return 'conn:'+str(acc['id'])+':',(acc['identity'] if acc['status']=='connected' else '')
+            return 'conn:'+str(acc['id'])+':',(acc['identity'] if acc['status']=='connected' else ''),acc['status']=='connected'
     row=c.execute('SELECT identity,status FROM connections WHERE channel="whatsapp"').fetchone()
-    return '',(row['identity'] if row and row['status']=='connected' else '')
+    return '',(row['identity'] if row and row['status']=='connected' else ''),bool(row and row['status']=='connected')
 
 def whatsapp_team_targets(c, channel='', peer=''):
     """Números que recebem o aviso no WhatsApp: Master + (opcional) o próprio número conectado."""
-    prefix,own=_route(c,channel,peer)
+    prefix,own,connected=_route(c,channel,peer)
+    if not connected:
+        return []  # WhatsApp desconectado: o aviso vai só pelo Telegram do dono.
     phones=[p.strip() for p in setting(c,'master_whatsapp_phones').splitlines() if re.fullmatch(r'[1-9]\d{9,14}',p.strip())]
     if setting(c,'notify_connected_number','true')=='true' and re.fullmatch(r'[1-9]\d{9,14}',str(own or '')):
         phones.append(own)
@@ -62,12 +75,13 @@ def notice_text(c, ticket, update=False):
     if offline:
         lines.append('🌙 *Fora do horário* — a equipe estava offline; o cliente deixou recado.')
     lines+=['',f'👤 Cliente: {name} · {phone}',f'📡 Canal: {CHANNEL_NAMES.get(ticket["channel"],ticket["channel"])}',f'📌 Motivo: {cut(ticket["category"] or "Atendimento",80)}',
-            f'📝 Resumo: {cut(ticket["brief"] or "Sem descrição do cliente até o momento.",420)}']
+            f'❓ Dúvida: {cut(ticket["brief"] or "Sem descrição do cliente até o momento.",420)}',
+            f'📝 Resumo: {cut(ticket["summary"] or ticket["brief"] or "Sem descrição.",420)}']
     if ticket['recado']:
         lines.append(f'✉️ Recado: {cut(clean(ticket["recado"]),600)}')
     elif offline:
         lines.append('✉️ Recado: o cliente ainda não deixou recado.')
-    lines+=['','⏸️ O bot está pausado nesta conversa até o atendimento ser resolvido.',f'✅ *#resolver {tid}* · encerra e avisa o cliente',f'🙋 *#assumir {tid}* · silencia a IA e você assume']
+    lines+=['','⏸️ O bot está pausado nesta conversa até o atendimento ser resolvido.',f'🔗 Painel: {BASE_URL}/',f'✅ *#resolver {tid}* · encerra e avisa o cliente',f'🙋 *#assumir {tid}* · silencia a IA e você assume']
     return '\n'.join(lines)[:3800]
 
 def notify_ticket(c, ticket_id, update=False):
@@ -76,8 +90,7 @@ def notify_ticket(c, ticket_id, update=False):
     if not ticket:return
     text=notice_text(c,ticket,update)
     audit(c,'system','notification',f'Atendimento humano #{ticket_id}')
-    peer=setting(c,'admin_telegram_peer')
-    if peer and peer.lstrip('-').isdigit():
+    for peer in telegram_master_targets(c):
         queue(c,'telegram',peer,text.replace('*',''))
     notify_whatsapp_team(c,text,ticket['channel'],ticket['peer'])
     c.execute('UPDATE tickets SET notified=?,notice_pending=0 WHERE id=?',(time.time(),ticket_id))

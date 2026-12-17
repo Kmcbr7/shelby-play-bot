@@ -261,7 +261,9 @@ def handle(c,event):
             if text.casefold() in [label.casefold(),label[:24].casefold()]:
                 action=oid
                 break
-    ai_on=sai.enabled(c) and not master
+    # Master também entra na IA ao tocar em Tirar dúvidas/Suporte: é assim
+    # que o dono testa o atendimento. Comandos Master seguem tratados antes.
+    ai_on=sai.enabled(c)
     if expired:
         action='home'
     result=None
