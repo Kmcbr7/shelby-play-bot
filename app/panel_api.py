@@ -87,7 +87,7 @@ def register(app,require_admin):
     def bulk_archive_customers(body:dict,s=Depends(require_admin)):
         ids=body.get('ids')
         if (body.get('confirmed') is not True or type(body.get('archived')) is not bool
-            or body.get('segment') not in ['clients','contacts'] or not isinstance(ids,list)
+            or body.get('segment') not in ['clients','contacts','all'] or not isinstance(ids,list)
             or not 1<=len(ids)<=25 or any(type(i) is not int or i<=0 for i in ids)
             or len(set(ids))!=len(ids)):
             raise HTTPException(422,'Selecione de 1 a 25 cadastros e confirme a ação')
@@ -97,7 +97,7 @@ def register(app,require_admin):
             # Lock before checking: a simultaneous promotion to client must not be hidden.
             c.execute('BEGIN IMMEDIATE')
             found=c.execute(f'SELECT id,ever_client,archived FROM customers WHERE id IN ({marks})',ids).fetchall()
-            if len(found)!=len(ids) or any(bool(r['ever_client'])!=(body['segment']=='clients') or bool(r['archived'])==archived for r in found):
+            if len(found)!=len(ids) or any((body['segment']!='all' and bool(r['ever_client'])!=(body['segment']=='clients')) or bool(r['archived'])==archived for r in found):
                 raise HTTPException(409,'A lista mudou. Atualize a página e selecione os cadastros novamente')
             c.execute(f'UPDATE customers SET archived=? WHERE id IN ({marks})',[int(archived),*ids])
             if archived:
@@ -230,13 +230,18 @@ def register(app,require_admin):
             return {'customers':len(customers),'active':active,'expired':expired,'expiring':soon,'review':c.execute('SELECT count(*) FROM orders WHERE status="review"').fetchone()[0],'tickets':c.execute('SELECT count(*) FROM tickets WHERE status="open"').fetchone()[0],'series':series,'revenue':sum(r['amount'] for r in series),'recent':sorted(customers,key=lambda r:r['id'],reverse=True)[:5],'distribution':distribution,'connections':[dict(r) for r in c.execute('SELECT channel,status,updated FROM connections')],'delivery_errors':c.execute('SELECT count(*) FROM outbox WHERE status="failed"').fetchone()[0]}
 
     @router.get('/list/{table}')
-    def listing(table:str,q:str=Query('',max_length=200),status:str='',start:str='',end:str='',limit:int=Query(25,ge=1,le=100),offset:int=Query(0,ge=0),segment:str=Query('clients',pattern='^(clients|contacts)$'),tags:str=Query('',max_length=500)):
+    def listing(table:str,q:str=Query('',max_length=200),status:str='',start:str='',end:str='',limit:int=Query(25,ge=1,le=100),offset:int=Query(0,ge=0),segment:str=Query('all',pattern='^(all|clients|contacts)$'),tags:str=Query('',max_length=500)):
         if table not in TABLES:raise HTTPException(404)
         with db() as c:
             sql='SELECT * FROM ('+base(table)+') AS records'
             conditions=[];params=[]
+            counts=None
             if table=='customers':
-                conditions.extend(['archived=?','ever_client=?']);params.extend([int(status=='archived'),int(segment=='clients')])
+                # Padrão "all": todo cadastro aparece. Clientes x contatos é só filtro.
+                row=c.execute('SELECT coalesce(sum(archived=0),0),coalesce(sum(archived=0 AND ever_client=1),0),coalesce(sum(archived=0 AND ever_client=0),0),coalesce(sum(archived=1),0) FROM customers').fetchone()
+                counts={'all':row[0],'clients':row[1],'contacts':row[2],'archived':row[3]}
+                conditions.append('archived=?');params.append(int(status=='archived'))
+                if segment!='all':conditions.append('ever_client=?');params.append(int(segment=='clients'))
             if table in ['trials','orders']:
                 conditions.append('archived=?');params.append(int(status=='archived'))
             searches={'customers':['name','phone','email','plan'],'orders':['name','phone','service','id'],'trials':['name','phone','kind','id'],'plans':['tier','service','devices','days'],'apps':['name','brands'],'tickets':['name','phone','category','summary','id'],'audit':['actor','action','target']}
@@ -268,10 +273,10 @@ def register(app,require_admin):
                 elif status=='archived':pass
                 elif status=='expiring':data=[r for r in data if expiring_soon(r)]
                 elif status:data=[r for r in data if r['customer_status']==status]
-                return {'items':data[offset:offset+limit],'total':len(data)}
+                return {'items':data[offset:offset+limit],'total':len(data),'counts':counts}
             total=c.execute('SELECT count(*) FROM ('+sql+')',params).fetchone()[0]
             rows=c.execute(sql+' ORDER BY id DESC LIMIT ? OFFSET ?',params+[limit,offset]).fetchall()
-            return {'items':decorate(table,rows,c if table=='customers' else None),'total':total}
+            return {'items':decorate(table,rows,c if table=='customers' else None),'total':total,'counts':counts}
 
     @router.get('/search')
     def search(q:str=Query('',max_length=200)):
