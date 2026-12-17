@@ -43,3 +43,16 @@ body:not(.login) #sidebar nav .nav-group.open .nav-group-chevron{transform:rotat
 body:not(.login) #sidebar nav .nav-group-items{margin:0 0 4px 18px;padding-left:10px;border-left:1px solid rgba(143,180,216,.18)}
 body:not(.login) #sidebar nav .nav-group-items button{padding:10px 12px!important;font-size:13.5px!important}
 body:not(.login) #sidebar nav .nav-group-items[hidden]{display:none!important}
+
+/* Aviso (toast) premium: acima do menu inferior no celular. */
+body:not(.login) #toast{
+  z-index:130!important;border-radius:14px!important;font-weight:600!important;
+  box-shadow:0 16px 42px rgba(0,0,0,.45),0 0 0 1px rgba(232,195,107,.35)!important;
+}
+@media(max-width:700px){
+  body:not(.login) #toast{
+    left:14px!important;right:14px!important;max-width:none!important;
+    bottom:calc(86px + env(safe-area-inset-bottom,0px))!important;
+    padding:14px 18px!important;text-align:center!important;line-height:1.35!important;
+  }
+}
