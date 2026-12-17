@@ -88,7 +88,7 @@ def init_db():
         for channel in ['whatsapp','telegram']:
             c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
         upgrades = {
-            'admins': [('display_name', "TEXT DEFAULT 'Administrador'")],
+            'admins': [('display_name', "TEXT DEFAULT 'Administrador'"),('avatar', "TEXT DEFAULT 'robot'")],
             'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],

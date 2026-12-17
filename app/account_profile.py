@@ -9,6 +9,7 @@ from .security import verify_password,hash_password
 
 class ProfileEdit(BaseModel):
     name:str=Field(min_length=2,max_length=80)
+    avatar:str=Field(default='robot',pattern='^(robot|man|woman)$')
     email:str=Field(min_length=3,max_length=254)
     current_password:str=Field(default='',max_length=256)
 
@@ -21,9 +22,9 @@ def register(app,require_admin):
     @app.get('/api/profile')
     def profile(s=Depends(require_admin)):
         with db() as c:
-            a=c.execute('SELECT display_name,email,totp FROM admins WHERE id=?',(s['admin_id'],)).fetchone()
+            a=c.execute('SELECT display_name,email,totp,avatar FROM admins WHERE id=?',(s['admin_id'],)).fetchone()
             if not a:raise HTTPException(401)
-            return JSONResponse({'name':a['display_name'],'email':a['email'],'role':'Master','two_factor_enabled':bool(a['totp'])},headers={'Cache-Control':'no-store'})
+            return JSONResponse({'name':a['display_name'],'email':a['email'],'role':'Master','two_factor_enabled':bool(a['totp']),'avatar':a['avatar'] or 'robot'},headers={'Cache-Control':'no-store'})
 
     @app.put('/api/profile')
     def edit_profile(body:ProfileEdit,s=Depends(require_admin)):
@@ -34,7 +35,7 @@ def register(app,require_admin):
             if not a:raise HTTPException(401)
             if email!=a['email'] and not verify_password(body.current_password,a['password']):
                 raise HTTPException(403,'Informe sua senha atual para alterar o e-mail de acesso')
-            try:c.execute('UPDATE admins SET display_name=?,email=? WHERE id=?',(name,email,s['admin_id']))
+            try:c.execute('UPDATE admins SET display_name=?,email=?,avatar=? WHERE id=?',(name,email,body.avatar,s['admin_id']))
             except sqlite3.IntegrityError:raise HTTPException(409,'Este e-mail já está em uso')
             audit(c,str(s['admin_id']),'profile_updated',s['admin_id'])
         return {'ok':True}
