@@ -142,6 +142,13 @@ def eligible(c, now=None, daily_cap=DAILY_CAP, cooldown_days=COOLDOWN_DAYS):
                 (now - cooldown_days * 86400,)).fetchone()[0]}
 
 
+def _marketing_key_status(c):
+    try:
+        from .email_campaign_ai import marketing_key_status
+        return marketing_key_status(c)
+    except Exception:
+        return {'configured':False,'using_fallback':True,'warning':'Cole a chave Gemini separada do Marketing.'}
+
 def summary(c, now=None):
     ensure_schema(c)
     counts = {r['status']: r['n'] for r in c.execute(
@@ -150,7 +157,8 @@ def summary(c, now=None):
     return {'opted_in': counts.get('opted_in', 0), 'pending': counts.get('pending', 0),
             'opted_out': counts.get('opted_out', 0), 'sent_today': sent_today(c, now),
             'daily_cap': DAILY_CAP, 'remaining_today': e['remaining_today'],
-            'eligible_now': len(e['eligible']), 'waiting_cooldown': e['waiting_cooldown']}
+            'eligible_now': len(e['eligible']), 'waiting_cooldown': e['waiting_cooldown'],
+            'marketing_ai_key': _marketing_key_status(c)}
 
 
 def _footer(base_url, token):
@@ -163,13 +171,24 @@ def _footer(base_url, token):
 
 
 def send_campaign(c, title, subject, body, sender, base_url='', now=None,
-                  interval_seconds=MIN_INTERVAL_SECONDS, sleep=time.sleep, dry_run=False):
+                  interval_seconds=MIN_INTERVAL_SECONDS, sleep=time.sleep, dry_run=False,
+                  headline='', cta_text='', cta_url='', banner=True,
+                  banner_subheadline='', banner_badge='', banner_image_url='',
+                  banner_style='shelby', approved=False):
     """sender(email, subject, text, html) -> None (em produção: Brevo via
     email_smtp.send_email). dry_run só simula e devolve quem receberia."""
     ensure_schema(c)
     now = now or time.time()
     if len((subject or '').strip()) < 3 or len((body or '').strip()) < 10:
         raise ValueError('Preencha assunto e mensagem')
+    if cta_url and not re.match(r'https?://', cta_url.strip()):
+        raise ValueError('O link do banner/botão precisa começar com https://')
+    if banner_image_url and not (re.match(r'https?://', banner_image_url.strip())
+                                  or banner_image_url.strip().startswith('/email/banner/')):
+        raise ValueError('Imagem modelo inválida: envie a imagem pelo botão do painel.')
+    # Nada dispara sem o dono ver a prévia (banner incluso) e aprovar.
+    if not dry_run and not approved:
+        raise ValueError('Confira a prévia do e-mail e aprove a campanha antes de enviar.')
     plan = eligible(c, now)
     targets = plan['eligible']
     if dry_run:
@@ -185,7 +204,13 @@ def send_campaign(c, title, subject, body, sender, base_url='', now=None,
         first = (contact['name'] or '').split(' ')[0]
         text = body.replace('{primeiro_nome}', first or 'tudo bem')
         foot_text, foot_html = _footer(base_url, contact['token'])
-        html_body = '<p>' + html.escape(text).replace('\n', '<br>') + '</p>' + foot_html
+        from .email_banner import render_email_html
+        html_body = render_email_html(
+            text, headline=(headline or subject).strip(), cta_text=cta_text.strip(),
+            cta_url=cta_url.strip(), base_url=base_url, footer_html=foot_html,
+            banner=banner, banner_subheadline=banner_subheadline.strip(),
+            banner_badge=banner_badge.strip(),
+            banner_image_url=banner_image_url.strip(), banner_style=banner_style)
         try:
             sender(contact['email'], subject.strip(), text + foot_text, html_body)
             status, detail = 'sent', ''
@@ -286,11 +311,11 @@ def backup_now(c, data_dir, now=None):
     return paths
 
 
-def register(app, require_admin, db_factory, sender_factory, base_url='', data_dir='data'):
+def register(app, require_admin, db_factory, sender_factory, base_url='', data_dir='data', ai_caller_factory=None):
     """Rotas do painel + página pública de SAIR. Imports pesados ficam aqui
     para o núcleo ser testável sem FastAPI."""
-    from fastapi import APIRouter, Depends, HTTPException
-    from fastapi.responses import HTMLResponse, Response
+    from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+    from fastapi.responses import FileResponse, HTMLResponse, Response
     from pydantic import BaseModel, Field
 
     class Capture(BaseModel):
@@ -299,11 +324,36 @@ def register(app, require_admin, db_factory, sender_factory, base_url='', data_d
         consent: bool = False
         source: str = Field(default='painel', max_length=120)
 
+    class AiBrief(BaseModel):
+        objective: str = Field(min_length=5, max_length=600)
+        offer: str = Field(min_length=3, max_length=600)
+        audience: str = Field(default='', max_length=200)
+        tone: str = Field(default='premium', max_length=20)
+        price: str = Field(default='', max_length=120)
+        deadline: str = Field(default='', max_length=120)
+        cta_url: str = Field(default='', max_length=300)
+        banner_style: str = Field(default='shelby', max_length=20)
+        banner_instruction: str = Field(default='', max_length=300)
+        banner_mode: str = Field(default='ia', max_length=20)
+        banner_image_url: str = Field(default='', max_length=300)
+
+    class MarketingKey(BaseModel):
+        key: str = Field(min_length=20, max_length=300)
+
     class Campaign(BaseModel):
         title: str = Field(min_length=3, max_length=100)
         subject: str = Field(min_length=3, max_length=150)
         body: str = Field(min_length=10, max_length=5000)
         dry_run: bool = True
+        headline: str = Field(default='', max_length=150)
+        cta_text: str = Field(default='', max_length=60)
+        cta_url: str = Field(default='', max_length=300)
+        banner: bool = True
+        banner_subheadline: str = Field(default='', max_length=150)
+        banner_badge: str = Field(default='', max_length=30)
+        banner_image_url: str = Field(default='', max_length=300)
+        banner_style: str = Field(default='shelby', max_length=20)
+        approved: bool = False
 
     router = APIRouter(prefix='/api/ui/marketing/email', dependencies=[Depends(require_admin)])
 
@@ -326,9 +376,75 @@ def register(app, require_admin, db_factory, sender_factory, base_url='', data_d
         with db_factory() as c:
             try:
                 return send_campaign(c, body.title, body.subject, body.body,
-                                     sender_factory(c), base_url=base_url, dry_run=body.dry_run)
+                                     sender_factory(c), base_url=base_url, dry_run=body.dry_run,
+                                     headline=body.headline, cta_text=body.cta_text,
+                                     cta_url=body.cta_url, banner=body.banner,
+                                     banner_subheadline=body.banner_subheadline,
+                                     banner_badge=body.banner_badge,
+                                     banner_image_url=body.banner_image_url,
+                                     banner_style=body.banner_style,
+                                     approved=body.approved)
             except ValueError as exc:
                 raise HTTPException(422, str(exc))
+
+    @router.put('/ai/key')
+    def ai_key(body: MarketingKey):
+        from . import email_campaign_ai
+        with db_factory() as c:
+            try:
+                status=email_campaign_ai.save_marketing_key(c, body.key)
+                return {'ok':True,'marketing_ai_key':status,'message':'✅ Chave Gemini do Marketing salva criptografada. Agora toque em Testar chave do Marketing.'}
+            except ValueError as exc:
+                raise HTTPException(422, str(exc))
+
+    @router.post('/ai/key/test')
+    def ai_key_test():
+        from . import email_campaign_ai
+        with db_factory() as c:
+            return email_campaign_ai.test_marketing_key(c, ai_caller_factory)
+
+    @router.post('/ai/generate')
+    def ai_generate(body: AiBrief):
+        # Gera variações editáveis; nunca envia. Preço/desconto/prazo/link
+        # inventados pela IA são recusados em email_campaign_ai.
+        from . import email_campaign_ai
+        with db_factory() as c:
+            try:
+                caller = ai_caller_factory(c) if ai_caller_factory else email_campaign_ai.gemini_caller(c)
+                result = email_campaign_ai.generate(body.model_dump(), caller)
+                result['provider_label'] = getattr(caller, 'provider_label', 'IA configurada')
+                result['model'] = getattr(caller, 'model', '')
+                result['warning'] = getattr(caller, 'warning', '')
+                result['using_fallback'] = getattr(caller, 'using_fallback', False)
+                return result
+            except ValueError as exc:
+                raise HTTPException(422, str(exc))
+            except Exception:
+                raise HTTPException(502, 'Não consegui falar com a IA agora. Confira a chave Gemini do Marketing nesta tela e tente de novo.')
+
+    @router.post('/banner-model')
+    async def banner_model(file: UploadFile = File(...)):
+        """Imagem modelo do dono para o banner (usar ou adaptar com IA).
+
+        Valida tipo pelo conteúdo e tamanho, guarda com nome impossível de
+        adivinhar em <data>/email-banners/ e devolve o caminho público que
+        vai no e-mail. Só admin envia; a imagem em si é pública pelo link
+        (precisa abrir na caixa de entrada do cliente)."""
+        raw = await file.read(5 * 1024 * 1024 + 1)
+        if len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(413, 'Imagem muito grande: máximo de 5 MB.')
+        ext = ('png' if raw.startswith(b'\x89PNG\r\n\x1a\n')
+               else 'jpg' if raw.startswith(b'\xff\xd8\xff')
+               else 'webp' if raw.startswith(b'RIFF') and raw[8:12] == b'WEBP'
+               else None)
+        if not ext:
+            raise HTTPException(422, 'Envie uma imagem PNG, JPG ou WebP.')
+        folder = os.path.join(data_dir, 'email-banners')
+        os.makedirs(folder, exist_ok=True)
+        name = secrets.token_hex(16) + '.' + ext
+        with open(os.path.join(folder, name), 'wb') as fh:
+            fh.write(raw)
+        return {'banner_image_url': '/email/banner/' + name}
 
     @router.get('/export.csv')
     def download_csv():
@@ -349,6 +465,17 @@ def register(app, require_admin, db_factory, sender_factory, base_url='', data_d
             return {'files': [os.path.basename(p) for p in backup_now(c, data_dir)]}
 
     app.include_router(router)
+
+    @app.get('/email/banner/{name}')
+    def banner_file(name: str):
+        if not re.fullmatch(r'[0-9a-f]{32}\.(png|jpg|webp)', name or ''):
+            raise HTTPException(404)
+        path = os.path.join(data_dir, 'email-banners', name)
+        if not os.path.isfile(path):
+            raise HTTPException(404)
+        media = {'png': 'image/png', 'jpg': 'image/jpeg', 'webp': 'image/webp'}[name.rsplit('.', 1)[1]]
+        return FileResponse(path, media_type=media,
+                            headers={'Cache-Control': 'public, max-age=86400'})
 
     @app.get('/email/sair/{token}', response_class=HTMLResponse)
     def sair(token: str):

@@ -14,15 +14,23 @@ TZ=ZoneInfo('America/Sao_Paulo')
 # Proteções reforçadas para grupos (anti-spam/anti-banimento): ritmo bem mais
 # lento que contatos, teto diário próprio menor e pausa longa entre campanhas
 # no mesmo grupo. Valem no servidor, mesmo se a tela pedir menos.
-GROUP_INTERVAL_MIN=300  # no mínimo 5 min entre postagens em grupos
+GROUP_INTERVAL_MIN=600  # no mínimo 10 min entre postagens em grupos/canais
 GROUP_DAILY_LIMIT=10    # no máximo 10 grupos por dia por conexão
 GROUP_COOLDOWN=72*3600  # mesmo grupo só recebe campanha a cada 72h
 GROUP_FOOTER='\n\nShelby Systems · Divulgação autorizada pelo administrador do grupo. Se não quiser mais divulgações aqui, o administrador pode enviar SAIR neste grupo.'
 CHANNEL_FOOTER='\n\nShelby Systems · Divulgação autorizada pelo administrador do canal.'
-# Piso de ritmo para contatos (WhatsApp e Telegram): nunca menos de 1 min
-# entre pessoas, mesmo se a tela pedir segundos. Loop/repetição da campanha
-# só a partir de 7 dias, para não cansar o público nem gerar denúncia.
-PEOPLE_INTERVAL_MIN=60
+# Piso de ritmo para contatos (WhatsApp e Telegram): nunca menos de 3 min
+# entre pessoas, mesmo se a tela pedir menos (1 min é rápido demais e
+# arrisca o número). Padrões sugeridos: 5 min contatos, 15 min grupos,
+# sempre com variação aleatória e pausa longa a cada poucos envios.
+# Loop/repetição só a partir de 7 dias, para não cansar o público.
+PEOPLE_INTERVAL_MIN=180
+PEOPLE_INTERVAL_DEFAULT=300
+GROUP_INTERVAL_DEFAULT=900
+PAUSE_EVERY_DEFAULT=8     # a cada 8 envios, descanso longo
+PAUSE_MINUTES_DEFAULT=20  # descanso padrão (configurável, piso 10 min)
+PAUSE_MINUTES_MIN=10
+PEOPLE_COOLDOWN=72*3600  # mesma pessoa só recebe campanha a cada 72h
 REPEAT_MIN_DAYS=7
 def group_footer(row):
  try:kind=row['kind']
@@ -36,8 +44,12 @@ CREATE TABLE IF NOT EXISTS marketing_account_clock(account_id INTEGER PRIMARY KE
 class Schedule(BaseModel):
  account_id:int=Field(gt=0)
  start_at:float=Field(default=0,ge=0)
- interval:int=Field(default=90,ge=30,le=86400)
+ interval:int=Field(default=PEOPLE_INTERVAL_DEFAULT,ge=30,le=86400)
  interval_minutes:float|None=Field(default=None,ge=0.5,le=1440)
+ people_interval_minutes:float|None=Field(default=None,ge=0.5,le=1440)
+ group_interval_minutes:float|None=Field(default=None,ge=0.5,le=1440)
+ pause_every:int=Field(default=PAUSE_EVERY_DEFAULT,ge=3,le=50)
+ pause_minutes:float=Field(default=PAUSE_MINUTES_DEFAULT,ge=1,le=180)
  repeat_days:int=Field(default=0,ge=0,le=365)
  daily_limit:int=Field(default=100,ge=1,le=1000)
  hour_start:int=Field(default=8,ge=0,le=23)
@@ -45,6 +57,7 @@ class Schedule(BaseModel):
  weekdays:list[int]=Field(default=[0,1,2,3,4,5],min_length=1,max_length=7)
  target:Literal['people','groups','both']='people'
  groups:list[int]=Field(default=[],max_length=2000)
+ contacts:list[int]=Field(default=[],max_length=5000)
  humanize:bool=False
  warmup:bool=False
  optout_guard:bool=False
@@ -66,8 +79,16 @@ def render(text,name=''):
   if new==text:break
   text=new
  return text
-def pace(interval,humanize):
- return int(interval*random.uniform(1.0,1.6)) if humanize else interval
+def pace(interval,humanize=True):
+ # Variação aleatória sempre: intervalo cravado parece robô. O piso já
+ # foi aplicado antes; aqui só alonga (+0% a +80%), nunca encurta.
+ return int(interval*random.uniform(1.0,1.8)) if humanize else int(interval)
+def ensure_run_columns(c):
+ # Colunas do ritmo humano sem depender de migração externa.
+ try:cols={r[1] for r in c.execute('PRAGMA table_info(campaign_runs)')}
+ except Exception:return
+ for col,default in (('group_interval',GROUP_INTERVAL_DEFAULT),('pause_every',PAUSE_EVERY_DEFAULT),('pause_minutes',PAUSE_MINUTES_DEFAULT)):
+  if cols and col not in cols:c.execute(f'ALTER TABLE campaign_runs ADD COLUMN {col} INTEGER DEFAULT {default}')
 def warmup_limit(acc,now):
  since=acc.get('marketing_since') or now
  days=max(0,int((now-since)//86400))
@@ -103,23 +124,76 @@ def group_selection(c,acc,groups):
   else:ok.append({'peer':r['peer'],'customer_id':None,'group_id':r['id']})
  return ok,problems
 
-def people_recipients(c,campaign,acc):
- masters=master_customer_ids(c)
- rows=c.execute('SELECT c.*,i.peer FROM marketing_consents m JOIN customers c ON c.id=m.customer_id JOIN identities i ON i.customer_id=c.id AND i.channel=m.channel WHERE m.channel=? AND m.status="opted_in" AND i.peer LIKE ?',(acc['channel'],'conn:'+str(acc['id'])+':%')).fetchall()
+def _contact_rows(c,acc):
+ """Contatos da conexão com consentimento e última conversa conhecida."""
+ prefix='conn:'+str(acc['id'])+':'
+ rows=c.execute("""SELECT c.*,i.peer,m.status consent_status,
+   (SELECT max(cv.last_seen) FROM conversations cv
+     WHERE cv.channel=i.channel AND cv.peer IN (i.peer,substr(i.peer,?))) last_seen
+  FROM identities i JOIN customers c ON c.id=i.customer_id
+  LEFT JOIN marketing_consents m ON m.customer_id=c.id AND m.channel=i.channel
+  WHERE i.channel=? AND i.peer LIKE ?""",(len(prefix)+1,acc['channel'],prefix+'%')).fetchall()
  result={}
  for r in rows:
-  peer=r['peer'].split(':',2)[2]
-  if r['id'] in masters or r['archived'] or r['blocked']:continue
-  if campaign['audience']!='all' and customer_status(r)!=campaign['audience']:continue
-  if not matches(c,r,parse_filters(campaign['audience_filters'] if 'audience_filters' in campaign.keys() else None)):continue
-  if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],peer,r['peer'])).fetchone():continue
-  result[r['id']]={'peer':peer,'customer_id':r['id'],'group_id':None}
- return list(result.values())
+  # Uma pessoa pode ter mais de uma identidade na conexão; fica a conversa
+  # mais recente e um único destino.
+  old=result.get(r['id'])
+  if not old or (r['last_seen'] or 0)>(old['last_seen'] or 0):result[r['id']]=r
+ return result
 
-def recipients(c,campaign,acc,target,groups,strict=True):
- """Contatos, grupos selecionados ou ambos. strict=False só para prévia."""
- people=people_recipients(c,campaign,acc) if target in ('people','both') else []
- chosen=[];problems=[]
+def _contact_problem(c,campaign,acc,row,now=None):
+ now=now if now is not None else time.time()
+ if row['id'] in master_customer_ids(c):return 'é o contato do dono e fica fora das campanhas'
+ if row['archived']:return 'está arquivado'
+ if row['blocked']:return 'está bloqueado'
+ if row['consent_status']!='opted_in':return 'não autorizou promoções neste canal'
+ peer=row['peer'].split(':',2)[2]
+ if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],peer,row['peer'])).fetchone():return 'pediu para sair (SAIR) e está descadastrado'
+ if campaign is not None:
+  if campaign['audience']!='all' and customer_status(row)!=campaign['audience']:return 'não está no público escolhido para esta campanha'
+  if not matches(c,row,parse_filters(campaign['audience_filters'] if 'audience_filters' in campaign.keys() else None)):return 'não tem todas as etiquetas escolhidas'
+ recent=c.execute("SELECT max(sent) FROM marketing_deliveries WHERE customer_id=? AND status='sent' AND sent>? AND campaign_id<>?",(row['id'],now-PEOPLE_COOLDOWN,campaign['id'] if campaign is not None else -1)).fetchone()[0]
+ if recent:return 'já recebeu campanha nas últimas 72h (pausa anti-spam)'
+ return ''
+
+def authorized_contacts(c,acc,now=None):
+ """Só quem pode receber: autorizado, sem SAIR e fora da pausa de 72h.
+
+ Ordena do contato sem conversa há mais tempo para o mais recente, para
+ facilitar campanhas de reativação sem marcar ninguém automaticamente.
+ """
+ now=now if now is not None else time.time();contacts=[];hidden=0
+ for row in _contact_rows(c,acc).values():
+  if _contact_problem(c,None,acc,row,now):hidden+=1;continue
+  last=row['last_seen'] or 0
+  contacts.append({'id':row['id'],'name':row['name'],'authorized':True,
+   'last_seen':last,'days_since':int((now-last)//86400) if last else None})
+ contacts.sort(key=lambda x:(x['last_seen'] or 0,x['name'].lower()))
+ return {'contacts':contacts,'hidden':hidden,'cooldown_hours':PEOPLE_COOLDOWN//3600,
+         'interval_min':PEOPLE_INTERVAL_MIN}
+
+def people_selection(c,campaign,acc,contacts):
+ """Só os contatos marcados manualmente; nenhum entra por público sozinho."""
+ if not contacts:raise HTTPException(422,'Escolha ao menos um contato autorizado')
+ rows=_contact_rows(c,acc);ok=[];problems=[]
+ for customer_id in dict.fromkeys(contacts):
+  row=rows.get(customer_id)
+  if not row:problems.append(f'Contato {customer_id}: não pertence a esta conexão');continue
+  why=_contact_problem(c,campaign,acc,row)
+  if why:problems.append(row['name']+': '+why)
+  else:ok.append({'peer':row['peer'].split(':',2)[2],'customer_id':row['id'],'group_id':None})
+ return ok,problems
+
+def people_recipients(c,campaign,acc,contacts=None):
+ return people_selection(c,campaign,acc,contacts or [])[0]
+
+def recipients(c,campaign,acc,target,groups,contacts=None,strict=True):
+ """Contatos marcados, grupos selecionados ou ambos. strict=False só para prévia."""
+ people=[];chosen=[];problems=[]
+ if target in ('people','both'):
+  people,people_problems=people_selection(c,campaign,acc,contacts or [])
+  problems+=people_problems
+  if people_problems and strict:raise HTTPException(409,'Contato(s) fora do envio: '+'; '.join(people_problems))
  if target in ('groups','both'):
   chosen,problems=group_selection(c,acc,groups)
   if problems and strict:raise HTTPException(409,'Grupo(s) fora do envio: '+'; '.join(problems))
@@ -155,7 +229,7 @@ def expire_stale(c,id,now):
   c.execute('UPDATE campaign_runs SET status="paused" WHERE campaign_id=?',(row['campaign_id'],));c.execute('UPDATE marketing_campaigns SET status="paused" WHERE id=?',(row['campaign_id'],))
 
 def claim(c,id,now=None):
- now=now if now is not None else time.time();acc=account(c,id)
+ now=now if now is not None else time.time();ensure_run_columns(c);acc=account(c,id)
  if not acc['enabled'] or not acc['marketing'] or acc['status']!='connected' or now-acc['updated']>90:return None
  expire_stale(c,id,now)
  if c.execute('SELECT 1 FROM marketing_deliveries WHERE account_id=? AND status="sending"',(id,)).fetchone():return None
@@ -188,11 +262,18 @@ def claim(c,id,now=None):
     m=c.execute('SELECT m.status,c.* FROM marketing_consents m JOIN customers c ON c.id=m.customer_id WHERE m.customer_id=? AND m.channel=?',(job['customer_id'],run['channel'])).fetchone()
     valid=bool(m and job['customer_id'] not in master_customer_ids(c) and m['status']=='opted_in' and not m['archived'] and not m['blocked'] and (run['audience']=='all' or customer_status(m)==run['audience']) and matches(c,m,parse_filters(run['audience_filters'])))
     valid=valid and not c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(run['channel'],job['peer'],'conn:'+str(id)+':'+job['peer'])).fetchone()
+    valid=valid and not c.execute("SELECT 1 FROM marketing_deliveries WHERE customer_id=? AND status='sent' AND sent>? AND campaign_id<>?",(job['customer_id'],now-PEOPLE_COOLDOWN,run['campaign_id'])).fetchone()
    if not valid:c.execute('UPDATE marketing_deliveries SET status="skipped",error="Permissão ou disponibilidade alterada" WHERE id=?',(job['id'],));continue
-   job_interval=max(effective_interval,GROUP_INTERVAL_MIN) if job['group_id'] else effective_interval
+   stored_group=run['group_interval'] if 'group_interval' in run.keys() and run['group_interval'] else GROUP_INTERVAL_DEFAULT
+   job_interval=max(stored_group,GROUP_INTERVAL_MIN) if job['group_id'] else max(effective_interval,PEOPLE_INTERVAL_MIN)
+   wait=pace(job_interval,True)
+   # Pausa humana longa a cada poucos envios no dia (contatos e grupos).
+   pause_every=int(run['pause_every']) if 'pause_every' in run.keys() and run['pause_every'] else PAUSE_EVERY_DEFAULT
+   pause_minutes=int(run['pause_minutes']) if 'pause_minutes' in run.keys() and run['pause_minutes'] else PAUSE_MINUTES_DEFAULT
+   if (used+1)%max(3,pause_every)==0:wait+=max(PAUSE_MINUTES_MIN,pause_minutes)*60
    c.execute('UPDATE marketing_deliveries SET status="sending",started=? WHERE id=?',(now,job['id']))
-   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+pace(job_interval,run['humanize']),run['campaign_id']))
-   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+pace(job_interval,run['humanize'])))
+   c.execute('UPDATE campaign_runs SET next_at=? WHERE campaign_id=?',(now+wait,run['campaign_id']))
+   c.execute('INSERT INTO marketing_account_clock VALUES(?,?) ON CONFLICT(account_id) DO UPDATE SET next_at=excluded.next_at',(id,now+wait))
    name=''
    if job['customer_id']:
     row=c.execute('SELECT name FROM customers WHERE id=?',(job['customer_id'],)).fetchone();name=row['name'] if row else ''
@@ -204,6 +285,12 @@ def claim(c,id,now=None):
 
 def register(app,admin,worker):
  ui=APIRouter(prefix='/api/ui/marketing',dependencies=[Depends(admin)])
+ @ui.get('/contacts')
+ def contacts(account_id:int):
+  with db() as c:
+   acc=account(c,account_id)
+   if acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing')
+   return authorized_contacts(c,acc)
  @ui.post('/campaigns/{cid}/audience')
  def preview(cid:int,b:Schedule):
   with db() as c:
@@ -211,8 +298,8 @@ def register(app,admin,worker):
    if not r:raise HTTPException(404)
    acc=account(c,b.account_id)
    if acc['channel']!=r['channel']:raise HTTPException(409,'Canal diferente da campanha')
-   found=recipients(c,r,acc,b.target,b.groups,strict=False)
-   return {'eligible':len(found['targets']),'people':found['people'],'groups':found['groups'],'problems':found['problems'],'group_protections':{'interval_min':GROUP_INTERVAL_MIN,'daily_limit':GROUP_DAILY_LIMIT,'cooldown_hours':GROUP_COOLDOWN//3600},'people_interval_min':PEOPLE_INTERVAL_MIN,'repeat_min_days':REPEAT_MIN_DAYS,'channel':acc['channel']}
+   found=recipients(c,r,acc,b.target,b.groups,b.contacts,strict=False)
+   return {'eligible':len(found['targets']),'people':found['people'],'groups':found['groups'],'problems':found['problems'],'group_protections':{'interval_min':GROUP_INTERVAL_MIN,'interval_default':GROUP_INTERVAL_DEFAULT,'daily_limit':GROUP_DAILY_LIMIT,'cooldown_hours':GROUP_COOLDOWN//3600},'people_interval_min':PEOPLE_INTERVAL_MIN,'people_interval_default':PEOPLE_INTERVAL_DEFAULT,'pause_every_default':PAUSE_EVERY_DEFAULT,'pause_minutes_default':PAUSE_MINUTES_DEFAULT,'people_cooldown_hours':PEOPLE_COOLDOWN//3600,'repeat_min_days':REPEAT_MIN_DAYS,'channel':acc['channel']}
  @ui.post('/campaigns/{cid}/schedule')
  def schedule(cid:int,b:Schedule,s=Depends(admin)):
   if not b.confirmed:raise HTTPException(422,'Confirme a prévia e a autorização do público')
@@ -224,17 +311,21 @@ def register(app,admin,worker):
    acc=account(c,b.account_id)
    if acc['channel']!=r['channel'] or acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
    if not acc['enabled'] or not acc['marketing']:raise HTTPException(409,'Ative Marketing nesta conta em Bots e serviços')
-   found=recipients(c,r,acc,b.target,b.groups);targets=found['targets']
+   found=recipients(c,r,acc,b.target,b.groups,b.contacts);targets=found['targets']
    if not targets:raise HTTPException(409,'Nenhum destinatário autorizado nesta conexão')
-   # Com grupos no destino, as proteções não são opcionais.
-   with_groups=b.target in ('groups','both')
-   humanize=b.humanize or with_groups;warmup=b.warmup or with_groups;optout_guard=b.optout_guard or with_groups
-   asked=int(round(b.interval_minutes*60)) if b.interval_minutes is not None else b.interval
-   interval=max(asked,GROUP_INTERVAL_MIN) if b.target=='groups' else max(asked,PEOPLE_INTERVAL_MIN)
-   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status,humanize,warmup,optout_guard,repeat_days) VALUES(?,?,?,?,?,?,?,?,?,"running",?,?,?,?)',(cid,acc['id'],b.start_at or time.time(),interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target,int(humanize),int(warmup),int(optout_guard),b.repeat_days))
+   # Ritmo humano não é opcional: variação aleatória, aquecimento e
+   # freio de SAIR sempre ligados. Pisos no servidor: contatos 3 min,
+   # grupos/canais 10 min, pausa longa de no mínimo 10 min.
+   ensure_run_columns(c)
+   humanize=True;warmup=True;optout_guard=True
+   asked_people=b.people_interval_minutes if b.people_interval_minutes is not None else b.interval_minutes
+   interval=max(int(round(asked_people*60)) if asked_people is not None else b.interval,PEOPLE_INTERVAL_MIN)
+   group_interval=max(int(round(b.group_interval_minutes*60)) if b.group_interval_minutes is not None else GROUP_INTERVAL_DEFAULT,GROUP_INTERVAL_MIN)
+   pause_every=max(3,min(50,b.pause_every));pause_minutes=int(max(PAUSE_MINUTES_MIN,min(180,b.pause_minutes)))
+   c.execute('INSERT INTO campaign_runs(campaign_id,account_id,start_at,interval,daily_limit,hour_start,hour_end,weekdays,target,status,humanize,warmup,optout_guard,repeat_days,group_interval,pause_every,pause_minutes) VALUES(?,?,?,?,?,?,?,?,?,"running",?,?,?,?,?,?,?)',(cid,acc['id'],b.start_at or time.time(),interval,b.daily_limit,b.hour_start,b.hour_end,json.dumps(sorted(set(b.weekdays))),b.target,int(humanize),int(warmup),int(optout_guard),b.repeat_days,group_interval,pause_every,pause_minutes))
    c.executemany('INSERT INTO marketing_deliveries(campaign_id,account_id,peer,customer_id,group_id) VALUES(?,?,?,?,?)',[(cid,acc['id'],x['peer'],x['customer_id'],x['group_id']) for x in targets])
    c.execute('UPDATE marketing_campaigns SET status="running",updated=? WHERE id=?',(time.time(),cid));audit(c,str(s['admin_id']),'campaign_scheduled',cid)
-   return {'ok':True,'recipients':len(targets),'people':found['people'],'groups':found['groups'],'interval':interval,'repeat_days':b.repeat_days,'channel':acc['channel']}
+   return {'ok':True,'recipients':len(targets),'people':found['people'],'groups':found['groups'],'interval':interval,'group_interval':group_interval,'pause_every':pause_every,'pause_minutes':pause_minutes,'repeat_days':b.repeat_days,'channel':acc['channel']}
  @ui.get('/campaigns/{cid}/report')
  def report(cid:int):
   with db() as c:
