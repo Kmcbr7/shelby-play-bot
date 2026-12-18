@@ -1,4 +1,4 @@
-/* Marketing simples 1.4.0 · Nova campanha limpa no celular.
+/* Marketing simples 1.5.0 · Nova campanha limpa no celular.
    Contatos, Grupos ou Ambos mostram as listas na mesma tela, com busca
    e caixinhas para marcar só quem quer. Contatos têm filtro de
    reativação (sem conversa há 30/90/180 dias). Nada vem marcado
@@ -114,6 +114,36 @@
      '<button type="button" role="radio" aria-checked="false" data-mk-target="'+v+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')
    +'</div><p class="mk-dest-hint" aria-live="polite"></p>';
   channelLabel.after(dest);
+  /* Canal em botões visíveis (a caixinha escondia as opções no celular):
+     WhatsApp, Telegram ou E-mail. O select original fica oculto só para
+     guardar o valor de WhatsApp/Telegram no salvar do rascunho. */
+  channelLabel.hidden=true;
+  const channelBox=document.createElement('fieldset');channelBox.className='mk-channel';
+  channelBox.innerHTML='<legend>Canal</legend><div class="mk-channel-row" role="radiogroup" aria-label="Canal da campanha">'
+   +[['whatsapp','💬','WhatsApp'],['telegram','✈️','Telegram'],['email','✉️','E-mail']].map(([v,icon,label])=>
+     '<button type="button" role="radio" aria-checked="false" data-mk-channel="'+v+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')
+   +'</div><p class="mk-channel-hint" aria-live="polite"></p>';
+  const emailBox=document.createElement('section');emailBox.className='mk-email-box';emailBox.hidden=true;
+  emailBox.innerHTML='<h3>✉️ E-mail marketing com IA</h3><p>A campanha de e-mail abre na área própria: a IA gera 3 variações com banner clicável e botão, você aprova a prévia e só aí o sistema dispara pelo Brevo gratuito, só para quem autorizou.</p><button type="button" class="mk-email-open" data-mk-open-email>Abrir E-mail marketing com IA</button>';
+  channelLabel.after(channelBox,emailBox);
+  let emailMode=false;
+  const paintChannel=()=>{
+   channelBox.querySelectorAll('[data-mk-channel]').forEach(b=>{
+    const on=emailMode?b.dataset.mkChannel==='email':b.dataset.mkChannel===f.elements.channel.value;
+    b.classList.toggle('active',on);b.setAttribute('aria-checked',on?'true':'false');
+   });
+   channelBox.querySelector('.mk-channel-hint').textContent=emailMode
+    ?'E-mail abre a área de IA e banner, com aprovação antes do disparo.'
+    :(f.elements.channel.value==='telegram'?'Telegram: contatos, grupos e canais onde o bot está.':'WhatsApp: contatos e grupos do número conectado.');
+  };
+  emailBox.addEventListener('click',e=>{
+   if(!e.target.closest('[data-mk-open-email]'))return;
+   if(typeof closeDrawer==='function')closeDrawer();
+   const target=document.querySelector('#emkt-ai')||document.querySelector('#emkt-card');
+   if(target){target.scrollIntoView({behavior:'smooth',block:'start'});target.classList.add('mk-email-flash');setTimeout(()=>target.classList.remove('mk-email-flash'),1800);}
+   else if(typeof toast==='function')toast('Role a página de Marketing até E-mail marketing com IA.');
+  });
+  f.addEventListener('submit',e=>{if(emailMode){e.preventDefault();e.stopImmediatePropagation();}},true);
 
   /* Segunda opção: seleção de grupos/canais nesta mesma tela. */
   const contactPicker=document.createElement('section');
@@ -376,12 +406,25 @@
   dest.addEventListener('click',e=>{
    const b=e.target.closest('[data-mk-target]');if(b)apply(b.dataset.mkTarget);
   });
+  channelBox.addEventListener('click',e=>{
+   const b=e.target.closest('[data-mk-channel]');if(!b)return;
+   const v=b.dataset.mkChannel;
+   if(v==='email'){
+    emailMode=true;f.classList.add('mk-email-mode');emailBox.hidden=false;
+    loadToken++;contactLoadToken++;picker.hidden=true;contactPicker.hidden=true;
+    paintChannel();return;
+   }
+   emailMode=false;f.classList.remove('mk-email-mode');emailBox.hidden=true;
+   if(f.elements.channel.value!==v){f.elements.channel.value=v;f.elements.channel.dispatchEvent(new Event('change'));}
+   else apply(currentTarget||store.get(id));
+   paintChannel();
+  });
   f.elements.channel.addEventListener('change',()=>{
    const nextChannel=f.elements.channel.value;
    if(nextChannel!==currentChannel){currentChannel=nextChannel;selectedAccount=0;selected.clear();selectedContacts.clear();visibleGroups=[];visibleContacts=[];contactFilterDays=0;}
-   apply(currentTarget||store.get(id));
+   apply(currentTarget||store.get(id));paintChannel();
   });
-  collapseTags(f);
+  collapseTags(f);paintChannel();
   apply(store.get(id));
   /* Mensagem mais curta e exemplo recolhido: menos rolagem. */
   const ta=f.elements.content;if(ta)ta.rows=5;

@@ -1,4 +1,4 @@
-/* Marketing simples 1.4.0 · Nova campanha limpa, premium e com respiro */
+/* Marketing simples 1.5.0 · Nova campanha limpa, premium e com respiro */
 #campaign-form.mk-simple{display:grid;gap:14px}
 #campaign-form.mk-simple [hidden]{display:none!important}
 #campaign-form.mk-simple>label{display:grid;gap:6px}
@@ -108,3 +108,21 @@
 .mk-mode-note{margin:0;padding:10px 12px;border:1px solid rgba(240,197,103,.35);border-radius:12px;background:rgba(240,197,103,.08);color:#ffe1a1;font-size:12.5px;line-height:1.5}
 .mk-mode-note[hidden]{display:none!important}
 @media(max-width:640px){.mk-conn{grid-template-columns:1fr}}
+
+/* Canal em botões visíveis: WhatsApp, Telegram, E-mail */
+.mk-channel{border:0;margin:0;padding:0;min-width:0}
+.mk-channel legend{padding:0;margin-bottom:6px;font-weight:600;color:#e8eefc}
+.mk-channel-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:5px;border-radius:16px;background:rgba(8,18,41,.65);border:1px solid rgba(120,160,230,.2)}
+.mk-channel-row button{display:grid;justify-items:center;gap:2px;padding:12px 4px;border:1px solid transparent;border-radius:12px;background:transparent;color:#aebbd6;font:650 14px inherit;cursor:pointer;transition:.15s;min-height:56px}
+.mk-channel-row button span{font-size:18px;line-height:1}
+.mk-channel-row button:hover{color:#e8eefc}
+.mk-channel-row button.active{background:linear-gradient(160deg,rgba(240,197,103,.24),rgba(240,197,103,.08));border-color:rgba(240,197,103,.6);color:#ffe9bd;box-shadow:0 6px 18px -10px rgba(240,197,103,.85)}
+.mk-channel-hint{margin:7px 2px 0;font-size:12.5px;color:#8fa3c8;line-height:1.45}
+.mk-email-box{display:grid;gap:10px;padding:16px;border:1px solid rgba(240,197,103,.4);border-radius:18px;background:linear-gradient(160deg,rgba(240,197,103,.1),rgba(8,18,41,.55))}
+.mk-email-box[hidden]{display:none!important}
+.mk-email-box h3{margin:0;color:#ffe9bd;font-size:16.5px}
+.mk-email-box p{margin:0;color:#c3cfe6;font-size:13.5px;line-height:1.55}
+.mk-email-open{min-height:52px;border:0;border-radius:14px;background:linear-gradient(160deg,#f6d38b,#dfae4e);color:#231803;font:750 15px inherit;cursor:pointer}
+#campaign-form.mk-email-mode>*:not(.mk-channel):not(.mk-email-box){display:none!important}
+.mk-email-flash{outline:2px solid rgba(240,197,103,.8);outline-offset:4px;border-radius:16px}
+@media(max-width:640px){.mk-channel-row button{padding:11px 2px;font-size:13.5px}}
