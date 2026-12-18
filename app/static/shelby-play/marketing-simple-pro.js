@@ -1,4 +1,4 @@
-/* Marketing simples 1.6.0 · Nova campanha limpa no celular.
+/* Marketing simples 1.7.0 · Nova campanha limpa no celular.
    Contatos, Grupos ou Ambos mostram as listas na mesma tela, com busca
    e caixinhas para marcar só quem quer. Contatos têm filtro de
    reativação (sem conversa há 30/90/180 dias). Nada vem marcado
@@ -84,7 +84,11 @@
   const details=document.createElement('details');details.className='mk-tags';
   const summary=document.createElement('summary');
   const count=()=>box.querySelectorAll('[data-seg-campaign-tag]:checked').length;
-  const paint=()=>{const n=count();summary.innerHTML='🏷️ Etiquetas do público <small>opcional'+(n?' · '+n+' selecionada(s)':' · sem filtro')+'</small><span class="mk-tags-chevron" aria-hidden="true">⌄</span>';};
+  /* Só reescreve se mudou: reescrever sempre dentro do MutationObserver
+     abaixo gerava mutação nova a cada pintura e congelava a tela
+     (botões de canal/destino paravam de responder) assim que as
+     etiquetas terminavam de carregar em produção. */
+  const paint=()=>{const n=count();const html='🏷️ Etiquetas do público <small>opcional'+(n?' · '+n+' selecionada(s)':' · sem filtro')+'</small><span class="mk-tags-chevron" aria-hidden="true">⌄</span>';if(summary.innerHTML!==html)summary.innerHTML=html;};
   const legend=box.querySelector('legend');if(legend)legend.remove();
   const note=box.querySelector('.ui-footnote');
   if(note)note.textContent='Refine quem recebe: a pessoa precisa ter todas as etiquetas marcadas e ter autorizado promoções neste canal.';
@@ -93,7 +97,11 @@
   box.append(details);
   if(count())details.open=true;
   paint();groupTags(box);
-  const obs=new MutationObserver(()=>{groupTags(box);paint();});
+  let grouping=false;
+  const obs=new MutationObserver(()=>{
+   if(grouping)return;grouping=true;
+   try{groupTags(box);paint();}finally{grouping=false;}
+  });
   obs.observe(box,{childList:true,subtree:true});
   box.addEventListener('change',paint);
  }
