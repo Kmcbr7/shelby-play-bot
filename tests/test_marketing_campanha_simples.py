@@ -81,8 +81,8 @@ def test_menos_rolagem_e_acoes_fixas():
 
 
 def test_assets_carregados_por_ultimo():
-    assert "marketing-simple-pro.css?v=1.4.0" in PANEL
-    assert "marketing-simple-pro.js?v=1.4.0" in PANEL
+    assert "marketing-simple-pro.css?v=1.5.0" in PANEL
+    assert "marketing-simple-pro.js?v=1.5.0" in PANEL
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("segmentation-pro.js")
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("email-marketing-pro.js")
 
