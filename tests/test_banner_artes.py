@@ -1,29 +1,21 @@
-import re
+import base64, re
 from pathlib import Path
-ROOT = Path(__file__).resolve().parents[1]
-STATIC = ROOT / "app/static/shelby-play"
-ARTES = ["banner-atendimento-v2.jpg", "banner-marketing-v2.jpg",
-         "banner-pix-v2.jpg", "banner-ia-v2.jpg"]
-
-def test_quatro_artes_empilhadas_uma_por_slide():
-    js = (STATIC / "banner-pro.js").read_text(encoding="utf-8")
-    for arte in ARTES:
-        assert (STATIC / arte).stat().st_size > 50_000
-        assert js.count(arte) == 1, arte
-    arts = re.findall(r"art:\s*'/static/shelby-play/(banner-[a-z]+-v2\.jpg)", js)
-    assert arts == ARTES
-    # uma <img> por slide, sem trocar src do mesmo elemento (causa do sumiço)
-    assert "slides.map" in js and "data-bp-art" in js
-    assert "art.src = slide.art" not in js
-    assert "onload=" not in js and "onerror=" not in js
-    assert "this.remove()" not in js
-
-def test_css_so_arte_ativa_visivel():
-    css = (STATIC / "banner-pro.css").read_text(encoding="utf-8")
-    assert "img.bp-art" in css and "object-fit:cover" in css
+ROOT=Path(__file__).resolve().parents[1]
+STATIC=ROOT/"app/static/shelby-play"
+def test_artes_embutidas_sem_rota_estatica():
+    js=(STATIC/"banner-pro-v4.js").read_text(encoding="utf-8")
+    uris=re.findall(r"art:\s*'(data:image/webp;base64,[^']+)'",js)
+    assert len(uris)==4
+    assert len(set(uris))==4  # quatro artes diferentes
+    for u in uris:
+        raw=base64.b64decode(u.split(",",1)[1])
+        assert raw[:4]==b"RIFF" and raw[8:12]==b"WEBP" and len(raw)>20_000
+    assert "/static/shelby-play/banner-" not in js  # sem rota/extensao/cache
+    assert "slides.map" in js and "data-bp-art" in js and "this.remove()" not in js
+def test_css_e_panel_v4():
+    css=(STATIC/"banner-pro-v4.css").read_text(encoding="utf-8")
     assert "img.bp-art.on{opacity:1!important}" in css
-
-def test_panel_carrega_banner_3_1_0():
-    panel = (ROOT / "app/templates/panel.html").read_text(encoding="utf-8")
-    assert "banner-pro.css?v=3.1.0" in panel
-    assert "banner-pro.js?v=3.1.0" in panel
+    panel=(ROOT/"app/templates/panel.html").read_text(encoding="utf-8")
+    assert "banner-pro-v4.css?v=4.0.0" in panel
+    assert "banner-pro-v4.js?v=4.0.0" in panel
+    assert "banner-pro.js?v=3" not in panel
