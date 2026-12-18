@@ -1,4 +1,4 @@
-/* SHELBY SYSTEMS — banner Opção 1: carrossel premium (Visão geral).
+/* SHELBY SYSTEMS — banner carrossel premium com arte própria por slide (Visão geral).
    Assume o #shelby-hero removendo os IDs do carrossel antigo do panel.js
    (setupHeroCarousel passa a sair cedo, sem erro) e roda o seu próprio ciclo:
    atendimento → marketing → Pix/vendas → IA, um por vez, com pausa em
@@ -14,6 +14,10 @@
       title: 'Atendimento que <span>encanta</span>, 24 horas',
       text: 'Seu cliente é respondido na hora, no WhatsApp e no Telegram, sem você precisar estar online.',
       next: 'Marketing que converte',
+      art: '/static/shelby-play/banner-atendimento.webp?v=3.0.0',
+      art: '/static/shelby-play/banner-marketing.webp?v=3.0.0',
+      art: '/static/shelby-play/banner-pix.webp?v=3.0.0',
+      art: '/static/shelby-play/banner-ia.webp?v=3.0.0',
       chip: 'WhatsApp respondido&nbsp;<b>agora</b>'
     },
     {
@@ -52,14 +56,15 @@
       '<div class="bp-dots" role="tablist" aria-label="Mensagens do banner"></div>' +
       '<div class="bp-chip"><span class="bp-cdot"></span><span class="bp-chip-text"></span></div>' +
     '</div>' +
-    '<img class="bp-robot" src="/static/shelby-play/login-robo.webp" alt="" aria-hidden="true" onerror="this.remove()">';
+    '<img class="bp-art" alt="" aria-hidden="true" onerror="this.remove()">';
 
   var kicker = hero.querySelector('.bp-kicker'),
       title = hero.querySelector('h2'),
       text = hero.querySelector('p'),
       next = hero.querySelector('.bp-next b'),
       chip = hero.querySelector('.bp-chip-text'),
-      dotsBox = hero.querySelector('.bp-dots');
+      dotsBox = hero.querySelector('.bp-dots'),
+      art = hero.querySelector('.bp-art');
 
   var index = 0, paused = false, timer = null;
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -76,6 +81,8 @@
     text.textContent = slide.text;
     next.textContent = slide.next;
     chip.innerHTML = slide.chip;
+    if (art && art.getAttribute('src') !== slide.art) art.src = slide.art;
+    slides.forEach(function (sl) { var pre = new Image(); pre.src = sl.art; });
     dots.forEach(function (dot, i) {
       dot.classList.toggle('on', i === index);
       dot.setAttribute('aria-selected', String(i === index));

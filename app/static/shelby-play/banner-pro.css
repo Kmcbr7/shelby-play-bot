@@ -12,7 +12,6 @@ body.is-dashboard .shelby-hero.banner-pro{
   content:"";position:absolute;inset:0;z-index:0;transform:none;filter:none;mask-image:none;
   background:repeating-linear-gradient(115deg,transparent 0 46px,rgba(66,217,242,.055) 46px 47px);
 }
-.shelby-hero.banner-pro:after{content:none}
 .shelby-hero.banner-pro[hidden]{display:none}
 .banner-pro .bp-copy{position:relative;z-index:3;transition:opacity .45s ease,transform .45s ease}
 .banner-pro.bp-changing .bp-copy{opacity:0;transform:translateY(10px)}
@@ -44,11 +43,12 @@ body.is-dashboard .shelby-hero.banner-pro{
 .banner-pro.bp-changing .bp-chip{opacity:0}
 .banner-pro .bp-chip b{color:#2ee59d}
 .banner-pro .bp-chip .bp-cdot{width:8px;height:8px;border-radius:50%;background:#2ee59d;box-shadow:0 0 10px #2ee59d;flex:none}
-body.is-dashboard .shelby-hero.banner-pro>img.bp-robot{
-  display:block!important;position:absolute;right:16px;bottom:0;width:auto!important;height:196px!important;max-width:none!important;max-height:none!important;object-fit:contain;z-index:2;
-  filter:drop-shadow(0 14px 26px rgba(0,0,0,.55));pointer-events:none;
-  animation:bp-float 6s ease-in-out infinite;
+body.is-dashboard .shelby-hero.banner-pro>img.bp-art{
+  display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:right center;z-index:0;
+  pointer-events:none;transition:opacity .45s ease;
 }
+.shelby-hero.banner-pro:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(4,16,31,.92) 0%,rgba(4,16,31,.78) 42%,rgba(4,16,31,.08) 72%,transparent)}
 @keyframes bp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @media(min-width:760px){
   body.is-dashboard body.is-dashboard .shelby-hero.banner-pro{min-height:238px!important}
@@ -60,9 +60,9 @@ body.is-dashboard .shelby-hero.banner-pro>img.bp-robot{
   .banner-pro h2{font-size:25px;max-width:70%}
   .banner-pro p{max-width:66%;font-size:13.5px}
   .banner-pro .bp-foot{max-width:100%}
-  body.is-dashboard .shelby-hero.banner-pro>img.bp-robot{height:168px!important;right:2px}
+  .shelby-hero.banner-pro:after{background:linear-gradient(90deg,rgba(4,16,31,.96) 0%,rgba(4,16,31,.86) 52%,rgba(4,16,31,.25) 82%,transparent)}
 }
 @media(prefers-reduced-motion:reduce){
   .banner-pro .bp-copy,.banner-pro .bp-chip,.banner-pro .bp-dots button{transition:none}
-  body.is-dashboard .shelby-hero.banner-pro>img.bp-robot{animation:none}
+  
 }
