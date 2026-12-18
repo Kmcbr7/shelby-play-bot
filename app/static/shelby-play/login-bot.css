@@ -681,3 +681,9 @@ body.login-final .login-footer{
   body.login-final .login-glassbar-phrase{font-size:19px}
   body.login-final .login-glassbar{width:min(100%,600px)}
 }
+
+/* faixa só no desktop de verdade (6.4.1): fora do celular
+   normal e do celular em modo desktop */
+@media (max-width:1149px){
+  body.login-final .login-glassbar{display:none!important}
+}
