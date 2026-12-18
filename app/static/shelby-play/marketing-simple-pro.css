@@ -1,4 +1,4 @@
-/* Marketing simples 1.5.0 · Nova campanha limpa, premium e com respiro */
+/* Marketing simples 1.6.0 · Nova campanha limpa, premium e com respiro */
 #campaign-form.mk-simple{display:grid;gap:14px}
 #campaign-form.mk-simple [hidden]{display:none!important}
 #campaign-form.mk-simple>label{display:grid;gap:6px}
@@ -126,3 +126,10 @@
 #campaign-form.mk-email-mode>*:not(.mk-channel):not(.mk-email-box){display:none!important}
 .mk-email-flash{outline:2px solid rgba(240,197,103,.8);outline-offset:4px;border-radius:16px}
 @media(max-width:640px){.mk-channel-row button{padding:11px 2px;font-size:13.5px}}
+
+/* Toque entra na configuração: destino com respiro e destaque curto */
+.mk-group-picker,.mk-email-box{scroll-margin-top:14px;scroll-margin-bottom:92px}
+.mk-group-picker h3:focus,.mk-email-box h3:focus{outline:none}
+.mk-config-flash{animation:mk-config-flash 1.8s ease-out}
+@keyframes mk-config-flash{0%{box-shadow:0 0 0 3px rgba(240,197,103,.95),0 18px 44px -22px rgba(240,197,103,.9)}100%{box-shadow:0 0 0 0 rgba(240,197,103,0)}}
+@media(prefers-reduced-motion:reduce){.mk-config-flash{animation:none;outline:2px solid rgba(240,197,103,.8);outline-offset:3px}}

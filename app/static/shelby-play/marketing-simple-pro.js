@@ -1,4 +1,4 @@
-/* Marketing simples 1.5.0 · Nova campanha limpa no celular.
+/* Marketing simples 1.6.0 · Nova campanha limpa no celular.
    Contatos, Grupos ou Ambos mostram as listas na mesma tela, com busca
    e caixinhas para marcar só quem quer. Contatos têm filtro de
    reativação (sem conversa há 30/90/180 dias). Nada vem marcado
@@ -127,6 +127,7 @@
   emailBox.innerHTML='<h3>✉️ E-mail marketing com IA</h3><p>A campanha de e-mail abre na área própria: a IA gera 3 variações com banner clicável e botão, você aprova a prévia e só aí o sistema dispara pelo Brevo gratuito, só para quem autorizou.</p><button type="button" class="mk-email-open" data-mk-open-email>Abrir E-mail marketing com IA</button>';
   channelLabel.after(channelBox,emailBox);
   let emailMode=false;
+  let revealOnChannelChange=false;
   const paintChannel=()=>{
    channelBox.querySelectorAll('[data-mk-channel]').forEach(b=>{
     const on=emailMode?b.dataset.mkChannel==='email':b.dataset.mkChannel===f.elements.channel.value;
@@ -154,6 +155,27 @@
   picker.className='mk-group-picker';picker.hidden=true;
   picker.setAttribute('aria-label','Escolher grupos e canais');
   contactPicker.after(picker);
+  /* Toque precisa entrar na configuração: rola a gaveta até a área certa,
+     destaca e foca o título. Sem isso, no celular a troca acontecia fora
+     da vista e parecia que o botão não fazia nada. */
+  const revealConfig=el=>{
+   if(!el)return;
+   setTimeout(()=>{
+    const scroller=el.closest('dialog,.ui-drawer,#ui-drawer,#drawer');
+    if(scroller&&scroller.scrollHeight>scroller.clientHeight){
+     const top=scroller.scrollTop+el.getBoundingClientRect().top-scroller.getBoundingClientRect().top-14;
+     scroller.scrollTo({top:Math.max(0,top),behavior:'smooth'});
+     /* Se a rolagem suave não sair do lugar (gaveta/dialog), entra direto. */
+     setTimeout(()=>{if(Math.abs(scroller.scrollTop-top)>24)scroller.scrollTop=Math.max(0,top);},520);
+    }else el.scrollIntoView({behavior:'smooth',block:'start'});
+    el.classList.remove('mk-config-flash');void el.offsetWidth;el.classList.add('mk-config-flash');
+    const heading=el.querySelector('h3')||el;
+    heading.setAttribute('tabindex','-1');
+    heading.focus({preventScroll:true});
+    setTimeout(()=>el.classList.remove('mk-config-flash'),1800);
+   },60);
+  };
+  const currentConfig=()=>currentTarget==='groups'?picker:contactPicker;
   const saved=store.getSelection(id);
   let currentTarget='people';
   let currentChannel=f.elements.channel.value;
@@ -383,7 +405,7 @@
    paintCounter();persist();
   });
   const hint=dest.querySelector('.mk-dest-hint');
-  const apply=v=>{
+  const apply=(v,reveal=false)=>{
    currentTarget=v;
    dest.querySelectorAll('[data-mk-target]').forEach(b=>{
     const on=b.dataset.mkTarget===v;
@@ -402,9 +424,10 @@
    store.set(id,v);
    if(v==='people'){loadToken++;picker.hidden=true;}else loadPicker();
    if(v==='groups'){contactLoadToken++;contactPicker.hidden=true;}else loadContactPicker();
+   if(reveal)revealConfig(v==='groups'?picker:contactPicker);
   };
   dest.addEventListener('click',e=>{
-   const b=e.target.closest('[data-mk-target]');if(b)apply(b.dataset.mkTarget);
+   const b=e.target.closest('[data-mk-target]');if(b)apply(b.dataset.mkTarget,true);
   });
   channelBox.addEventListener('click',e=>{
    const b=e.target.closest('[data-mk-channel]');if(!b)return;
@@ -412,17 +435,17 @@
    if(v==='email'){
     emailMode=true;f.classList.add('mk-email-mode');emailBox.hidden=false;
     loadToken++;contactLoadToken++;picker.hidden=true;contactPicker.hidden=true;
-    paintChannel();return;
+    paintChannel();revealConfig(emailBox);return;
    }
    emailMode=false;f.classList.remove('mk-email-mode');emailBox.hidden=true;
-   if(f.elements.channel.value!==v){f.elements.channel.value=v;f.elements.channel.dispatchEvent(new Event('change'));}
-   else apply(currentTarget||store.get(id));
+   if(f.elements.channel.value!==v){revealOnChannelChange=true;f.elements.channel.value=v;f.elements.channel.dispatchEvent(new Event('change'));}
+   else apply(currentTarget||store.get(id),true);
    paintChannel();
   });
   f.elements.channel.addEventListener('change',()=>{
    const nextChannel=f.elements.channel.value;
    if(nextChannel!==currentChannel){currentChannel=nextChannel;selectedAccount=0;selected.clear();selectedContacts.clear();visibleGroups=[];visibleContacts=[];contactFilterDays=0;}
-   apply(currentTarget||store.get(id));paintChannel();
+   apply(currentTarget||store.get(id),revealOnChannelChange);revealOnChannelChange=false;paintChannel();
   });
   collapseTags(f);paintChannel();
   apply(store.get(id));
