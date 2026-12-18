@@ -14,7 +14,7 @@
       title: 'Atendimento que <span>encanta</span>, 24 horas',
       text: 'Seu cliente é respondido na hora, no WhatsApp e no Telegram, sem você precisar estar online.',
       next: 'Marketing que converte',
-      art: '/static/shelby-play/banner-atendimento.webp?v=3.0.1',
+      art: '/static/shelby-play/banner-atendimento-v2.jpg?v=3.1.0',
       chip: 'WhatsApp respondido&nbsp;<b>agora</b>'
     },
     {
@@ -22,7 +22,7 @@
       title: 'Marketing que <span>converte</span> sozinho',
       text: 'Campanhas para o público certo, com a segmentação automática da Shelby.',
       next: 'Pix que confirma sozinho',
-      art: '/static/shelby-play/banner-marketing.webp?v=3.0.1',
+      art: '/static/shelby-play/banner-marketing-v2.jpg?v=3.1.0',
       chip: 'Campanha ativa&nbsp;<b>+128%</b>'
     },
     {
@@ -30,7 +30,7 @@
       title: 'Vendeu, o Pix <span>confirma sozinho</span>',
       text: 'Pagamento aprovado e entrega automática na Área do Cliente, sem conferência manual.',
       next: 'Assistente IA no Suporte',
-      art: '/static/shelby-play/banner-pix.webp?v=3.0.1',
+      art: '/static/shelby-play/banner-pix-v2.jpg?v=3.1.0',
       chip: 'Pix aprovado&nbsp;<b>agora</b>'
     },
     {
@@ -38,7 +38,7 @@
       title: 'Suporte que <span>resolve por você</span>',
       text: 'A IA tira dúvidas e resolve o atendimento; você só entra quando realmente precisa.',
       next: 'Atendimento que encanta',
-      art: '/static/shelby-play/banner-ia.webp?v=3.0.1',
+      art: '/static/shelby-play/banner-ia-v2.jpg?v=3.1.0',
       chip: 'IA respondendo&nbsp;<b>24h</b>'
     }
   ];
@@ -56,7 +56,9 @@
       '<div class="bp-dots" role="tablist" aria-label="Mensagens do banner"></div>' +
       '<div class="bp-chip"><span class="bp-cdot"></span><span class="bp-chip-text"></span></div>' +
     '</div>' +
-    '<img class="bp-art" alt="" aria-hidden="true" onload="this.style.opacity=1" onerror="this.style.opacity=0">';
+    slides.map(function (sl, i) {
+      return '<img class="bp-art' + (i === 0 ? ' on' : '') + '" data-bp-art="' + i + '" src="' + sl.art + '" alt="" aria-hidden="true" decoding="async">';
+    }).join('');
 
   var kicker = hero.querySelector('.bp-kicker'),
       title = hero.querySelector('h2'),
@@ -64,7 +66,7 @@
       next = hero.querySelector('.bp-next b'),
       chip = hero.querySelector('.bp-chip-text'),
       dotsBox = hero.querySelector('.bp-dots'),
-      art = hero.querySelector('.bp-art');
+      arts = Array.prototype.slice.call(hero.querySelectorAll('.bp-art'));
 
   var index = 0, paused = false, timer = null;
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -81,7 +83,7 @@
     text.textContent = slide.text;
     next.textContent = slide.next;
     chip.innerHTML = slide.chip;
-    if (art && slide.art && art.getAttribute('src') !== slide.art) art.src = slide.art;
+    arts.forEach(function (img, i) { img.classList.toggle('on', i === index); });
     dots.forEach(function (dot, i) {
       dot.classList.toggle('on', i === index);
       dot.setAttribute('aria-selected', String(i === index));
@@ -123,7 +125,11 @@
     setTimeout(function () { paused = false; }, 4000);
   }, { passive: true });
 
-  slides.forEach(function (sl) { if (sl.art) { var pre = new Image(); pre.src = sl.art; } });
+  arts.forEach(function (img) {
+    img.addEventListener('error', function () {
+      if (!img.dataset.retried) { img.dataset.retried = '1'; img.src = img.getAttribute('src').split('?')[0]; }
+    });
+  });
   paint();
   restart();
 })();

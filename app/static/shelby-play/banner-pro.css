@@ -44,7 +44,7 @@ body.is-dashboard .shelby-hero.banner-pro{
 .banner-pro .bp-chip b{color:#2ee59d}
 .banner-pro .bp-chip .bp-cdot{width:8px;height:8px;border-radius:50%;background:#2ee59d;box-shadow:0 0 10px #2ee59d;flex:none}
 .shelby-hero.banner-pro>img.bp-art,body.is-dashboard .shelby-hero.banner-pro>img.bp-art{
-  display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:right center;z-index:0;opacity:1;visibility:visible;
+  display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:right center;z-index:0;opacity:0;visibility:visible;
   pointer-events:none;transition:opacity .45s ease;
 }
 .shelby-hero.banner-pro:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
@@ -66,3 +66,5 @@ body.is-dashboard .shelby-hero.banner-pro{
   .banner-pro .bp-copy,.banner-pro .bp-chip,.banner-pro .bp-dots button{transition:none}
   
 }
+
+.shelby-hero.banner-pro>img.bp-art.on{opacity:1!important}
