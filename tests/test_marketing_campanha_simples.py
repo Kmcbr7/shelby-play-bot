@@ -81,8 +81,8 @@ def test_menos_rolagem_e_acoes_fixas():
 
 
 def test_assets_carregados_por_ultimo():
-    assert "marketing-simple-pro.css?v=1.3.0" in PANEL
-    assert "marketing-simple-pro.js?v=1.3.0" in PANEL
+    assert "marketing-simple-pro.css?v=1.4.0" in PANEL
+    assert "marketing-simple-pro.js?v=1.4.0" in PANEL
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("segmentation-pro.js")
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("email-marketing-pro.js")
 
@@ -127,3 +127,11 @@ def test_intervalos_anti_ban_configuraveis_em_minutos():
     assert "mínimo de 3 min entre contatos" in JS
     assert "mínimo de 10 min entre" in JS
     assert ".mk-pace" in CSS
+
+
+def test_duas_conexoes_rotuladas_e_modo_moderado():
+    assert "Marketing exclusivo" in JS
+    assert "Atendimento + Marketing · modo moderado" in JS
+    assert "proteger o número principal" in JS
+    assert "mk-conn-card" in JS and ".mk-conn-card" in CSS
+    assert "data-mk-contact-account" in JS and "data-mk-group-account" in JS
