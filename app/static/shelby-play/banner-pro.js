@@ -14,10 +14,7 @@
       title: 'Atendimento que <span>encanta</span>, 24 horas',
       text: 'Seu cliente é respondido na hora, no WhatsApp e no Telegram, sem você precisar estar online.',
       next: 'Marketing que converte',
-      art: '/static/shelby-play/banner-atendimento.webp?v=3.0.0',
-      art: '/static/shelby-play/banner-marketing.webp?v=3.0.0',
-      art: '/static/shelby-play/banner-pix.webp?v=3.0.0',
-      art: '/static/shelby-play/banner-ia.webp?v=3.0.0',
+      art: '/static/shelby-play/banner-atendimento.webp?v=3.0.1',
       chip: 'WhatsApp respondido&nbsp;<b>agora</b>'
     },
     {
@@ -25,6 +22,7 @@
       title: 'Marketing que <span>converte</span> sozinho',
       text: 'Campanhas para o público certo, com a segmentação automática da Shelby.',
       next: 'Pix que confirma sozinho',
+      art: '/static/shelby-play/banner-marketing.webp?v=3.0.1',
       chip: 'Campanha ativa&nbsp;<b>+128%</b>'
     },
     {
@@ -32,6 +30,7 @@
       title: 'Vendeu, o Pix <span>confirma sozinho</span>',
       text: 'Pagamento aprovado e entrega automática na Área do Cliente, sem conferência manual.',
       next: 'Assistente IA no Suporte',
+      art: '/static/shelby-play/banner-pix.webp?v=3.0.1',
       chip: 'Pix aprovado&nbsp;<b>agora</b>'
     },
     {
@@ -39,6 +38,7 @@
       title: 'Suporte que <span>resolve por você</span>',
       text: 'A IA tira dúvidas e resolve o atendimento; você só entra quando realmente precisa.',
       next: 'Atendimento que encanta',
+      art: '/static/shelby-play/banner-ia.webp?v=3.0.1',
       chip: 'IA respondendo&nbsp;<b>24h</b>'
     }
   ];
@@ -56,7 +56,7 @@
       '<div class="bp-dots" role="tablist" aria-label="Mensagens do banner"></div>' +
       '<div class="bp-chip"><span class="bp-cdot"></span><span class="bp-chip-text"></span></div>' +
     '</div>' +
-    '<img class="bp-art" alt="" aria-hidden="true" onerror="this.remove()">';
+    '<img class="bp-art" alt="" aria-hidden="true" onload="this.style.opacity=1" onerror="this.style.opacity=0">';
 
   var kicker = hero.querySelector('.bp-kicker'),
       title = hero.querySelector('h2'),
@@ -81,8 +81,7 @@
     text.textContent = slide.text;
     next.textContent = slide.next;
     chip.innerHTML = slide.chip;
-    if (art && art.getAttribute('src') !== slide.art) art.src = slide.art;
-    slides.forEach(function (sl) { var pre = new Image(); pre.src = sl.art; });
+    if (art && slide.art && art.getAttribute('src') !== slide.art) art.src = slide.art;
     dots.forEach(function (dot, i) {
       dot.classList.toggle('on', i === index);
       dot.setAttribute('aria-selected', String(i === index));
@@ -124,6 +123,7 @@
     setTimeout(function () { paused = false; }, 4000);
   }, { passive: true });
 
+  slides.forEach(function (sl) { if (sl.art) { var pre = new Image(); pre.src = sl.art; } });
   paint();
   restart();
 })();
