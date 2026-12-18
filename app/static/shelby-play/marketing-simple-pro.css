@@ -1,4 +1,4 @@
-/* Marketing simples 1.3.0 · Nova campanha limpa, premium e com respiro */
+/* Marketing simples 1.4.0 · Nova campanha limpa, premium e com respiro */
 #campaign-form.mk-simple{display:grid;gap:14px}
 #campaign-form.mk-simple [hidden]{display:none!important}
 #campaign-form.mk-simple>label{display:grid;gap:6px}
@@ -96,3 +96,15 @@
 .mk-pace-grid input{width:100%;box-sizing:border-box;padding:11px;border:1px solid rgba(120,160,230,.3);border-radius:12px;background:rgba(8,18,41,.72);color:#eef7ff;font:inherit}
 .mk-pace-grid small{color:#8fa3c8;font-weight:500}
 @media(max-width:560px){.mk-pace-grid{grid-template-columns:1fr 1fr}}
+
+/* Duas conexões rotuladas: exclusiva x Atendimento + Marketing moderado */
+.mk-conn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.mk-conn-card{display:grid;gap:3px;padding:12px;border:1px solid rgba(120,160,230,.28);border-radius:14px;background:rgba(5,13,31,.42);color:#aebbd6;text-align:left;cursor:pointer;transition:.15s;font:inherit}
+.mk-conn-card b{overflow:hidden;color:#eef7ff;font-size:14.5px;text-overflow:ellipsis;white-space:nowrap}
+.mk-conn-card small{font-size:12px;line-height:1.4}
+.mk-conn-card:hover{border-color:rgba(34,211,238,.45)}
+.mk-conn-card.active{border-color:rgba(34,211,238,.72);background:linear-gradient(160deg,rgba(34,211,238,.16),rgba(34,211,238,.05));box-shadow:0 8px 22px -16px rgba(34,211,238,.9);color:#dff8ff}
+.mk-conn-card.is-moderate.active{border-color:rgba(240,197,103,.72);background:linear-gradient(160deg,rgba(240,197,103,.15),rgba(240,197,103,.04));box-shadow:0 8px 22px -16px rgba(240,197,103,.9);color:#ffe1a1}
+.mk-mode-note{margin:0;padding:10px 12px;border:1px solid rgba(240,197,103,.35);border-radius:12px;background:rgba(240,197,103,.08);color:#ffe1a1;font-size:12.5px;line-height:1.5}
+.mk-mode-note[hidden]{display:none!important}
+@media(max-width:640px){.mk-conn{grid-template-columns:1fr}}

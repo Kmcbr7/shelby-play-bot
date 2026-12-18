@@ -1,10 +1,14 @@
-/* Marketing simples 1.3.0 · Nova campanha limpa no celular.
+/* Marketing simples 1.4.0 · Nova campanha limpa no celular.
    Contatos, Grupos ou Ambos mostram as listas na mesma tela, com busca
    e caixinhas para marcar só quem quer. Contatos têm filtro de
    reativação (sem conversa há 30/90/180 dias). Nada vem marcado
    sozinho numa campanha nova e só contato autorizado pode ser marcado.
    A conexão e as marcações já vão para Agendar envio, onde o servidor
-   revalida consentimento, SAIR e as proteções anti-spam. */
+   revalida consentimento, SAIR e as proteções anti-spam. Com duas
+   conexões, cada uma aparece rotulada: Marketing exclusivo ou
+   Atendimento + Marketing em modo moderado (ritmo mais lento, travado
+   no servidor, para proteger o número principal). Sem escolha salva,
+   a exclusiva vem selecionada para poupar o número que atende. */
 (function(){
  const KEY='shelby-campaign-target:';
  const SEL='shelby-campaign-groups:';
@@ -137,6 +141,23 @@
   let contactFilterDays=0;
   const persist=()=>store.setSelection(id,{channel:currentChannel,accountId:selectedAccount,groups:[...selected]});
   const persistContacts=()=>store.setPeopleSelection(id,{channel:currentChannel,accountId:selectedAccount,contacts:[...selectedContacts]});
+  const isModerate=a=>a?.purpose==='both';
+  const purposeLabel=a=>isModerate(a)?'Atendimento + Marketing · modo moderado':'Marketing exclusivo';
+  const moderateNote='🐢 Modo moderado: esta conexão também atende clientes, então o ritmo é mais lento (até 30 envios/dia, mínimo de 10 min entre contatos e 30 min entre grupos) para proteger o número principal.';
+  /* Sem escolha salva, prefere a exclusiva: o número que atende fica poupado. */
+  const pickDefault=accounts=>{
+   if(!accounts.some(a=>Number(a.id)===selectedAccount))
+    selectedAccount=Number((accounts.find(a=>!isModerate(a))||accounts[0]).id);
+  };
+  const connectionCards=(accounts,attr)=>accounts.length>1
+   ?'<div class="mk-conn" role="radiogroup" aria-label="Conexão de envio">'
+    +accounts.map(a=>'<button type="button" role="radio" aria-checked="'+(Number(a.id)===selectedAccount)+'" class="mk-conn-card'+(Number(a.id)===selectedAccount?' active':'')+(isModerate(a)?' is-moderate':'')+'" '+attr+'="'+a.id+'"><b>'+escHtml(a.name)+'</b><small>'+purposeLabel(a)+'</small></button>').join('')
+    +'</div>'
+   :'<p class="mk-picker-connection">Conexão: <b>'+escHtml(accounts[0].name)+'</b> · '+purposeLabel(accounts[0])+'</p>';
+  const modeNote=accounts=>{
+   const a=accounts.find(x=>Number(x.id)===selectedAccount)||accounts[0];
+   return isModerate(a)?'<p class="mk-mode-note">'+moderateNote+'</p>':'';
+  };
   const counterText=()=>{
    const selectable=visibleGroups.filter(g=>g.available&&g.authorized).length;
    return selected.size+' de '+selectable+' selecionado(s)'+(selected.size?'':' · nada é marcado sozinho');
@@ -199,7 +220,7 @@
     contactPicker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os contatos</h3><p>Só quem autorizou promoções neste canal. Marque só os que você quer.</p></div></div><p class="mk-picker-status is-error">Nenhuma conexão de Marketing neste canal. Conecte em Bots e serviços.</p>';
     return;
    }
-   if(!accounts.some(a=>Number(a.id)===selectedAccount))selectedAccount=Number(accounts[0].id);
+   pickDefault(accounts);
    let data={contacts:[],hidden:0};
    try{data=await api('/api/ui/marketing/contacts?account_id='+selectedAccount);}
    catch(e){if(token===contactLoadToken)contactPicker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os contatos autorizados desta conexão.</p>';return;}
@@ -210,9 +231,8 @@
    const account=accounts.find(a=>Number(a.id)===selectedAccount)||accounts[0];
    contactPicker.innerHTML=
     '<div class="mk-picker-head"><div><h3>Escolha os contatos</h3><p>Só quem autorizou promoções neste canal. Marque só os que você quer; os desmarcados não recebem.</p></div><strong data-mk-contact-counter>'+contactCounterText()+'</strong></div>'
-    +(accounts.length>1
-      ?'<label class="mk-picker-account">Conexão<select data-mk-contact-account>'+accounts.map(a=>'<option value="'+a.id+'"'+(Number(a.id)===selectedAccount?' selected':'')+'>'+escHtml(a.name)+'</option>').join('')+'</select></label>'
-      :'<p class="mk-picker-connection">Conexão: <b>'+escHtml(account.name)+'</b></p>')
+    +connectionCards(accounts,'data-mk-contact-account')
+    +modeNote(accounts)
     +'<div class="mk-contact-filters" role="group" aria-label="Filtrar por tempo sem conversa">'
     +[[0,'Todos'],[30,'Sem conversa há 30+ dias'],[90,'90+ dias · reativação'],[180,'180+ dias']].map(([days,label])=>'<button type="button" data-mk-contact-filter="'+days+'" class="'+(contactFilterDays===days?'active':'')+'" aria-pressed="'+(contactFilterDays===days)+'">'+label+'</button>').join('')
     +'</div>'
@@ -222,16 +242,14 @@
     +'<p class="mk-picker-status" data-mk-contact-empty hidden>Nenhum contato nesse filtro. Tente outro período ou limpe a busca.</p></div>'
     +(data.hidden?'<p class="mk-picker-note">'+data.hidden+' contato(s) fora da lista por não autorizar, ter enviado SAIR ou estar na pausa anti-spam.</p>':'')
     +'<p class="mk-picker-warning" data-mk-contact-warning>Escolha pelo menos um contato autorizado para continuar.</p>'
-    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: intervalo configurável com mínimo de 3 min entre contatos (padrão 5 min), variação aleatória, pausa longa a cada poucos envios, aquecimento do número e mesma pessoa só a cada 3 dias.</p>';
+    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: '+(isModerate(account)
+      ?'mínimo de 10 min entre contatos (padrão 15 min), até 30 envios/dia'
+      :'mínimo de 3 min entre contatos (padrão 5 min)')
+      +', variação aleatória, pausa longa a cada poucos envios, aquecimento do número e mesma pessoa só a cada 3 dias — mesmo usando as duas conexões.</p>';
    paintContactCounter();applyContactFilters();persistContacts();
   }
   contactPicker.addEventListener('change',e=>{
-   if(e.target.matches('[data-mk-contact-account]')){
-    selectedAccount=Number(e.target.value);selectedContacts.clear();selected.clear();
-    persistContacts();persist();loadContactPicker();
-    if(currentTarget!=='people')loadPicker();
-    return;
-   }
+
    if(!e.target.matches('[data-mk-contact]')||e.target.disabled)return;
    const contactId=Number(e.target.dataset.mkContact);
    if(e.target.checked)selectedContacts.add(contactId);else selectedContacts.delete(contactId);
@@ -241,6 +259,14 @@
    if(e.target.matches('[data-mk-contact-search]'))applyContactFilters();
   });
   contactPicker.addEventListener('click',e=>{
+   const conn=e.target.closest('[data-mk-contact-account]');
+   if(conn){
+    if(Number(conn.dataset.mkContactAccount)===selectedAccount)return;
+    selectedAccount=Number(conn.dataset.mkContactAccount);selectedContacts.clear();selected.clear();
+    persistContacts();persist();loadContactPicker();
+    if(currentTarget!=='people')loadPicker();
+    return;
+   }
    const filter=e.target.closest('[data-mk-contact-filter]');
    if(filter){
     contactFilterDays=Number(filter.dataset.mkContactFilter);
@@ -272,7 +298,7 @@
     picker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os '+noun+'</h3><p>Marque só os que você quer. Os desmarcados não recebem.</p></div></div><p class="mk-picker-status is-error">Nenhuma conexão de Marketing neste canal. Conecte em Bots e serviços e sincronize os '+noun+'.</p>';
     return;
    }
-   if(!accounts.some(a=>Number(a.id)===selectedAccount))selectedAccount=Number(accounts[0].id);
+   pickDefault(accounts);
    let groups=[];
    try{groups=await api('/api/accounts/'+selectedAccount+'/groups');}
    catch(e){if(token===loadToken)picker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os '+noun+' desta conexão.</p>';return;}
@@ -282,19 +308,21 @@
    selected=new Set([...selected].filter(groupId=>allowed.has(groupId)));
    picker.innerHTML=
     '<div class="mk-picker-head"><div><h3>Escolha os '+noun+'</h3><p>Marque só os que você quer. Os desmarcados não recebem.</p></div><strong data-mk-group-counter>'+counterText()+'</strong></div>'
-    +(accounts.length>1
-      ?'<label class="mk-picker-account">Conexão<select data-mk-group-account>'+accounts.map(a=>'<option value="'+a.id+'"'+(Number(a.id)===selectedAccount?' selected':'')+'>'+escHtml(a.name)+'</option>').join('')+'</select></label>'
-      :'<p class="mk-picker-connection">Conexão: <b>'+escHtml(accounts[0].name)+'</b></p>')
+    +connectionCards(accounts,'data-mk-group-account')
+    +modeNote(accounts)
     +'<div class="mk-picker-tools"><label class="mk-picker-search"><span aria-hidden="true">⌕</span><input type="search" data-mk-group-search placeholder="Buscar pelo nome" aria-label="Buscar '+(telegram?'grupo ou canal':'grupo')+' pelo nome"></label><button type="button" data-mk-group-clear>Limpar</button></div>'
     +'<div class="mk-picker-list">'
     +(visibleGroups.length?visibleGroups.map(groupItem).join(''):'<p class="mk-picker-status">Nenhum '+(telegram?'grupo ou canal reconhecido':'grupo reconhecido')+' nesta conexão. Sincronize em Marketing → Grupos e públicos.</p>')
     +'<p class="mk-picker-status" data-mk-group-empty hidden>Nenhum resultado para essa busca.</p></div>'
     +'<p class="mk-picker-warning" data-mk-group-warning>Escolha pelo menos um '+(telegram?'grupo ou canal':'grupo')+' para continuar.</p>'
-    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: intervalo configurável com mínimo de 10 min entre '+(telegram?'grupos/canais':'grupos')+' (padrão 15 min), variação aleatória, pausa longa, máximo de 10 por dia e mesmo '+(telegram?'grupo/canal':'grupo')+' só a cada 3 dias.</p>';
+    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: '+(isModerate(accounts.find(a=>Number(a.id)===selectedAccount))
+      ?'mínimo de 30 min entre '+(telegram?'grupos/canais':'grupos')+' (padrão 45 min), máximo de 3 por dia'
+      :'mínimo de 10 min entre '+(telegram?'grupos/canais':'grupos')+' (padrão 15 min), máximo de 10 por dia')
+      +', variação aleatória, pausa longa e mesmo '+(telegram?'grupo/canal':'grupo')+' só a cada 3 dias — mesmo usando as duas conexões.</p>';
    paintCounter();persist();
   }
   picker.addEventListener('change',e=>{
-   if(e.target.matches('[data-mk-group-account]')){selectedAccount=Number(e.target.value);selected.clear();selectedContacts.clear();persist();persistContacts();loadPicker();if(currentTarget!=='groups')loadContactPicker();return;}
+
    if(!e.target.matches('[data-mk-group]')||e.target.disabled)return;
    const groupId=Number(e.target.dataset.mkGroup);
    if(e.target.checked)selected.add(groupId);else selected.delete(groupId);
@@ -311,6 +339,14 @@
    if(empty)empty.hidden=shown>0;
   });
   picker.addEventListener('click',e=>{
+   const conn=e.target.closest('[data-mk-group-account]');
+   if(conn){
+    if(Number(conn.dataset.mkGroupAccount)===selectedAccount)return;
+    selectedAccount=Number(conn.dataset.mkGroupAccount);selected.clear();selectedContacts.clear();
+    persist();persistContacts();loadPicker();
+    if(currentTarget!=='groups')loadContactPicker();
+    return;
+   }
    if(!e.target.closest('[data-mk-group-clear]'))return;
    selected.clear();
    picker.querySelectorAll('[data-mk-group]:checked').forEach(input=>{input.checked=false;});
@@ -410,12 +446,59 @@
    if(anchor)anchor.after(box);else f.append(box);
    if(f.elements.interval_minutes){f.elements.interval_minutes.value=5;f.elements.interval_minutes.min=3;}
   }
+  /* Rótulo de cada conexão no agendamento e ritmo do modo: na que também
+     atende, os campos já nascem no modo moderado (o servidor trava igual). */
+  let scheduleAccounts=[];
+  try{scheduleAccounts=typeof loadAccounts==='function'?await loadAccounts():await apiBase('/api/accounts');}catch(e){}
+  const moderateNote='🐢 Modo moderado: esta conexão também atende clientes, então o ritmo é mais lento (até 30 envios/dia, mínimo de 10 min entre contatos e 30 min entre grupos) para proteger o número principal.';
+  const applyScheduleMode=()=>{
+   const sel=f.elements.account_id;if(!sel)return;
+   const acc=(scheduleAccounts||[]).find(a=>Number(a.id)===Number(sel.value));
+   const moderate=acc?.purpose==='both';
+   let note=f.querySelector('[data-mk-mode-note]');
+   if(!note){
+    note=document.createElement('p');note.className='mk-mode-note';note.dataset.mkModeNote='1';
+    (sel.closest('label')||sel).after(note);
+   }
+   note.textContent=moderate?moderateNote:'';note.hidden=!moderate;
+   const set=(name,value,min,max,hint)=>{
+    const input=f.elements[name];if(!input)return;
+    input.value=value;input.min=min;if(max)input.max=max;else input.removeAttribute('max');
+    const small=input.closest('label')?.querySelector('small');if(small&&hint)small.textContent=hint;
+   };
+   if(moderate){
+    set('mk_people_minutes',15,10,120,'mínimo 10 min · modo moderado');
+    set('mk_group_minutes',45,30,240,'mínimo 30 min · modo moderado');
+    set('mk_pause_every',5,3,5,'envios · modo moderado');
+    set('mk_pause_minutes',45,30,180,'minutos · modo moderado');
+    if(f.elements.daily_limit){f.elements.daily_limit.max=30;if(Number(f.elements.daily_limit.value)>30)f.elements.daily_limit.value=30;}
+    if(f.elements.interval_minutes){f.elements.interval_minutes.value=15;f.elements.interval_minutes.min=10;}
+   }else{
+    set('mk_people_minutes',5,3,120,'mínimo 3 min');
+    set('mk_group_minutes',15,10,240,'mínimo 10 min');
+    set('mk_pause_every',8,3,50,'envios');
+    set('mk_pause_minutes',20,10,180,'minutos');
+    if(f.elements.daily_limit)f.elements.daily_limit.removeAttribute('max');
+    if(f.elements.interval_minutes){f.elements.interval_minutes.value=5;f.elements.interval_minutes.min=3;}
+   }
+  };
+  if(f.elements.account_id&&scheduleAccounts?.length){
+   [...f.elements.account_id.options].forEach(option=>{
+    const acc=scheduleAccounts.find(a=>Number(a.id)===Number(option.value));
+    if(acc&&!option.dataset.mkLabeled){
+     option.dataset.mkLabeled='1';
+     option.textContent=option.textContent.trim()+' — '+(acc.purpose==='both'?'Atendimento + Marketing · modo moderado':'Marketing exclusivo');
+    }
+   });
+   f.elements.account_id.addEventListener('change',applyScheduleMode);
+  }
   const target=store.get(id);
   const selection=store.getSelection(id)||store.getPeopleSelection(id);
   if(selection?.accountId&&f.elements.account_id
      &&[...f.elements.account_id.options].some(o=>Number(o.value)===Number(selection.accountId))){
    f.elements.account_id.value=String(selection.accountId);
   }
+  applyScheduleMode();
   f.elements.target.value=target;
   f.elements.target.dispatchEvent(new Event('change'));
   if(!['groups','both'].includes(target)||!selection?.groups?.length)return;
