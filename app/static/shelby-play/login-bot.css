@@ -617,3 +617,67 @@ body.login-final .login-footer{
 @media (max-height:720px){
   body.login-final .login-footer{padding-top:10px;font-size:11px}
 }
+
+/* ---------- desktop premium equilibrado (6.4.0) ----------
+   Robô, logo e Matrix intactos. Duas colunas só em tela larga
+   de verdade; em janela média (inclusive celular em modo
+   desktop) vira coluna central grande e legível, sem encolher. */
+@media (min-width:760px) and (max-width:1149px){
+  body.login-final .login-shell{
+    width:min(100%,680px);display:flex;flex-direction:column;align-items:center;
+  }
+  body.login-final .login-brand-mark{height:64px}
+  body.login-final .login-brand-caption{font-size:40px;letter-spacing:3.4px}
+  body.login-final .login-mascot-wrap{height:min(38dvh,380px);width:100%}
+  body.login-final .login-mascot-robot{width:min(52%,360px);margin-left:-26%}
+  body.login-final .login-glassbar{
+    display:flex;flex-direction:column;align-items:center;gap:3px;
+    margin-top:18px;padding:16px 28px;border-radius:20px;text-align:center;
+    border:1px solid rgba(120,220,255,.32);
+    background:linear-gradient(155deg,rgba(10,44,76,.46),rgba(2,16,34,.72));
+    backdrop-filter:blur(16px) saturate(1.35);
+  }
+  body.login-final .login-glassbar-phrase{display:block;color:#f2faff;font-size:24px;font-weight:820;white-space:nowrap}
+  body.login-final .login-glassbar-phrase br{display:none}
+  body.login-final .login-glassbar-phrase strong{margin-left:.32em;color:#ffd98f}
+  body.login-final .login-glassbar-status{display:flex;align-items:center;gap:7px;color:#a9e8c8;font-size:11px;font-weight:800;letter-spacing:2.2px;text-transform:uppercase}
+  body.login-final .login-glassbar-status i{width:8px;height:8px;border-radius:50%;background:#2effa8;box-shadow:0 0 12px #2effa8}
+  body.login-final .login-card{width:min(100%,520px);margin-top:28px;padding:34px 40px 30px}
+  body.login-final .login-card h1{font-size:36px}
+  body.login-final .login-description{font-size:16px}
+  body.login-final .login-card input{height:60px;font-size:17px}
+  body.login-final .login-submit{min-height:58px;font-size:19px}
+  body.login-final .login-footer{font-size:13px}
+}
+@media (min-width:1150px){
+  body.login{padding:28px 40px 20px}
+  body.login-final .login-shell{
+    width:min(100%,1260px);grid-template-columns:1.08fr .92fr;
+    column-gap:clamp(48px,5vw,84px);align-items:center;
+    min-height:calc(100dvh - 48px);
+  }
+  body.login-final .login-hero{align-items:center;justify-content:center}
+  body.login-final .login-brand{margin-bottom:8px}
+  body.login-final .login-brand-mark{height:72px}
+  body.login-final .login-brand-caption{font-size:44px;letter-spacing:4px}
+  body.login-final .login-mascot-wrap{height:min(54dvh,500px);width:100%}
+  body.login-final .login-mascot-robot{width:min(62%,460px);margin-left:-31%}
+  body.login-final .final-toast{left:24%;width:52%;bottom:15%}
+  body.login-final .login-glassbar{
+    position:relative;left:auto;right:auto;bottom:auto;
+    width:min(100%,560px);height:auto;margin:22px auto 0;padding:18px 28px 15px;
+  }
+  body.login-final .login-card{
+    width:min(100%,500px);justify-self:center;align-self:center;
+    padding:38px 42px 34px;border-radius:30px;
+  }
+  body.login-final .login-card h1{font-size:37px}
+  body.login-final .login-description{font-size:16px;margin-bottom:8px}
+  body.login-final .login-card input{height:60px;font-size:17px}
+  body.login-final .login-submit{min-height:58px;font-size:19px;margin-top:14px}
+  body.login-final .login-footer{grid-column:1/-1;margin-top:10px;padding-top:8px;font-size:13px}
+}
+@media (min-width:1150px){
+  body.login-final .login-glassbar-phrase{font-size:19px}
+  body.login-final .login-glassbar{width:min(100%,600px)}
+}
