@@ -81,8 +81,8 @@ def test_menos_rolagem_e_acoes_fixas():
 
 
 def test_assets_carregados_por_ultimo():
-    assert "marketing-simple-pro.css?v=1.5.0" in PANEL
-    assert "marketing-simple-pro.js?v=1.5.0" in PANEL
+    assert "marketing-simple-pro.css?v=1.6.0" in PANEL
+    assert "marketing-simple-pro.js?v=1.6.0" in PANEL
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("segmentation-pro.js")
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("email-marketing-pro.js")
 
@@ -135,3 +135,16 @@ def test_duas_conexoes_rotuladas_e_modo_moderado():
     assert "proteger o número principal" in JS
     assert "mk-conn-card" in JS and ".mk-conn-card" in CSS
     assert "data-mk-contact-account" in JS and "data-mk-group-account" in JS
+
+
+def test_toque_entra_na_configuracao():
+    # Telegram/E-mail/Grupos/Ambos rolam até a área certa e focam o título,
+    # em vez de trocar fora da vista no celular.
+    assert "const revealConfig=el=>" in JS
+    assert "scroller.scrollTo({top:Math.max(0,top),behavior:'smooth'})" in JS
+    assert "heading.focus({preventScroll:true})" in JS
+    assert "apply(b.dataset.mkTarget,true)" in JS
+    assert "revealConfig(emailBox)" in JS
+    assert "revealOnChannelChange=true" in JS
+    assert ".mk-config-flash" in CSS
+    assert "scroll-margin-bottom:92px" in CSS
