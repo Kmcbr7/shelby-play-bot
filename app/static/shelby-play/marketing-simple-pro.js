@@ -1,0 +1,438 @@
+/* Marketing simples 1.3.0 · Nova campanha limpa no celular.
+   Contatos, Grupos ou Ambos mostram as listas na mesma tela, com busca
+   e caixinhas para marcar só quem quer. Contatos têm filtro de
+   reativação (sem conversa há 30/90/180 dias). Nada vem marcado
+   sozinho numa campanha nova e só contato autorizado pode ser marcado.
+   A conexão e as marcações já vão para Agendar envio, onde o servidor
+   revalida consentimento, SAIR e as proteções anti-spam. */
+(function(){
+ const KEY='shelby-campaign-target:';
+ const SEL='shelby-campaign-groups:';
+ const PEOPLE_SEL='shelby-campaign-contacts:';
+ const store={
+  get(id){try{return localStorage.getItem(KEY+(id||'new'))||localStorage.getItem(KEY+'last')||'people';}catch(e){return 'people';}},
+  set(id,v){try{localStorage.setItem(KEY+(id||'new'),v);localStorage.setItem(KEY+'last',v);}catch(e){}},
+  getSelection(id){
+   try{
+    const raw=localStorage.getItem(SEL+(id||'new'))||localStorage.getItem(SEL+'last');
+    const data=raw?JSON.parse(raw):null;
+    return data&&Array.isArray(data.groups)?data:null;
+   }catch(e){return null;}
+  },
+  setSelection(id,data){
+   try{
+    const raw=JSON.stringify(data);
+    localStorage.setItem(SEL+(id||'new'),raw);localStorage.setItem(SEL+'last',raw);
+   }catch(e){}
+  },
+  getPeopleSelection(id){
+   try{
+    const raw=localStorage.getItem(PEOPLE_SEL+(id||'new'))||localStorage.getItem(PEOPLE_SEL+'last');
+    const data=raw?JSON.parse(raw):null;
+    return data&&Array.isArray(data.contacts)?data:null;
+   }catch(e){return null;}
+  },
+  setPeopleSelection(id,data){
+   try{
+    const raw=JSON.stringify(data);
+    localStorage.setItem(PEOPLE_SEL+(id||'new'),raw);localStorage.setItem(PEOPLE_SEL+'last',raw);
+   }catch(e){}
+  }
+ };
+ const escHtml=value=>{
+  if(typeof esc==='function')return esc(value);
+  return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ };
+ const normalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ const groupOf=label=>{
+  const t=(label||'').trim();
+  if(/^interesse:/i.test(t))return 'Interesses';
+  if(/^não quer ofertas/i.test(t))return 'Não quer ofertas';
+  return 'Situação do cliente';
+ };
+ function groupTags(box){
+  const opts=box.querySelector('.seg-tag-options');
+  if(!opts||opts.dataset.grouped||!opts.querySelector('[data-seg-campaign-tag]'))return;
+  opts.dataset.grouped='1';
+  const groups={};
+  [...opts.querySelectorAll('.seg-tag-option')].forEach(el=>{
+   const name=groupOf(el.textContent);
+   (groups[name]=groups[name]||[]).push(el);
+  });
+  opts.innerHTML='';
+  ['Situação do cliente','Interesses','Não quer ofertas'].forEach(name=>{
+   if(!groups[name])return;
+   const sec=document.createElement('div');sec.className='mk-tag-group';
+   sec.innerHTML='<h4>'+name+'</h4>';
+   const row=document.createElement('div');row.className='mk-tag-row';
+   groups[name].forEach(el=>{
+    const span=el.querySelector('span');
+    if(span)span.textContent=span.textContent.replace(/^Interesse:\s*/i,'').replace(/^Não quer ofertas\s*·\s*/i,'');
+    row.append(el);
+   });
+   sec.append(row);opts.append(sec);
+  });
+ }
+ function collapseTags(f){
+  const box=f.querySelector('.seg-campaign');
+  if(!box||box.dataset.simple)return;
+  box.dataset.simple='1';
+  const details=document.createElement('details');details.className='mk-tags';
+  const summary=document.createElement('summary');
+  const count=()=>box.querySelectorAll('[data-seg-campaign-tag]:checked').length;
+  const paint=()=>{const n=count();summary.innerHTML='🏷️ Etiquetas do público <small>opcional'+(n?' · '+n+' selecionada(s)':' · sem filtro')+'</small><span class="mk-tags-chevron" aria-hidden="true">⌄</span>';};
+  const legend=box.querySelector('legend');if(legend)legend.remove();
+  const note=box.querySelector('.ui-footnote');
+  if(note)note.textContent='Refine quem recebe: a pessoa precisa ter todas as etiquetas marcadas e ter autorizado promoções neste canal.';
+  details.append(summary);
+  [...box.childNodes].forEach(n=>details.append(n));
+  box.append(details);
+  if(count())details.open=true;
+  paint();groupTags(box);
+  const obs=new MutationObserver(()=>{groupTags(box);paint();});
+  obs.observe(box,{childList:true,subtree:true});
+  box.addEventListener('change',paint);
+ }
+ const editorBase=campaignEditor;
+ campaignEditor=function(id){
+  editorBase(id);
+  const f=document.querySelector('#campaign-form');
+  if(!f||f.dataset.simple)return;
+  f.dataset.simple='1';f.classList.add('mk-simple');
+  const channelLabel=f.elements.channel?.closest('label');
+  const audienceLabel=f.elements.audience?.closest('label');
+  if(!channelLabel)return;
+  /* Destino logo após o canal: 3 opções grandes, sem campo name para
+     não misturar no salvar do rascunho (mesmo cuidado das etiquetas). */
+  const dest=document.createElement('fieldset');dest.className='mk-dest';
+  dest.innerHTML='<legend>Enviar para</legend><div class="mk-dest-row" role="radiogroup" aria-label="Destino da campanha">'
+   +[['people','👤','Contatos'],['groups','👥','Grupos'],['both','👤👥','Ambos']].map(([v,icon,label])=>
+     '<button type="button" role="radio" aria-checked="false" data-mk-target="'+v+'"><span aria-hidden="true">'+icon+'</span>'+label+'</button>').join('')
+   +'</div><p class="mk-dest-hint" aria-live="polite"></p>';
+  channelLabel.after(dest);
+
+  /* Segunda opção: seleção de grupos/canais nesta mesma tela. */
+  const contactPicker=document.createElement('section');
+  contactPicker.className='mk-group-picker mk-contact-picker';contactPicker.hidden=true;
+  contactPicker.setAttribute('aria-label','Escolher contatos autorizados');
+  dest.after(contactPicker);
+  const picker=document.createElement('section');
+  picker.className='mk-group-picker';picker.hidden=true;
+  picker.setAttribute('aria-label','Escolher grupos e canais');
+  contactPicker.after(picker);
+  const saved=store.getSelection(id);
+  let currentTarget='people';
+  let currentChannel=f.elements.channel.value;
+  let selectedAccount=saved?.channel===currentChannel?Number(saved.accountId)||0:0;
+  /* Campanha nova começa sem nada marcado. Só restaura marcações ao
+     reabrir uma campanha já existente. */
+  let selected=new Set(id&&saved?.channel===currentChannel?saved.groups.map(Number):[]);
+  let visibleGroups=[];
+  let loadToken=0;
+  const savedPeople=store.getPeopleSelection(id);
+  if(!selectedAccount&&savedPeople?.channel===currentChannel)selectedAccount=Number(savedPeople.accountId)||0;
+  let selectedContacts=new Set(id&&savedPeople?.channel===currentChannel?savedPeople.contacts.map(Number):[]);
+  let visibleContacts=[];
+  let contactLoadToken=0;
+  let contactFilterDays=0;
+  const persist=()=>store.setSelection(id,{channel:currentChannel,accountId:selectedAccount,groups:[...selected]});
+  const persistContacts=()=>store.setPeopleSelection(id,{channel:currentChannel,accountId:selectedAccount,contacts:[...selectedContacts]});
+  const counterText=()=>{
+   const selectable=visibleGroups.filter(g=>g.available&&g.authorized).length;
+   return selected.size+' de '+selectable+' selecionado(s)'+(selected.size?'':' · nada é marcado sozinho');
+  };
+  const paintCounter=()=>{
+   const counter=picker.querySelector('[data-mk-group-counter]');
+   if(counter)counter.textContent=counterText();
+   const warning=picker.querySelector('[data-mk-group-warning]');
+   if(warning)warning.hidden=selected.size>0;
+   const clear=picker.querySelector('[data-mk-group-clear]');
+   if(clear)clear.disabled=selected.size===0;
+  };
+  const groupItem=g=>{
+   const kind=g.kind==='channel'?'📢 Canal':'👥 Grupo';
+   if(!g.available)return '<label class="mk-picker-item is-off"><input type="checkbox" disabled data-mk-group="'+g.id+'"><span><b>'+escHtml(g.name)+'</b><small>'+kind+' · indisponível nesta conexão</small></span></label>';
+   if(!g.authorized)return '<label class="mk-picker-item is-off"><input type="checkbox" disabled data-mk-group="'+g.id+'"><span><b>'+escHtml(g.name)+'</b><small>'+kind+' · sem autorização do admin</small></span></label>';
+   return '<label class="mk-picker-item"><input type="checkbox" data-mk-group="'+g.id+'"'+(selected.has(Number(g.id))?' checked':'')+'><span><b>'+escHtml(g.name)+'</b><small>'+kind+' · autorizado</small></span></label>';
+  };
+
+  const contactCounterText=()=>{
+   return selectedContacts.size+' de '+visibleContacts.length+' selecionado(s)'+(selectedContacts.size?'':' · nada é marcado sozinho');
+  };
+  const paintContactCounter=()=>{
+   const counter=contactPicker.querySelector('[data-mk-contact-counter]');
+   if(counter)counter.textContent=contactCounterText();
+   const warning=contactPicker.querySelector('[data-mk-contact-warning]');
+   if(warning)warning.hidden=selectedContacts.size>0;
+   const clear=contactPicker.querySelector('[data-mk-contact-clear]');
+   if(clear)clear.disabled=selectedContacts.size===0;
+  };
+  const lastTalkText=contact=>{
+   if(contact.days_since===null||contact.days_since===undefined)return 'sem conversa registrada';
+   if(contact.days_since<=0)return 'conversou hoje';
+   if(contact.days_since===1)return 'sem conversa há 1 dia';
+   return 'sem conversa há '+contact.days_since+' dias';
+  };
+  const contactItem=contact=>'<label class="mk-picker-item" data-mk-contact-days="'+(contact.days_since??99999)+'"><input type="checkbox" data-mk-contact="'+contact.id+'"'+(selectedContacts.has(Number(contact.id))?' checked':'')+'><span><b>'+escHtml(contact.name)+'</b><small>👤 Autorizado · '+lastTalkText(contact)+(contact.days_since>=90?' · reativação':'')+'</small></span></label>';
+  const applyContactFilters=()=>{
+   const input=contactPicker.querySelector('[data-mk-contact-search]');
+   const term=normalize(input?.value.trim()||'');let shown=0;
+   contactPicker.querySelectorAll('.mk-picker-item').forEach(item=>{
+    const days=Number(item.dataset.mkContactDays||0);
+    const match=(!term||normalize(item.textContent).includes(term))&&(!contactFilterDays||days>=contactFilterDays);
+    item.hidden=!match;if(match)shown++;
+   });
+   const empty=contactPicker.querySelector('[data-mk-contact-empty]');
+   if(empty)empty.hidden=shown>0;
+  };
+  async function loadContactPicker(){
+   if(currentTarget==='groups'){contactPicker.hidden=true;return;}
+   contactPicker.hidden=false;
+   const token=++contactLoadToken;
+   contactPicker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os contatos</h3><p>Só quem autorizou promoções neste canal. Marque só os que você quer.</p></div></div><p class="mk-picker-status">Carregando contatos autorizados…</p>';
+   let accounts=[];
+   try{accounts=typeof loadAccounts==='function'?await loadAccounts():await api('/api/accounts');}
+   catch(e){if(token===contactLoadToken)contactPicker.innerHTML='<p class="mk-picker-status is-error">Não consegui carregar as conexões deste canal.</p>';return;}
+   if(token!==contactLoadToken||currentTarget==='groups')return;
+   accounts=(accounts||[]).filter(a=>a.channel===currentChannel&&a.purpose!=='attendance');
+   if(!accounts.length){
+    contactPicker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os contatos</h3><p>Só quem autorizou promoções neste canal. Marque só os que você quer.</p></div></div><p class="mk-picker-status is-error">Nenhuma conexão de Marketing neste canal. Conecte em Bots e serviços.</p>';
+    return;
+   }
+   if(!accounts.some(a=>Number(a.id)===selectedAccount))selectedAccount=Number(accounts[0].id);
+   let data={contacts:[],hidden:0};
+   try{data=await api('/api/ui/marketing/contacts?account_id='+selectedAccount);}
+   catch(e){if(token===contactLoadToken)contactPicker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os contatos autorizados desta conexão.</p>';return;}
+   if(token!==contactLoadToken||currentTarget==='groups')return;
+   visibleContacts=(data.contacts||[]).filter(contact=>contact.authorized);
+   const allowed=new Set(visibleContacts.map(contact=>Number(contact.id)));
+   selectedContacts=new Set([...selectedContacts].filter(contactId=>allowed.has(contactId)));
+   const account=accounts.find(a=>Number(a.id)===selectedAccount)||accounts[0];
+   contactPicker.innerHTML=
+    '<div class="mk-picker-head"><div><h3>Escolha os contatos</h3><p>Só quem autorizou promoções neste canal. Marque só os que você quer; os desmarcados não recebem.</p></div><strong data-mk-contact-counter>'+contactCounterText()+'</strong></div>'
+    +(accounts.length>1
+      ?'<label class="mk-picker-account">Conexão<select data-mk-contact-account>'+accounts.map(a=>'<option value="'+a.id+'"'+(Number(a.id)===selectedAccount?' selected':'')+'>'+escHtml(a.name)+'</option>').join('')+'</select></label>'
+      :'<p class="mk-picker-connection">Conexão: <b>'+escHtml(account.name)+'</b></p>')
+    +'<div class="mk-contact-filters" role="group" aria-label="Filtrar por tempo sem conversa">'
+    +[[0,'Todos'],[30,'Sem conversa há 30+ dias'],[90,'90+ dias · reativação'],[180,'180+ dias']].map(([days,label])=>'<button type="button" data-mk-contact-filter="'+days+'" class="'+(contactFilterDays===days?'active':'')+'" aria-pressed="'+(contactFilterDays===days)+'">'+label+'</button>').join('')
+    +'</div>'
+    +'<div class="mk-picker-tools"><label class="mk-picker-search"><span aria-hidden="true">⌕</span><input type="search" data-mk-contact-search placeholder="Buscar pelo nome" aria-label="Buscar contato pelo nome"></label><button type="button" data-mk-contact-clear>Limpar</button></div>'
+    +'<div class="mk-picker-list">'
+    +(visibleContacts.length?visibleContacts.map(contactItem).join(''):'<p class="mk-picker-status">Nenhum contato autorizado nesta conexão. A pessoa precisa autorizar promoções neste canal, por exemplo enviando QUERO RECEBER.</p>')
+    +'<p class="mk-picker-status" data-mk-contact-empty hidden>Nenhum contato nesse filtro. Tente outro período ou limpe a busca.</p></div>'
+    +(data.hidden?'<p class="mk-picker-note">'+data.hidden+' contato(s) fora da lista por não autorizar, ter enviado SAIR ou estar na pausa anti-spam.</p>':'')
+    +'<p class="mk-picker-warning" data-mk-contact-warning>Escolha pelo menos um contato autorizado para continuar.</p>'
+    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: intervalo configurável com mínimo de 3 min entre contatos (padrão 5 min), variação aleatória, pausa longa a cada poucos envios, aquecimento do número e mesma pessoa só a cada 3 dias.</p>';
+   paintContactCounter();applyContactFilters();persistContacts();
+  }
+  contactPicker.addEventListener('change',e=>{
+   if(e.target.matches('[data-mk-contact-account]')){
+    selectedAccount=Number(e.target.value);selectedContacts.clear();selected.clear();
+    persistContacts();persist();loadContactPicker();
+    if(currentTarget!=='people')loadPicker();
+    return;
+   }
+   if(!e.target.matches('[data-mk-contact]')||e.target.disabled)return;
+   const contactId=Number(e.target.dataset.mkContact);
+   if(e.target.checked)selectedContacts.add(contactId);else selectedContacts.delete(contactId);
+   paintContactCounter();persistContacts();
+  });
+  contactPicker.addEventListener('input',e=>{
+   if(e.target.matches('[data-mk-contact-search]'))applyContactFilters();
+  });
+  contactPicker.addEventListener('click',e=>{
+   const filter=e.target.closest('[data-mk-contact-filter]');
+   if(filter){
+    contactFilterDays=Number(filter.dataset.mkContactFilter);
+    contactPicker.querySelectorAll('[data-mk-contact-filter]').forEach(button=>{
+     const on=Number(button.dataset.mkContactFilter)===contactFilterDays;
+     button.classList.toggle('active',on);button.setAttribute('aria-pressed',on?'true':'false');
+    });
+    filter.scrollIntoView({block:'nearest',inline:'center'});
+    applyContactFilters();return;
+   }
+   if(!e.target.closest('[data-mk-contact-clear]'))return;
+   selectedContacts.clear();
+   contactPicker.querySelectorAll('[data-mk-contact]:checked').forEach(input=>{input.checked=false;});
+   paintContactCounter();persistContacts();
+  });
+  async function loadPicker(){
+   if(currentTarget==='people'){picker.hidden=true;return;}
+   picker.hidden=false;
+   const token=++loadToken;
+   const telegram=currentChannel==='telegram';
+   const noun=telegram?'grupos e canais':'grupos';
+   picker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os '+noun+'</h3><p>Marque só os que você quer. Os desmarcados não recebem.</p></div></div><p class="mk-picker-status">Carregando '+noun+' da conexão…</p>';
+   let accounts=[];
+   try{accounts=typeof loadAccounts==='function'?await loadAccounts():await api('/api/accounts');}
+   catch(e){if(token===loadToken)picker.innerHTML='<p class="mk-picker-status is-error">Não consegui carregar as conexões deste canal.</p>';return;}
+   if(token!==loadToken||currentTarget==='people')return;
+   accounts=(accounts||[]).filter(a=>a.channel===currentChannel&&a.purpose!=='attendance');
+   if(!accounts.length){
+    picker.innerHTML='<div class="mk-picker-head"><div><h3>Escolha os '+noun+'</h3><p>Marque só os que você quer. Os desmarcados não recebem.</p></div></div><p class="mk-picker-status is-error">Nenhuma conexão de Marketing neste canal. Conecte em Bots e serviços e sincronize os '+noun+'.</p>';
+    return;
+   }
+   if(!accounts.some(a=>Number(a.id)===selectedAccount))selectedAccount=Number(accounts[0].id);
+   let groups=[];
+   try{groups=await api('/api/accounts/'+selectedAccount+'/groups');}
+   catch(e){if(token===loadToken)picker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os '+noun+' desta conexão.</p>';return;}
+   if(token!==loadToken||currentTarget==='people')return;
+   visibleGroups=groups||[];
+   const allowed=new Set(visibleGroups.filter(g=>g.available&&g.authorized).map(g=>Number(g.id)));
+   selected=new Set([...selected].filter(groupId=>allowed.has(groupId)));
+   picker.innerHTML=
+    '<div class="mk-picker-head"><div><h3>Escolha os '+noun+'</h3><p>Marque só os que você quer. Os desmarcados não recebem.</p></div><strong data-mk-group-counter>'+counterText()+'</strong></div>'
+    +(accounts.length>1
+      ?'<label class="mk-picker-account">Conexão<select data-mk-group-account>'+accounts.map(a=>'<option value="'+a.id+'"'+(Number(a.id)===selectedAccount?' selected':'')+'>'+escHtml(a.name)+'</option>').join('')+'</select></label>'
+      :'<p class="mk-picker-connection">Conexão: <b>'+escHtml(accounts[0].name)+'</b></p>')
+    +'<div class="mk-picker-tools"><label class="mk-picker-search"><span aria-hidden="true">⌕</span><input type="search" data-mk-group-search placeholder="Buscar pelo nome" aria-label="Buscar '+(telegram?'grupo ou canal':'grupo')+' pelo nome"></label><button type="button" data-mk-group-clear>Limpar</button></div>'
+    +'<div class="mk-picker-list">'
+    +(visibleGroups.length?visibleGroups.map(groupItem).join(''):'<p class="mk-picker-status">Nenhum '+(telegram?'grupo ou canal reconhecido':'grupo reconhecido')+' nesta conexão. Sincronize em Marketing → Grupos e públicos.</p>')
+    +'<p class="mk-picker-status" data-mk-group-empty hidden>Nenhum resultado para essa busca.</p></div>'
+    +'<p class="mk-picker-warning" data-mk-group-warning>Escolha pelo menos um '+(telegram?'grupo ou canal':'grupo')+' para continuar.</p>'
+    +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: intervalo configurável com mínimo de 10 min entre '+(telegram?'grupos/canais':'grupos')+' (padrão 15 min), variação aleatória, pausa longa, máximo de 10 por dia e mesmo '+(telegram?'grupo/canal':'grupo')+' só a cada 3 dias.</p>';
+   paintCounter();persist();
+  }
+  picker.addEventListener('change',e=>{
+   if(e.target.matches('[data-mk-group-account]')){selectedAccount=Number(e.target.value);selected.clear();selectedContacts.clear();persist();persistContacts();loadPicker();if(currentTarget!=='groups')loadContactPicker();return;}
+   if(!e.target.matches('[data-mk-group]')||e.target.disabled)return;
+   const groupId=Number(e.target.dataset.mkGroup);
+   if(e.target.checked)selected.add(groupId);else selected.delete(groupId);
+   paintCounter();persist();
+  });
+  picker.addEventListener('input',e=>{
+   if(!e.target.matches('[data-mk-group-search]'))return;
+   const term=normalize(e.target.value.trim());let shown=0;
+   picker.querySelectorAll('.mk-picker-item').forEach(item=>{
+    const match=!term||normalize(item.textContent).includes(term);
+    item.hidden=!match;if(match)shown++;
+   });
+   const empty=picker.querySelector('[data-mk-group-empty]');
+   if(empty)empty.hidden=shown>0;
+  });
+  picker.addEventListener('click',e=>{
+   if(!e.target.closest('[data-mk-group-clear]'))return;
+   selected.clear();
+   picker.querySelectorAll('[data-mk-group]:checked').forEach(input=>{input.checked=false;});
+   paintCounter();persist();
+  });
+  const hint=dest.querySelector('.mk-dest-hint');
+  const apply=v=>{
+   currentTarget=v;
+   dest.querySelectorAll('[data-mk-target]').forEach(b=>{
+    const on=b.dataset.mkTarget===v;
+    b.classList.toggle('active',on);b.setAttribute('aria-checked',on?'true':'false');
+   });
+   const tg=currentChannel==='telegram';
+   hint.textContent=v==='people'
+    ?'Escolha abaixo, um a um, os contatos que autorizaram promoções neste canal.'
+    :v==='groups'
+     ?(tg?'Escolha abaixo os grupos e canais onde o bot está.':'Escolha abaixo os grupos que o número participa.')
+     :(tg?'Marque abaixo os contatos autorizados e os grupos/canais.':'Marque abaixo os contatos autorizados e os grupos.');
+   /* Público e etiquetas só fazem sentido para contatos. */
+   const onlyGroups=v==='groups';
+   if(audienceLabel)audienceLabel.hidden=onlyGroups;
+   const tags=f.querySelector('.seg-campaign');if(tags)tags.hidden=onlyGroups;
+   store.set(id,v);
+   if(v==='people'){loadToken++;picker.hidden=true;}else loadPicker();
+   if(v==='groups'){contactLoadToken++;contactPicker.hidden=true;}else loadContactPicker();
+  };
+  dest.addEventListener('click',e=>{
+   const b=e.target.closest('[data-mk-target]');if(b)apply(b.dataset.mkTarget);
+  });
+  f.elements.channel.addEventListener('change',()=>{
+   const nextChannel=f.elements.channel.value;
+   if(nextChannel!==currentChannel){currentChannel=nextChannel;selectedAccount=0;selected.clear();selectedContacts.clear();visibleGroups=[];visibleContacts=[];contactFilterDays=0;}
+   apply(currentTarget||store.get(id));
+  });
+  collapseTags(f);
+  apply(store.get(id));
+  /* Mensagem mais curta e exemplo recolhido: menos rolagem. */
+  const ta=f.elements.content;if(ta)ta.rows=5;
+  const sample=f.querySelector('.mk-sample');
+  if(sample&&!sample.dataset.simple){
+   sample.dataset.simple='1';
+   const d=document.createElement('details');d.className='mk-sample-fold';
+   const s=document.createElement('summary');s.textContent='Exemplo de como chega';
+   const title=sample.querySelector('b');if(title)title.remove();
+   d.append(s);[...sample.childNodes].forEach(n=>d.append(n));sample.append(d);
+  }
+  /* Ações fixas embaixo: conferir e salvar sem rolar até o fim. */
+  const check=f.querySelector('#campaign-check');
+  const submit=f.querySelector('[type=submit]');
+  if(check&&submit&&!f.querySelector('.mk-actions')){
+   const bar=document.createElement('div');bar.className='mk-actions';
+   bar.append(check,submit);f.append(bar);
+  }
+ };
+ /* Contatos marcados na campanha entram no público e na confirmação do
+    agendamento. O servidor confere autorização de novo antes de enviar. */
+ const apiBase=api;
+ api=async function(path,method,body){
+  const match=String(path).match(/\/api\/ui\/marketing\/campaigns\/(\d+)\/(schedule|audience)$/);
+  if(match&&(method||'GET')==='POST'&&body){
+   if(['people','both'].includes(body.target)){
+    const selection=store.getPeopleSelection(Number(match[1]));
+    body={...body,contacts:selection?.contacts||[]};
+   }
+   const f=document.querySelector('#campaign-schedule');
+   if(f&&f.elements.mk_people_minutes){
+    body={...body,
+     people_interval_minutes:Number(f.elements.mk_people_minutes.value)||5,
+     group_interval_minutes:Number(f.elements.mk_group_minutes.value)||15,
+     pause_every:Number(f.elements.mk_pause_every.value)||8,
+     pause_minutes:Number(f.elements.mk_pause_minutes.value)||20,
+     humanize:true};
+   }
+  }
+  return apiBase(path,method,body);
+ };
+ /* Destino, conexão e marcações da campanha já vêm selecionados
+    ao agendar. O usuário ainda pode mudar tudo antes de confirmar. */
+ const scheduleBase=campaignSchedule;
+ campaignSchedule=async function(id){
+  await scheduleBase(id);
+  const f=document.querySelector('#campaign-schedule');
+  if(!f||!f.elements.target)return;
+  /* Intervalos anti-ban configuráveis em minutos, com pisos humanos:
+     contatos mínimo 3 (padrão 5), grupos mínimo 10 (padrão 15),
+     variação aleatória sempre e pausa longa a cada poucos envios. */
+  if(!f.elements.mk_people_minutes){
+   const box=document.createElement('fieldset');box.className='mk-pace';
+   box.innerHTML='<legend>🛡️ Ritmo anti-ban (minutos)</legend>'
+    +'<div class="mk-pace-grid">'
+    +'<label>Entre contatos<input type="number" name="mk_people_minutes" min="3" max="120" step="1" value="5"><small>mínimo 3 min</small></label>'
+    +'<label>Entre grupos/canais<input type="number" name="mk_group_minutes" min="10" max="240" step="1" value="15"><small>mínimo 10 min</small></label>'
+    +'<label>Pausa longa a cada<input type="number" name="mk_pause_every" min="3" max="50" step="1" value="8"><small>envios</small></label>'
+    +'<label>Duração da pausa<input type="number" name="mk_pause_minutes" min="10" max="180" step="5" value="20"><small>minutos</small></label>'
+    +'</div><p class="mk-picker-note">O intervalo varia sozinho (+0% a +80%) para não parecer robô. Nada dispara sem você conferir o público e confirmar.</p>';
+   const anchor=f.elements.interval_minutes?.closest('label')||f.elements.target.closest('label');
+   if(anchor)anchor.after(box);else f.append(box);
+   if(f.elements.interval_minutes){f.elements.interval_minutes.value=5;f.elements.interval_minutes.min=3;}
+  }
+  const target=store.get(id);
+  const selection=store.getSelection(id)||store.getPeopleSelection(id);
+  if(selection?.accountId&&f.elements.account_id
+     &&[...f.elements.account_id.options].some(o=>Number(o.value)===Number(selection.accountId))){
+   f.elements.account_id.value=String(selection.accountId);
+  }
+  f.elements.target.value=target;
+  f.elements.target.dispatchEvent(new Event('change'));
+  if(!['groups','both'].includes(target)||!selection?.groups?.length)return;
+  const wanted=new Set(selection.groups.map(Number));
+  const deadline=Date.now()+5000;
+  const mark=()=>{
+   const boxes=[...f.querySelectorAll('[name=group]')];
+   if(!boxes.length)return false;
+   boxes.forEach(box=>{
+    const on=wanted.has(Number(box.value));
+    if(box.checked!==on){box.checked=on;box.dispatchEvent(new Event('change'));}
+   });
+   return true;
+  };
+  if(mark())return;
+  const observer=new MutationObserver(()=>{if(mark()||Date.now()>deadline)observer.disconnect();});
+  observer.observe(f,{childList:true,subtree:true});
+  setTimeout(()=>observer.disconnect(),5100);
+ };
+})();
