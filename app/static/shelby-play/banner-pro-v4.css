@@ -1,0 +1,70 @@
+/* SHELBY SYSTEMS — banner Opção 1: carrossel premium (Visão geral).
+   Substitui o visual do .shelby-hero sem mexer em cards, menu ou cabeçalho. */
+body.is-dashboard .shelby-hero.banner-pro{
+  position:relative;overflow:hidden;isolation:isolate;display:block!important;
+  min-height:212px!important;padding:26px 24px 22px!important;margin-bottom:21px;
+  border:1px solid rgba(66,217,242,.26);border-radius:24px;
+  background:radial-gradient(420px 240px at 88% 110%,rgba(66,217,242,.22),transparent 65%),
+             linear-gradient(115deg,#0a2a52,#061a36 58%,#0b355e);
+  box-shadow:0 14px 35px rgba(3,8,24,.45),inset 0 1px 0 rgba(255,255,255,.07);
+}
+.shelby-hero.banner-pro:before{
+  content:"";position:absolute;inset:0;z-index:0;transform:none;filter:none;mask-image:none;
+  background:repeating-linear-gradient(115deg,transparent 0 46px,rgba(66,217,242,.055) 46px 47px);
+}
+.shelby-hero.banner-pro[hidden]{display:none}
+.banner-pro .bp-copy{position:relative;z-index:3;transition:opacity .45s ease,transform .45s ease}
+.banner-pro.bp-changing .bp-copy{opacity:0;transform:translateY(10px)}
+.banner-pro .bp-kicker{color:#e8c36b;font-size:10.5px;font-weight:800;letter-spacing:2.6px}
+.banner-pro h2{
+  font-size:30px;line-height:1.12;letter-spacing:.2px;font-weight:800;color:#eef7ff;
+  margin:10px 0 8px;max-width:64%;white-space:normal;
+}
+.banner-pro h2 span{color:#e8c36b}
+.banner-pro p{color:#c7def5;font-size:14.5px;line-height:1.5;max-width:60%;margin:0}
+.banner-pro .bp-next{margin-top:14px;color:rgba(159,195,232,.55);font-size:12.5px}
+.banner-pro .bp-next b{color:rgba(223,242,255,.78);font-weight:600}
+.banner-pro .bp-foot{
+  position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;
+  gap:12px;margin-top:16px;max-width:64%;
+}
+.banner-pro .bp-dots{display:flex;gap:6px;align-items:center}
+.banner-pro .bp-dots button{
+  width:7px;height:7px;min-width:0;min-height:0;padding:0;border:0;border-radius:99px;cursor:pointer;flex:none;
+  background:rgba(159,195,232,.35);transition:width .35s ease,background .35s ease;
+}
+.banner-pro .bp-dots button.on{width:26px;background:linear-gradient(90deg,#e8c36b,#42d9f2)}
+.banner-pro .bp-chip{
+  display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;
+  background:rgba(6,22,44,.62);border:1px solid rgba(66,217,242,.3);
+  backdrop-filter:blur(10px);font-size:12.5px;color:#dff2ff;white-space:nowrap;
+  transition:opacity .45s ease;
+}
+.banner-pro.bp-changing .bp-chip{opacity:0}
+.banner-pro .bp-chip b{color:#2ee59d}
+.banner-pro .bp-chip .bp-cdot{width:8px;height:8px;border-radius:50%;background:#2ee59d;box-shadow:0 0 10px #2ee59d;flex:none}
+.shelby-hero.banner-pro>img.bp-art,body.is-dashboard .shelby-hero.banner-pro>img.bp-art{
+  display:block!important;position:absolute;inset:0;width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;object-fit:cover;object-position:right center;z-index:0;opacity:0;visibility:visible;
+  pointer-events:none;transition:opacity .45s ease;
+}
+.shelby-hero.banner-pro:after{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;
+  background:linear-gradient(90deg,rgba(4,16,31,.92) 0%,rgba(4,16,31,.78) 42%,rgba(4,16,31,.08) 72%,transparent)}
+@keyframes bp-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@media(min-width:760px){
+  body.is-dashboard body.is-dashboard .shelby-hero.banner-pro{min-height:238px!important}
+  .banner-pro h2{font-size:36px}
+  body.is-dashboard .shelby-hero.banner-pro>img.bp-robot{height:226px!important;right:56px}
+}
+@media(max-width:759px){
+  body.is-dashboard body.is-dashboard .shelby-hero.banner-pro{min-height:236px!important;padding:22px 20px 18px!important}
+  .banner-pro h2{font-size:25px;max-width:70%}
+  .banner-pro p{max-width:66%;font-size:13.5px}
+  .banner-pro .bp-foot{max-width:100%}
+  .shelby-hero.banner-pro:after{background:linear-gradient(90deg,rgba(4,16,31,.96) 0%,rgba(4,16,31,.86) 52%,rgba(4,16,31,.25) 82%,transparent)}
+}
+@media(prefers-reduced-motion:reduce){
+  .banner-pro .bp-copy,.banner-pro .bp-chip,.banner-pro .bp-dots button{transition:none}
+  
+}
+
+.shelby-hero.banner-pro>img.bp-art.on{opacity:1!important}
