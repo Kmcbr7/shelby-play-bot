@@ -47,12 +47,12 @@ def test_envio_com_rodape_sair_e_cooldown():
     sent = []
     r = send_campaign(c, 'Promo', 'Novidade Shelby', 'Oi {primeiro_nome}, chegou novidade!',
                       lambda *a: sent.append(a), base_url='https://shelby.ex',
-                      now=NOW, sleep=lambda s: None)
+                      now=NOW, sleep=lambda s: None, approved=True)
     assert r['sent'] == 1
     assert 'Oi Ana' in sent[0][2] and '/email/sair/' in sent[0][2]
     # cooldown 3 dias: segunda campanha no dia seguinte não reenvia
     r2 = send_campaign(c, 'Promo2', 'Outra', 'Mensagem de teste aqui',
-                       lambda *a: sent.append(a), now=NOW + 86400, sleep=lambda s: None)
+                       lambda *a: sent.append(a), now=NOW + 86400, sleep=lambda s: None, approved=True)
     assert r2['sent'] == 0 and len(sent) == 1
 
 
@@ -62,7 +62,7 @@ def test_teto_diario_reserva_transacional():
         capture_email(c, f'u{i}@ex.com', 'U', consent=True, now=NOW)
     sent = []
     r = send_campaign(c, 'Promo', 'Assunto', 'Mensagem de teste aqui',
-                      lambda *a: sent.append(a), now=NOW, sleep=lambda s: None)
+                      lambda *a: sent.append(a), now=NOW, sleep=lambda s: None, approved=True)
     assert r['sent'] == DAILY_CAP == 250  # Brevo free 300, 50 reservados
 
 

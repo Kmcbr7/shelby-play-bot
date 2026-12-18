@@ -48,6 +48,10 @@ def add_group(acc, peer, name, authorized=1, available=1):
              'Administrador autorizou' if authorized else '', time.time())).lastrowid
 
 def policy(acc, **kw):
+    if kw.get('target', 'people') != 'groups' and 'contacts' not in kw:
+        with db() as c:
+            kw['contacts'] = [r[0] for r in c.execute(
+                'SELECT customer_id FROM marketing_consents WHERE status="opted_in" ORDER BY customer_id')]
     return {'account_id': acc, 'interval': 60, 'daily_limit': 100, 'hour_start': 0,
             'hour_end': 24, 'weekdays': list(range(7)), 'confirmed': True, **kw}
 
@@ -92,8 +96,8 @@ def test_group_pace_floor_and_optout_footer():
                                   interval=30)).status_code == 200
     now = time.time()
     with db() as c:
-        run = c.execute('SELECT interval FROM campaign_runs').fetchone()
-        assert run[0] >= GROUP_INTERVAL_MIN  # ritmo de grupo tem piso de 5 min
+        run = c.execute('SELECT group_interval FROM campaign_runs').fetchone()
+        assert run[0] >= GROUP_INTERVAL_MIN  # ritmo de grupo tem piso humano de 10 min
         c.execute('BEGIN IMMEDIATE')
         job = claim(c, acc, now)
         assert job and 'SAIR' in job['payload']['text']  # rodapé de saída no grupo

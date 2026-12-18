@@ -16,7 +16,7 @@ def test_telegram_channel_kind_and_footer():
                                interval_minutes=2))
         assert r.status_code == 200, r.text
         assert r.json()['channel'] == 'telegram'
-        assert r.json()['interval'] >= 300  # piso de grupo/canal vence os 2 min
+        assert r.json()['group_interval'] >= 600  # piso humano de 10 min em grupo/canal vence os 2 min
     with db() as c:
         c.execute('BEGIN IMMEDIATE')
         job = claim(c, acc, time.time())
@@ -83,3 +83,21 @@ def test_loop_preserves_sent_history_and_delays_overrun_cycle():
         assert run['start_at'] >= now + 3 * 86400 - 5
         row = c.execute('SELECT status,sent FROM marketing_deliveries').fetchone()
         assert row['status'] == 'pending' and row['sent'] == now
+
+
+def test_human_intervals_configurable_with_pause():
+    acc, cid = seed(people=1)
+    with client() as x:
+        r = x.post(f'/api/ui/marketing/campaigns/{cid}/schedule',
+                   json=policy(acc, target='people', people_interval_minutes=1,
+                               group_interval_minutes=2, pause_every=3,
+                               pause_minutes=1))
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # Pisos humanos vencem o pedido rápido; pausa tem piso de 10 min.
+        assert data['interval'] == 180 and data['group_interval'] == 600
+        assert data['pause_every'] == 3 and data['pause_minutes'] == 10
+    with db() as c:
+        run = c.execute('SELECT humanize,group_interval,pause_every,pause_minutes '
+                        'FROM campaign_runs').fetchone()
+        assert tuple(run) == (1, 600, 3, 10)  # variação aleatória sempre ligada

@@ -25,7 +25,10 @@ def seed():
   campaign=c.execute('INSERT INTO marketing_campaigns(title,channel,audience,content,created,updated) VALUES("Oferta","telegram","all","Novidades Shelby",?,?)',(time.time(),time.time())).lastrowid
  return id,campaign
 
-def policy(id,**kw):return {'account_id':id,'interval':60,'daily_limit':100,'hour_start':0,'hour_end':24,'weekdays':list(range(7)),'confirmed':True,**kw}
+def policy(id,**kw):
+ if kw.get('target','people')!='groups' and 'contacts' not in kw:
+  with db() as c:kw['contacts']=[r[0] for r in c.execute('SELECT customer_id FROM marketing_consents WHERE status="opted_in" ORDER BY customer_id')]
+ return {'account_id':id,'interval':60,'daily_limit':100,'hour_start':0,'hour_end':24,'weekdays':list(range(7)),'confirmed':True,**kw}
 
 def test_interval_consent_ack_and_pause():
  id,cid=seed()
@@ -40,10 +43,12 @@ def test_interval_consent_ack_and_pause():
    customer=c.execute('SELECT customer_id FROM identities WHERE peer=?',('conn:'+str(id)+':101',)).fetchone()[0]
    c.execute('BEGIN IMMEDIATE')
    c.execute('UPDATE marketing_consents SET status="opted_out" WHERE customer_id=?',(customer,))
-   second=claim(c,id,now+61);assert second['peer']=='102'
+   assert claim(c,id,now+61) is None  # 1 min é rápido demais: piso humano de 3 min
+   c.execute('UPDATE service_accounts SET updated=?',(now+400,))
+   second=claim(c,id,now+400);assert second['peer']=='102'
   assert x.post(f'/internal/accounts/{id}/marketing/{second["id"]}/ack',headers=AUTH,json={'success':False,'error':'Permissão de envio negada'}).status_code==200
   d=x.get(f'/api/ui/marketing/campaigns/{cid}/report').json();assert d['run']['status']=='paused' and d['counts']=={'failed':1,'sent':1,'skipped':1}
-  with db() as c:assert claim(c,id,now+80) is None
+  with db() as c:assert claim(c,id,now+500) is None
 
 def test_daily_limit_window_scheduling_and_no_retries():
  id,cid=seed()
@@ -211,7 +216,7 @@ def test_premium_render_pacing_warmup_and_score():
  out=render('{Oi|Olá} {primeiro_nome}, novidades!','Maria Souza')
  assert out in ('Oi Maria, novidades!','Olá Maria, novidades!')
  assert render('Oi {nome}','')=='Oi cliente'
- for _ in range(20):assert 60<=pace(60,True)<=96
+ for _ in range(50):assert 180<=pace(180,True)<=324  # variação +0% a +80%, nunca encurta
  assert pace(60,False)==60
  now=time.time();assert warmup_limit({'marketing_since':now},now)==20 and warmup_limit({'marketing_since':now-2*86400},now)==50
  assert delivery_score('{Oi|Olá} {primeiro_nome}, chegou a nova grade do Shelby Systems. Quer conhecer?')['score']>=85
