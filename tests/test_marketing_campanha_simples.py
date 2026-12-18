@@ -81,8 +81,8 @@ def test_menos_rolagem_e_acoes_fixas():
 
 
 def test_assets_carregados_por_ultimo():
-    assert "marketing-simple-pro.css?v=1.6.0" in PANEL
-    assert "marketing-simple-pro.js?v=1.6.0" in PANEL
+    assert "marketing-simple-pro.css?v=1.7.0" in PANEL
+    assert "marketing-simple-pro.js?v=1.7.0" in PANEL
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("segmentation-pro.js")
     assert PANEL.index("marketing-simple-pro.js") > PANEL.index("email-marketing-pro.js")
 
@@ -148,3 +148,11 @@ def test_toque_entra_na_configuracao():
     assert "revealOnChannelChange=true" in JS
     assert ".mk-config-flash" in CSS
     assert "scroll-margin-bottom:92px" in CSS
+
+
+def test_etiquetas_nao_congelam_botoes():
+    # Regressão: paint() reescrevia o summary dentro do MutationObserver,
+    # gerando mutação infinita e congelando canal/destino em produção
+    # assim que as etiquetas carregavam.
+    assert "if(summary.innerHTML!==html)summary.innerHTML=html" in JS
+    assert "if(grouping)return;grouping=true;" in JS
