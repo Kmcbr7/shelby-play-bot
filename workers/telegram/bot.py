@@ -68,7 +68,7 @@ def main():
         available=status in ['creator','administrator'] or (chat['type'] in ['group','supergroup'] and status=='member') or (status=='restricted' and membership.get('can_send_messages',False))
         if status=='administrator' and chat['type']=='channel':available=membership.get('can_post_messages',False)
         if chat.get('permissions',{}).get('can_send_messages') is False and status=='member':available=False
-        backend('/internal/accounts/'+str(CONNECTION_ID)+'/groups',{'items':[{'peer':str(chat['id']),'name':chat.get('title','Grupo'),'available':available}]})
+        backend('/internal/accounts/'+str(CONNECTION_ID)+'/groups',{'items':[{'peer':str(chat['id']),'name':chat.get('title','Grupo'),'available':available,'kind':'channel' if chat['type']=='channel' else 'group'}]})
 
     current_token=''
     ready=False
@@ -149,10 +149,10 @@ def main():
             if time.time()-last_heartbeat>15:
                 backend('/internal/connection',{'channel':'telegram','status':'connected','identity':bot_identity,'detail':'Bot autenticado e atendimento disponível.'})
                 last_heartbeat=time.time()
-            updates=telegram('getUpdates',{'offset':offset,'timeout':2,'allowed_updates':['message','callback_query','my_chat_member']})
+            updates=telegram('getUpdates',{'offset':offset,'timeout':2,'allowed_updates':['message','channel_post','callback_query','my_chat_member']})
             for update in updates:
                 cb=update.get('callback_query')
-                message=cb['message'] if cb else update.get('message',{})
+                message=cb['message'] if cb else update.get('message') or update.get('channel_post',{})
                 sender=cb['from'] if cb else message.get('from',{})
                 membership=update.get('my_chat_member',{})
                 group_chat=membership.get('chat') or message.get('chat',{})
@@ -160,6 +160,18 @@ def main():
                     try:sync_group(str(group_chat['id']))
                     except Exception:logging.warning('Grupo Telegram indisponível para verificação.')
                 if message.get('chat',{}).get('type')!='private' or sender.get('is_bot'):
+                    # Em grupo/canal só o SAIR do administrador interessa:
+                    # registra a supressão e o grupo não recebe campanha de novo.
+                    group_text=(message.get('text') or '').strip().lower()
+                    if CONNECTION_ID and group_text in ('sair','/sair') and message.get('chat',{}).get('type') in ('group','supergroup','channel'):
+                        # Só admin/criador tira o grupo da lista (canal: quem
+                        # posta já é admin). Membro comum não sabota a campanha.
+                        is_admin=bool(update.get('channel_post')) or bool(message.get('sender_chat'))
+                        if not is_admin and sender.get('id'):
+                            try:is_admin=telegram('getChatMember',{'chat_id':message['chat']['id'],'user_id':sender['id']}).get('status') in ('creator','administrator')
+                            except Exception:is_admin=False
+                        if is_admin:
+                            backend('/internal/events',{'channel':'telegram','peer':str(message['chat']['id']),'event_id':str(update['update_id']),'name':message['chat'].get('title','Grupo'),'text':'SAIR','action':''})
                     offset=update['update_id']+1
                     offset_path.write_text(str(offset))
                     continue
