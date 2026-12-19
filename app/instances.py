@@ -80,7 +80,7 @@ def register(app,admin,worker):
  internal=APIRouter(prefix='/internal/accounts',dependencies=[Depends(worker)])
  @ui.get('')
  def listing():
-  with db() as c:return [public(r) for r in c.execute('SELECT * FROM service_accounts ORDER BY id')]
+  with db() as c:return [public(r) for r in c.execute("SELECT * FROM service_accounts WHERE purpose!='robots' ORDER BY id")]
  @ui.post('')
  def create(b:NewAccount,s=Depends(admin)):
   if not b.name.strip():raise HTTPException(422,'Informe o nome')
@@ -148,7 +148,11 @@ def register(app,admin,worker):
  @internal.get('/{id}/config')
  def config(id:int):
   with db() as c:
-   r=account(c,id);return {'enabled':bool(r['enabled']),'attendance':bool(r['attendance']),'marketing':bool(r['marketing']),'purpose':r['purpose'],'token':decrypt(r['token']) if r['token'] else ''}
+   r=account(c,id);data={'enabled':bool(r['enabled']),'attendance':bool(r['attendance']),'marketing':bool(r['marketing']),'purpose':r['purpose'],'token':decrypt(r['token']) if r['token'] else ''}
+   if r['purpose']=='robots':
+    from .robots import worker_robot
+    data['robot']=worker_robot(c,id)
+   return data
  @internal.post('/{id}/heartbeat')
  def heartbeat(id:int,b:dict):
   with db() as c:
@@ -158,8 +162,10 @@ def register(app,admin,worker):
     c.execute('UPDATE service_accounts SET enabled=0,marketing=0,attendance=0,status="error",detail="Conta já conectada em outro serviço. Use uma conta exclusiva.",updated=? WHERE id=?',(time.time(),id));return {'ok':False}
    qr=str(b.get('qr',''))
    if qr and (len(qr)>400000 or not re.fullmatch(r'data:image/png;base64,[A-Za-z0-9+/=]+',qr)):raise HTTPException(422)
-   c.execute('UPDATE service_accounts SET status=?,qr=?,qr_created=?,identity=?,detail=?,updated=? WHERE id=?',(str(b.get('status','error'))[:30],qr,float(b.get('qr_created',0)),identity,str(b.get('detail',''))[:500],time.time(),id))
-  return {'ok':True}
+   pair=str(b.get('pair_code',''))
+   if pair and not re.fullmatch(r'[A-Z0-9]{4}-[A-Z0-9]{4}',pair):pair=''
+   c.execute('UPDATE service_accounts SET status=?,qr=?,qr_created=?,identity=?,detail=?,updated=?,pair_code=?,pair_created=? WHERE id=?',(str(b.get('status','error'))[:30],qr,float(b.get('qr_created',0)),identity,str(b.get('detail',''))[:500],time.time(),pair,float(b.get('pair_created',0) or 0),id))
+   return {'ok':True}
  @internal.get('/{id}/known-groups')
  def known_groups(id:int):
   with db() as c:account(c,id);return [dict(r) for r in c.execute('SELECT peer FROM marketing_groups WHERE account_id=?',(id,))]
@@ -168,7 +174,7 @@ def register(app,admin,worker):
   with db() as c:
    account(c,id);c.execute('BEGIN IMMEDIATE')
    c.execute('UPDATE account_commands SET status="failed",message="Ação expirou" WHERE account_id=? AND status="processing" AND created<?',(id,time.time()-120))
-   r=c.execute('SELECT id,action FROM account_commands WHERE account_id=? AND status="pending" ORDER BY id LIMIT 1',(id,)).fetchone()
+   r=c.execute('SELECT id,action,phone FROM account_commands WHERE account_id=? AND status="pending" ORDER BY id LIMIT 1',(id,)).fetchone()
    if not r:return []
    c.execute('UPDATE account_commands SET status="processing" WHERE id=?',(r['id'],));return [dict(r)]
  @internal.post('/{id}/commands/{cid}/ack')
@@ -201,6 +207,7 @@ def register(app,admin,worker):
   from fastapi import BackgroundTasks
   with db() as c:
    r=account(c,id)
+   if r['purpose']=='robots':return {'ok':True,'ignored':True}
    raw=BotEvent.model_validate({**b,'channel':r['channel']})
    from .textsafe import ignored_peer
    if ignored_peer(raw.peer):return {'ok':True,'ignored':True}
