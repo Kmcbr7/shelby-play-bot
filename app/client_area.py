@@ -79,7 +79,7 @@ def _connected(c, channel):
     if c.execute("SELECT 1 FROM connections WHERE channel=? AND status='connected'", (channel,)).fetchone():
         return True
     try:
-        return bool(c.execute("SELECT 1 FROM service_accounts WHERE channel=? AND status='connected' AND enabled=1", (channel,)).fetchone())
+        return bool(c.execute("SELECT 1 FROM service_accounts WHERE channel=? AND status='connected' AND enabled=1 AND purpose!='robots'", (channel,)).fetchone())
     except Exception:
         return False
 

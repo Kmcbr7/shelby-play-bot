@@ -1,0 +1,198 @@
+import time
+
+from fastapi.testclient import TestClient
+
+from app.config import WORKER_TOKEN
+from app.db import db
+from app.main import app
+from app.security import hash_password
+
+
+def admin(client):
+    with db() as c:
+        c.execute('INSERT INTO admins(email,password) VALUES(?,?)',
+                  ('owner@example.com', hash_password('password-long-enough')))
+    client.post('/auth/login', headers={'Origin': 'http://testserver'},
+                json={'email': 'owner@example.com', 'password': 'password-long-enough'})
+    return {'Origin': 'http://testserver',
+            'X-CSRF-Token': client.get('/api/session').json()['csrf']}
+
+
+def test_robot_area_catalog_create_and_isolation():
+    with TestClient(app) as client:
+        h = admin(client)
+        data = client.get('/api/robots').json()
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'telegram']
+        assert data['robots'] == []
+        created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        assert created['name'] == 'Akame' and created['channel'] == 'whatsapp'
+        assert created['config']['profile'] == 'akame'
+        assert created['config']['antilink'] is True and created['config']['prefix'] == '!'
+        # Cada um no seu quadrado: robô não aparece nas contas de atendimento/Marketing.
+        assert client.get('/api/accounts').json() == []
+        with db() as c:
+            row = dict(c.execute('SELECT * FROM service_accounts WHERE id=?',
+                                 (created['id'],)).fetchone())
+        assert row['purpose'] == 'robots' and row['attendance'] == 0 and row['marketing'] == 0
+
+
+def test_robot_pair_code_flow_and_worker_config():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'venom'}).json()
+        rid = robot['id']
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '123'}).status_code == 422
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '5562999998888'}).status_code == 200
+        commands = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
+        assert commands[0]['action'] == 'pair' and commands[0]['phone'] == '5562999998888'
+        client.post(f'/internal/accounts/{rid}/heartbeat', headers=worker, json={
+            'status': 'code_required', 'pair_code': 'ABCD-1234',
+            'pair_created': time.time(), 'identity': '', 'detail': ''})
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['pair_code'] == 'ABCD-1234' and listed['status'] == 'code_required'
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['purpose'] == 'robots' and config['attendance'] is False
+        assert config['marketing'] is False and config['robot']['groups'] == []
+
+
+def test_robot_groups_selection_and_toggles_sync_with_commands():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        client.post(f'/internal/accounts/{rid}/groups', headers=worker, json={
+            'full': True, 'items': [
+                {'peer': '120363000000000001@g.us', 'name': 'Grupo de clientes', 'available': True},
+                {'peer': '120363000000000002@g.us', 'name': 'Grupo da família', 'available': True},
+            ]})
+        groups = client.get(f'/api/robots/{rid}/groups').json()
+        assert [g['protected'] for g in groups] == [False, False]
+        saved = client.put(f'/api/robots/{rid}/groups', headers=h,
+                           json={'peers': ['120363000000000001@g.us', '999@g.us']}).json()
+        assert saved['protected'] == 1  # peer desconhecido é ignorado
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['groups'] == ['120363000000000001@g.us']
+        # Interruptor no painel.
+        client.put(f'/api/robots/{rid}/config', headers=h, json={
+            'antilink': False, 'welcome': True, 'antispam': True, 'interactions': False})
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['antilink'] is False and config['robot']['interactions'] is False
+        # Comando no grupo (!antilink on) reflete no painel.
+        client.post(f'/internal/accounts/{rid}/robot-config', headers=worker,
+                    json={'antilink': True})
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['config']['antilink'] is True and listed['groups_protected'] == 1
+
+
+def test_robot_event_never_reaches_attendance():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        result = client.post(f"/internal/accounts/{robot['id']}/events", headers=worker, json={
+            'channel': 'whatsapp', 'peer': '5562999998888@c.us',
+            'event_id': 'robot-1', 'name': 'Alguém', 'text': 'oi'}).json()
+        assert result == {'ok': True, 'ignored': True}
+        with db() as c:
+            assert c.execute('SELECT count(*) FROM customers').fetchone()[0] == 0
+            assert c.execute('SELECT count(*) FROM outbox').fetchone()[0] == 0
+
+
+def test_telegram_robot_requires_exclusive_token():
+    with TestClient(app) as client:
+        h = admin(client)
+        assert client.post('/api/robots', headers=h,
+                           json={'profile': 'telegram', 'token': 'invalido'}).status_code == 422
+        token = '123456789:AAEexemploDeTokenParaTeste1234567890'
+        created = client.post('/api/robots', headers=h,
+                              json={'profile': 'telegram', 'token': token})
+        assert created.status_code == 200
+        assert token not in created.text
+        # Mesmo token de novo: recusado, bot exclusivo para os grupos.
+        assert client.post('/api/robots', headers=h,
+                           json={'profile': 'telegram', 'token': token}).status_code == 409
+        # Código de pareamento é só WhatsApp.
+        rid = created.json()['id']
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '5562999998888'}).status_code == 409
+
+
+def test_robot_master_config_name_prefix_numbers():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        assert robot['config']['prefix'] == '!' and robot['config']['state'] == 'running'
+        saved = client.put(f'/api/robots/{rid}/config', headers=h, json={
+            'name': 'Shelby Guard', 'prefix': '.',
+            'owner_number': '+55 62 99999-8888', 'bot_number': '5562988887777'}).json()
+        assert saved['name'] == 'Shelby Guard'
+        assert saved['config']['prefix'] == '.'
+        assert saved['config']['owner_number'] == '5562999998888'
+        assert saved['config']['bot_number'] == '5562988887777'
+        # Interruptores não foram mexidos ao salvar só a configuração.
+        assert saved['config']['antilink'] is True
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['prefix'] == '.'
+        assert config['robot']['owner_number'] == '5562999998888'
+        assert client.put(f'/api/robots/{rid}/config', headers=h,
+                          json={'prefix': 'abc'}).status_code == 422
+        assert client.put(f'/api/robots/{rid}/config', headers=h,
+                          json={'owner_number': '123'}).status_code == 422
+
+
+def test_robot_pause_resume_stop_restart():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'venom'}).json()
+        rid = robot['id']
+        for action, state in [('pause', 'paused'), ('resume', 'running'),
+                              ('stop', 'stopped'), ('restart', 'running')]:
+            assert client.post(f'/api/robots/{rid}/action', headers=h,
+                               json={'action': action}).status_code == 200
+            listed = client.get('/api/robots').json()['robots'][0]
+            assert listed['config']['state'] == state
+            assert listed['status'] == state or state == 'running'
+        actions = []
+        for _ in range(4):  # worker pega um comando por vez e confirma
+            batch = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
+            assert len(batch) == 1
+            actions.append(batch[0]['action'])
+            client.post(f"/internal/accounts/{rid}/commands/{batch[0]['id']}/ack",
+                        headers=worker, json={'success': True, 'message': 'ok'})
+        assert actions == ['pause', 'resume', 'stop', 'restart']
+
+
+def test_robot_upload_identifies_without_executing():
+    import io
+    import zipfile
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, 'w') as z:
+        z.writestr('MeuBot/package.json', '{"name":"meu-bot-grupos"}')
+        z.writestr('MeuBot/index.js',
+                   "const {default:makeWASocket}=require('@whiskeysockets/baileys');"
+                   "// antilink boasvindas antispam menu figurinha ban marcar")
+    with TestClient(app) as client:
+        h = admin(client)
+        created = client.post('/api/robots/upload', headers=h,
+                              files={'file': ('MeuBot.zip', buffer.getvalue(),
+                                              'application/zip')})
+        assert created.status_code == 200, created.text
+        data = created.json()
+        assert data['channel'] == 'whatsapp' and data['name'] == 'meu-bot-grupos'
+        assert data['config']['profile'] == 'custom'
+        assert data['config']['antilink'] is True
+        assert data['config']['source_name'] == 'MeuBot.zip'
+        assert 'menu' in data['config']['commands']
+        assert 'ban' in data['config']['commands']
+        assert 'marcar' in data['config']['commands']
+        # Arquivo que não é ZIP é recusado.
+        assert client.post('/api/robots/upload', headers=h,
+                           files={'file': ('x.zip', b'nao e zip',
+                                           'application/zip')}).status_code == 422

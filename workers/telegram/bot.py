@@ -70,6 +70,94 @@ def main():
         if chat.get('permissions',{}).get('can_send_messages') is False and status=='member':available=False
         backend('/internal/accounts/'+str(CONNECTION_ID)+'/groups',{'items':[{'peer':str(chat['id']),'name':chat.get('title','Grupo'),'available':available,'kind':'channel' if chat['type']=='channel' else 'group'}]})
 
+    robot_flood={}
+    robot_warned={}
+    def robot_is_admin(chat_id,user_id):
+        try:
+            return telegram('getChatMember',{'chat_id':chat_id,'user_id':user_id}).get('status') in ('creator','administrator')
+        except Exception:
+            return False
+    def robot_save(patch):
+        try:
+            backend('/internal/accounts/'+str(CONNECTION_ID)+'/robot-config',patch)
+        except Exception:
+            pass
+    def robot_group_message(config,message,sender):
+        """Robô de grupos no Telegram: só age nos grupos marcados no painel."""
+        robot=config.get('robot') or {}
+        chat=message.get('chat',{})
+        peer=str(chat.get('id',''))
+        if peer not in [str(g) for g in robot.get('groups',[])]:
+            return
+        if robot.get('state') not in (None,'','running'):
+            return  # pausado/parado pelo dono
+        prefix=robot.get('prefix') or '/'
+        text=(message.get('text') or message.get('caption') or '').strip()
+        joined=message.get('new_chat_members') or []
+        if joined and robot.get('welcome'):
+            names=', '.join('@'+m['username'] if m.get('username') else m.get('first_name','') for m in joined if not m.get('is_bot'))
+            if names:
+                telegram('sendMessage',{'chat_id':peer,'text':'👋 Seja bem-vindo(a) ao grupo, '+names+'!\nLeia as regras com '+prefix+'regras e aproveite. 🤖'})
+            return
+        if message.get('left_chat_member'):
+            return
+        if robot.get('antispam') and sender.get('id'):
+            key=peer+':'+str(sender['id']);now=time.time()
+            hits=[t for t in robot_flood.get(key,[]) if now-t<10]+[now]
+            robot_flood[key]=hits
+            if len(hits)>6:
+                try:telegram('deleteMessage',{'chat_id':peer,'message_id':message['message_id']})
+                except Exception:pass
+                if now-robot_warned.get(key,0)>60:
+                    robot_warned[key]=now
+                    telegram('sendMessage',{'chat_id':peer,'text':'⚠️ Segura o flood aí. Mensagens repetidas em sequência são apagadas.'})
+                return
+        low=text.lower()
+        parts=low.split()
+        cmd='/'+parts[0].split('@')[0][len(prefix):] if low.startswith(prefix) and parts else ''
+        arg=parts[1] if len(parts)>1 else ''
+        if cmd=='/ping':
+            telegram('sendMessage',{'chat_id':peer,'text':'🏓 Pong! Robô online e protegendo este grupo.'});return
+        if cmd=='/menu':
+            telegram('sendMessage',{'chat_id':peer,'text':'🤖 Robô de grupos Shelby\n\n'+prefix+'menu — este menu\n'+prefix+'regras — regras do grupo\n'+prefix+'ping — testar o robô\n\nSó admin:\n'+prefix+'antilink on|off — bloquear links\n'+prefix+'boasvindas on|off — boas-vindas\n'+prefix+'abrir — liberar mensagens\n'+prefix+'fechar — só admin fala\n'+prefix+'ban — remover (responda a mensagem da pessoa)'});return
+        if cmd=='/regras':
+            telegram('sendMessage',{'chat_id':peer,'text':'📜 Regras do grupo\n\n1. Sem links de divulgação\n2. Sem spam ou flood\n3. Respeito com todos\n\nQuem descumprir pode ser removido.'});return
+        if cmd in ('/antilink','/boasvindas','/abrir','/fechar','/ban'):
+            if not robot_is_admin(peer,sender.get('id')):
+                telegram('sendMessage',{'chat_id':peer,'text':'⛔ Esse comando é só para administradores do grupo.'});return
+            if cmd in ('/antilink','/boasvindas'):
+                key='antilink' if cmd=='/antilink' else 'welcome'
+                if arg not in ('on','off'):
+                    telegram('sendMessage',{'chat_id':peer,'text':'Use '+cmd+' on ou '+cmd+' off'});return
+                robot_save({key:arg=='on'})
+                telegram('sendMessage',{'chat_id':peer,'text':('🛡️ Anti-link ' if key=='antilink' else '👋 Boas-vindas ')+('ligado ✅' if arg=='on' else 'desligado')});return
+            if cmd in ('/abrir','/fechar'):
+                close=cmd=='/fechar'
+                try:
+                    telegram('setChatPermissions',{'chat_id':peer,'permissions':{'can_send_messages':not close,'can_send_audios':not close,'can_send_documents':not close,'can_send_photos':not close,'can_send_videos':not close,'can_send_video_notes':not close,'can_send_voice_notes':not close,'can_send_polls':not close,'can_send_other_messages':not close,'can_add_web_page_previews':not close}})
+                    telegram('sendMessage',{'chat_id':peer,'text':'🔒 Grupo fechado. Só administradores falam.' if close else '🔓 Grupo aberto para todos.'})
+                except Exception:
+                    telegram('sendMessage',{'chat_id':peer,'text':'Não consegui mudar agora. Confira se o bot é administrador do grupo.'})
+                return
+            if cmd=='/ban':
+                target=(message.get('reply_to_message') or {}).get('from',{})
+                if not target.get('id'):
+                    telegram('sendMessage',{'chat_id':peer,'text':'Responda a mensagem da pessoa com '+prefix+'ban para remover.'});return
+                try:
+                    telegram('banChatMember',{'chat_id':peer,'user_id':target['id']})
+                    telegram('sendMessage',{'chat_id':peer,'text':'🚫 Participante removido do grupo.'})
+                except Exception:
+                    telegram('sendMessage',{'chat_id':peer,'text':'Não consegui remover. Confira se o bot é administrador.'})
+                return
+        if robot.get('antilink') and any(mark in low for mark in ('http://','https://','www.','t.me/','wa.me/','bit.ly/')):
+            if robot_is_admin(peer,sender.get('id')):
+                return
+            try:
+                telegram('deleteMessage',{'chat_id':peer,'message_id':message['message_id']})
+                telegram('sendMessage',{'chat_id':peer,'text':'🛡️ Link removido. Neste grupo, links só de administradores.'})
+            except Exception:
+                telegram('sendMessage',{'chat_id':peer,'text':'🛡️ Links não são permitidos neste grupo. Para apagar, o bot precisa ser administrador.'})
+
     current_token=''
     ready=False
     bot_identity=''
@@ -90,6 +178,10 @@ def main():
                     continue
                 if cmd['action'] in ('pause','resume'):
                     backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':True,'message':'Atendimento ativado.' if cmd['action']=='resume' else 'Atendimento pausado. Token preservado.'})
+                    continue
+                if cmd['action'] in ('stop','restart'):
+                    ready=False;force=cmd['action']=='restart';last_heartbeat=0
+                    backend(f'/internal/commands/telegram/{cmd["id"]}/ack',{'success':True,'message':'Robô parado. Token preservado.' if cmd['action']=='stop' else 'Robô reiniciado.'})
                     continue
                 if cmd['action']=='reset':
                     offset_path.unlink(missing_ok=True)
@@ -159,6 +251,13 @@ def main():
                 if CONNECTION_ID and group_chat.get('type') in ['group','supergroup','channel']:
                     try:sync_group(str(group_chat['id']))
                     except Exception:logging.warning('Grupo Telegram indisponível para verificação.')
+                if CONNECTION_ID and config.get('purpose')=='robots':
+                    if message.get('chat',{}).get('type') in ('group','supergroup') and not sender.get('is_bot'):
+                        try:robot_group_message(config,message,sender)
+                        except Exception:logging.warning('Robô de grupos Telegram: falha ao tratar mensagem.')
+                    offset=update['update_id']+1
+                    offset_path.write_text(str(offset))
+                    continue
                 if message.get('chat',{}).get('type')!='private' or sender.get('is_bot'):
                     # Em grupo/canal só o SAIR do administrador interessa:
                     # registra a supressão e o grupo não recebe campanha de novo.
