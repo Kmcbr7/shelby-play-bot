@@ -92,7 +92,9 @@ def main():
             time.sleep(1)
     finally:
         stop()
-        deadline=time.monotonic()+10
+        # Graça do deploy é ~10s: dar tempo de salvar sessão/fechar o
+        # Chromium, sem passar do SIGKILL do container.
+        deadline=time.monotonic()+9
         for p in children:
             try:
                 p.wait(timeout=max(0,deadline-time.monotonic()))

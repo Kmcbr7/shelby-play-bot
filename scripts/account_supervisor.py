@@ -31,11 +31,17 @@ def main():
       cmd=['node','workers/whatsapp/index.js'] if r['channel']=='whatsapp' else [sys.executable,'workers/telegram/bot.py']
       children[id]=subprocess.Popen(cmd,cwd=ROOT,env=env)
     except Exception:print('Supervisor de contas: backend indisponível; nova tentativa.',flush=True)
-    time.sleep(3)
+    # Dormir em passos curtos: no deploy, o SIGTERM precisa chegar aos
+    # workers na hora, para eles salvarem a sessão e fecharem o Chromium
+    # antes do SIGKILL do container (matar no meio derruba a sessão).
+    for _ in range(12):
+     if stopping:break
+     time.sleep(0.25)
  finally:
   for p in children.values():
    if p.poll() is None:p.terminate()
+  deadline=time.monotonic()+8
   for p in children.values():
-   try:p.wait(timeout=8)
+   try:p.wait(timeout=max(0,deadline-time.monotonic()))
    except subprocess.TimeoutExpired:p.kill();p.wait()
 if __name__=='__main__':main()

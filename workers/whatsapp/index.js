@@ -18,8 +18,76 @@ const IDLE_DETAIL='Escolha como conectar: Gerar QR Code ou Conectar com código.
 const data=process.env.WORKER_DATA||path.resolve(__dirname,'../../data/whatsapp');
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // Nenhuma chamada ao WhatsApp Web pode pendurar o robô para sempre.
-function withTimeout(promise,ms,label){return Promise.race([promise,sleep(ms).then(()=>{throw Error(label||'Tempo esgotado');})]);}
+function withTimeout(promise,ms,label){let timer;return Promise.race([promise,new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error(label||'Tempo esgotado')),ms);})]).finally(()=>clearTimeout(timer));}
 fs.mkdirSync(data,{recursive:true});
+// ===== Sessão salva no volume (sobrevive a deploy) =====
+// Perfil do Chromium (data/browser) + arquivo de token do WPPConnect
+// (data/<sessão>.data.json), os dois dentro do WORKER_DATA, que em
+// produção é /app/data/accounts/<id> no volume shelby_data. O token é
+// regravado enquanto conectado e antes de fechar: token velho injetado
+// na volta do deploy derrubava a sessão e pedia QR de novo.
+const SESSION_NAME=process.env.WA_SESSION||'shelby-play';
+const tokenPath=path.join(data,SESSION_NAME+'.data.json');
+const RESTORE_DETAIL='Reconectando a sessão salva… aguarde, não precisa conectar de novo.';
+let restoreUntil=0,lastTokenSave=0,wasConnected=false,shuttingDown=false;
+function hasSavedSession(){
+  try{return fs.existsSync(tokenPath)||fs.existsSync(path.join(data,'browser','Local State'));}
+  catch{return false;}
+}
+function restoring(){return Date.now()<restoreUntil;}
+async function saveSessionToken(){
+  if(!client||typeof client.getSessionTokenBrowser!=='function')return false;
+  try{
+    const token=await withTimeout(client.getSessionTokenBrowser(),2500,'token');
+    if(!token||typeof token!=='object'||!Object.keys(token).length)return false;
+    const tmp=tokenPath+'.tmp-'+process.pid;
+    fs.writeFileSync(tmp,JSON.stringify(token),{mode:0o600});
+    fs.renameSync(tmp,tokenPath);
+    lastTokenSave=Date.now();
+    return true;
+  }catch{return false;}
+}
+// Um Chromium por perfil: se o deploy sobrepor containers, o novo espera
+// o anterior fechar em vez de abrir o mesmo perfil e corromper a sessão.
+const profileLockDir=path.join(data,'.browser-lock');
+let profileLockTimer=null,profileLockHeld=false;
+async function acquireProfileLock(){
+  if(profileLockHeld)return;
+  const deadline=Date.now()+75000;
+  while(true){
+    try{fs.mkdirSync(profileLockDir);break;}
+    catch(e){
+      if(e.code!=='EEXIST')throw e;
+      let mtime=0;
+      try{mtime=fs.statSync(path.join(profileLockDir,'heartbeat')).mtimeMs;}
+      catch{try{mtime=fs.statSync(profileLockDir).mtimeMs;}catch{}}
+      if(Date.now()-mtime>12000||Date.now()>deadline){
+        fs.rmSync(profileLockDir,{recursive:true,force:true});continue;
+      }
+      status='starting';detail='Aguardando a sessão anterior fechar com segurança…';
+      await heartbeat();await sleep(2000);
+    }
+  }
+  profileLockHeld=true;
+  const beat=()=>{try{fs.writeFileSync(path.join(profileLockDir,'heartbeat'),String(Date.now()));}catch{}};
+  beat();profileLockTimer=setInterval(beat,4000);
+  if(profileLockTimer&&profileLockTimer.unref)profileLockTimer.unref();
+}
+function releaseProfileLock(){
+  if(profileLockTimer)clearInterval(profileLockTimer);
+  profileLockTimer=null;profileLockHeld=false;
+  try{fs.rmSync(profileLockDir,{recursive:true,force:true});}catch{}
+}
+// Fechar sempre igual: salva o token fresco, fecha o navegador com prazo
+// (deploy tem ~10s antes do SIGKILL; matar no meio corrompe o perfil).
+async function closeClient(saveToken=true){
+  const old=client;client=null;wasConnected=false;
+  if(old){
+    if(saveToken){client=old;await saveSessionToken();client=null;}
+    try{await withTimeout(old.close(),3500,'fechar');}catch{}
+  }
+  releaseProfileLock();
+}
 
 async function backend(route,body){if(CONNECTION_ID){const base='/internal/accounts/'+CONNECTION_ID;if(route==='/internal/connection')route=base+'/heartbeat';else if(route==='/internal/channels/whatsapp')route=base+'/config';else if(route.startsWith('/internal/commands/whatsapp'))route=route.replace('/internal/commands/whatsapp',base+'/commands');else if(route==='/internal/outbox/whatsapp')route=base+'/outbox';else if(route==='/internal/events')route=base+'/events';else if(route.startsWith('/internal/media-allowed/whatsapp?peer=')){const peer=decodeURIComponent(route.split('peer=')[1]);route='/internal/media-allowed/whatsapp?peer='+encodeURIComponent('conn:'+CONNECTION_ID+':'+peer);}}const r=await fetch(BASE+route,{method:body===undefined?'GET':'POST',headers:{...auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Backend indisponível');return r.json();}
 async function heartbeat(){try{await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});}catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
@@ -560,6 +628,7 @@ async function captureQR(base64,ascii,attempt,urlCode){
   const png=source?await QRCode.toDataURL(source,{scale:8,margin:4,errorCorrectionLevel:'M',color:{dark:'#000000ff',light:'#ffffffff'}}):image;
   if(!enabled||generation!==epoch)return;
   lastCode=key;pendingQr={png,created:Date.now()/1000};
+  restoreUntil=0; // QR emitido: sessão salva não restaurou, pode parear
   if(mode!=='qr')return; // guardado: aparece assim que clicar em QR Code
   qr=png;qr_created=pendingQr.created;identity='';status='qr_required';detail='Escaneie o código com o celular.';await heartbeat();
 }
@@ -577,25 +646,34 @@ function cleanStaleLock(){
 }
 async function start(){
   if(client)return;
-  status='starting';detail='Preparando conexão segura…';await heartbeat();
+  const saved=hasSavedSession();
+  status='starting';detail=saved?RESTORE_DETAIL:'Preparando conexão segura…';await heartbeat();
+  await acquireProfileLock();
   cleanStaleLock();
+  if(saved)restoreUntil=Date.now()+90000;
   const generation=++epoch;
-  const creating=wpp.create({session:process.env.WA_SESSION||'shelby-play',waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
+  const creating=wpp.create({session:SESSION_NAME,waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
     catchQR:(...args)=>{captureQR(...args).catch(()=>{detail='Não foi possível preparar o QR Code.';});},
-    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
+    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
     puppeteerOptions:{userDataDir:path.join(data,'browser'),executablePath:process.env.CHROME_BIN||undefined,args:process.env.WA_DOCKER==='true'?['--no-sandbox','--disable-setuid-sandbox']:[]}});
   try{client=await withTimeout(creating,75000,'WhatsApp demorou para abrir');}
-  catch(e){creating.then(async late=>{try{await late.close();}catch{}}).catch(()=>{});throw e;}
+  catch(e){creating.then(async late=>{try{await late.close();}catch{}}).catch(()=>{});releaseProfileLock();throw e;}
   client.onMessage(received);
   try{client.onParticipantsChanged(robotParticipants);}catch{}
-  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
+  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
   await inspect();
 }
 async function inspect(){
   if(!client||!enabled)return;
   const phone=await authenticatedAccount();
   if(phone){
-    status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='idle';clearPair();
+    status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='idle';clearPair();restoreUntil=0;
+    if(!wasConnected||Date.now()-lastTokenSave>300000)await saveSessionToken();
+    wasConnected=true;
+  }else if(mode==='idle'&&restoring()){
+    // Deploy/restart com sessão salva: o WhatsApp ainda está restaurando.
+    // Não mostrar "conectar" (clicar em QR/código aqui quebra a restauração).
+    identity='';qr='';qr_created=0;status='starting';detail=RESTORE_DETAIL;
   }else if(mode==='code'){
     identity='';qr='';qr_created=0;
     await readPairCode();
@@ -603,6 +681,7 @@ async function inspect(){
     else if(Date.now()/1000-pair_created>PAIR_TTL){clearPair();status='code_expired';detail='O código expirou. Gere um novo código.';}
     else{status='code_required';detail='Digite o código no WhatsApp do número final '+pair_phone.slice(-4)+'.';}
   }else if(mode==='idle'||(mode==='qr'&&Date.now()-qrStarted>QR_WINDOW)){
+    wasConnected=false;
     if(mode==='qr'){mode='idle';lastCode='';}
     identity='';qr='';qr_created=0;status='unpaired';detail=IDLE_DETAIL;
   }else{
@@ -623,11 +702,17 @@ async function control(){
     for(const cmd of commands){
       let success=true,message='';
       try{
-        if(cmd.action==='groups'){await syncGroups();message='Grupos sincronizados.';}else if(robot&&['pause','resume'].includes(cmd.action)){message=cmd.action==='resume'?'Robô retomado. Ele já volta a proteger os grupos.':'Robô pausado. Continua conectado, mas não age nos grupos.';}else if(robot&&cmd.action==='stop'){enabled=false;++epoch;qr='';qr_created=0;lastCode='';identity='';mode='idle';clearPair();status='stopped';detail='Robô parado pelo dono. Sessão preservada: é só ligar de novo.';if(client){const old=client;client=null;try{await old.close();}catch{}}message='Robô parado. Sessão preservada.';}else if(robot&&cmd.action==='restart'){enabled=true;++epoch;qr='';qr_created=0;lastCode='';mode='idle';clearPair();status='starting';detail='Reiniciando o robô…';if(client){const old=client;client=null;try{await old.close();}catch{}}await start();await inspect();message='Robô reiniciado.';}else if(['pause','resume'].includes(cmd.action)){attendance=cmd.action==='resume';message=attendance?'Atendimento ativado.':'Atendimento pausado. Conta preservada.';}else if(['disconnect','reset'].includes(cmd.action)){
+        if(cmd.action==='groups'){await syncGroups();message='Grupos sincronizados.';}else if(robot&&['pause','resume'].includes(cmd.action)){message=cmd.action==='resume'?'Robô retomado. Ele já volta a proteger os grupos.':'Robô pausado. Continua conectado, mas não age nos grupos.';}else if(robot&&cmd.action==='stop'){enabled=false;++epoch;qr='';qr_created=0;lastCode='';identity='';mode='idle';clearPair();status='stopped';detail='Robô parado pelo dono. Sessão preservada: é só ligar de novo.';await closeClient();message='Robô parado. Sessão preservada.';}else if(robot&&cmd.action==='restart'){enabled=true;++epoch;qr='';qr_created=0;lastCode='';mode='idle';clearPair();status='starting';detail='Reiniciando o robô…';await closeClient();await start();await inspect();message='Robô reiniciado.';}else if(['pause','resume'].includes(cmd.action)){attendance=cmd.action==='resume';message=attendance?'Atendimento ativado.':'Atendimento pausado. Conta preservada.';}else if(['disconnect','reset'].includes(cmd.action)){
           enabled=false;++epoch;qr='';qr_created=0;lastCode='';identity='';mode='idle';clearPair();status='disconnecting';await heartbeat();
-          if(client){const old=client;client=null;try{if(await old.isAuthenticated())await old.logout();}finally{await old.close();}}
-          if(cmd.action==='reset'){for(const name of ['browser',process.env.WA_SESSION||'shelby-play',(process.env.WA_SESSION||'shelby-play')+'.data.json'])fs.rmSync(path.join(data,name),{recursive:true,force:true});}
+          if(client){const old=client;client=null;try{if(await old.isAuthenticated())await old.logout();}finally{try{await withTimeout(old.close(),3500,'fechar');}catch{}}}
+          releaseProfileLock();
+          if(cmd.action==='reset'){for(const name of ['browser',SESSION_NAME,SESSION_NAME+'.data.json'])fs.rmSync(path.join(data,name),{recursive:true,force:true});}
           status='stopped';detail='Conta desconectada pelo administrador.';message='WhatsApp desconectado.';
+        }else if((cmd.action==='pair'||cmd.action==='connect')&&restoring()&&hasSavedSession()){
+          enabled=true;
+          if(!client)await start();
+          if(await authenticatedAccount()){await inspect();message='Conta já conectada.';}
+          else{status='starting';detail=RESTORE_DETAIL;message='Reconectando a sessão salva. Aguarde alguns segundos, sem conectar de novo.';}
         }else if(cmd.action==='pair'){
           enabled=true;
           if(client?.page?.isClosed?.()){client=null;}
@@ -668,4 +753,8 @@ async function control(){
 }
 setInterval(control,1500);setInterval(poll,2000);control();
 
-for(const signal of ['SIGTERM','SIGINT'])process.on(signal,async()=>{enabled=false;++epoch;try{if(client)await client.close();}finally{process.exit(0);}});
+for(const signal of ['SIGTERM','SIGINT'])process.on(signal,()=>{
+  if(shuttingDown)return;shuttingDown=true;enabled=false;++epoch;
+  const hard=setTimeout(()=>process.exit(0),7500);
+  closeClient().catch(()=>{}).finally(()=>{clearTimeout(hard);process.exit(0);});
+});
