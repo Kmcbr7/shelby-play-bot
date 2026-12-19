@@ -186,3 +186,40 @@ test('Parte recusada é dividida e reenviada; fallback WPP também tenta',async(
     assert.match(h.sent.map(x=>x.text).join('\n'),/Antiimg/);
   }finally{h.cleanup();}
 });
+
+test('Erro getMeLidUserOrThrow (WA Web novo x WA-JS antigo): shim e .menu entrega',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  const previousWindow=global.window;
+  try{
+    // Reproduz produção 01:39: robô online/admin, comando recebido, envio
+    // morria em UserPrefs.getMeLidUserOrThrow (removido do WhatsApp Web).
+    const prefs={getMaybeMeLidUser:()=>({_serialized:'123456789012345@lid'})};
+    global.window={WPP:{whatsapp:{UserPrefs:prefs}}};
+    h.client.page={evaluate:async fn=>Function('window','return ('+fn.toString()+')()')(global.window)};
+    let attempts=0;
+    h.client.sendText=async(peer,text,opts)=>{
+      attempts++;
+      if(typeof prefs.getMeLidUserOrThrow!=='function')
+        throw Error('n.UserPrefs.getMeLidUserOrThrow is not a function t.getMyUserLid');
+      assert.equal(prefs.getMeLidUserOrThrow()._serialized,'123456789012345@lid');
+      h.sent.push({peer,text,opts});
+    };
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.ok(h.sent.length>=5,'menu original entregue em partes: '+h.sent.length);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
+    assert.equal(typeof prefs.getMeLidUserOrThrow,'function');
+    assert.ok(attempts>=h.sent.length);
+  }finally{
+    if(previousWindow===undefined)delete global.window;else global.window=previousWindow;
+    h.cleanup();
+  }
+});
+
+test('Dependência WPPConnect fixada em versão com WA-JS corrigido (nunca 2.4.1)',()=>{
+  const pkg=require('../package.json');
+  const version=pkg.dependencies['@wppconnect-team/wppconnect'];
+  assert.notEqual(version,'2.4.1'); // versão comprometida (malware)
+  const [major,minor,patch]=version.split('.').map(Number);
+  assert.ok(major>2||(major===2&&(minor>4||(minor===4&&patch>=6))),
+    'WPPConnect >= 2.4.6 (WA-JS >= 4.8.2, fallback getMaybeMeLidUser): '+version);
+});

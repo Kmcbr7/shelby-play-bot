@@ -175,7 +175,52 @@ function robotSendError(e){
     .replace(/[\w.+-]+@[\w.-]+/g,'[id]').replace(/\d{7,}/g,'[número]')
     .replace(/\s+/g,' ').slice(0,140);
 }
+// Compatibilidade WhatsApp Web x WA-JS: versões antigas chamavam
+// UserPrefs.getMeLidUserOrThrow(), removido do WhatsApp Web atual; o envio
+// em grupo morria com "getMeLidUserOrThrow is not a function". A dependência
+// foi atualizada (WA-JS >= 4.8.2 usa o getter nullable), e este shim é a
+// defesa em profundidade: se o getter OrThrow sumir de novo, ele é recriado
+// sobre o getter nullable equivalente antes de enviar.
+let wppLidCompatPage=null;
+function isWppLidCompatError(e){
+  return /getMeLidUserOrThrow|getMyUserLid/.test(String((e&&e.message)||e||''));
+}
+async function ensureWppLidCompat(force=false){
+  if(!client||!client.page||typeof client.page.evaluate!=='function')return false;
+  if(!force&&wppLidCompatPage===client.page)return true;
+  try{
+    const ok=await withTimeout(client.page.evaluate(()=>{
+      const prefs=(window.WPP&&window.WPP.whatsapp&&window.WPP.whatsapp.UserPrefs)
+        ||(window.WPP&&window.WPP.UserPrefs);
+      if(!prefs)return false;
+      const pairs=[
+        ['getMeLidUserOrThrow','getMaybeMeLidUser'],
+        ['getMePnUserOrThrow','getMaybeMePnUser'],
+        ['getMeDeviceLidOrThrow','getMaybeMeDeviceLid'],
+        ['getMeDevicePnOrThrow','getMaybeMeDevicePn'],
+        ['getMeDisplayNameOrThrow','getMaybeMeDisplayName'],
+      ];
+      for(const [orThrow,nullable] of pairs){
+        if(typeof prefs[orThrow]==='function'||typeof prefs[nullable]!=='function')continue;
+        const fallback=function(){
+          const value=prefs[nullable]();
+          if(value)return value;
+          throw Error('The account LID is unavailable');
+        };
+        try{prefs[orThrow]=fallback;}catch{}
+        if(typeof prefs[orThrow]!=='function'){
+          try{Object.defineProperty(prefs,orThrow,{value:fallback,configurable:true,writable:true});}catch{}
+        }
+      }
+      return typeof prefs.getMeLidUserOrThrow==='function'
+        ||typeof prefs.getMaybeMeLidUser==='function';
+    }),5000,'compatibilidade LID');
+    if(ok)wppLidCompatPage=client.page;
+    return Boolean(ok);
+  }catch{return false;}
+}
 async function robotSendOnce(peer,chunk,opts){
+  await ensureWppLidCompat();
   let lastError=null;
   const attempts=[
     ()=>client.sendText(peer,chunk,opts),
@@ -189,9 +234,19 @@ async function robotSendOnce(peer,chunk,opts){
       },peer,chunk);
     },
   ];
+  let compatRetried=false;
   for(let i=0;i<attempts.length;i++){
     try{await withTimeout(attempts[i](),15000,'enviar');return true;}
-    catch(e){lastError=e;if(i<attempts.length-1)await sleep(250*(i+1));}
+    catch(e){
+      lastError=e;
+      // Erro de compatibilidade LID: aplica o shim e repete a MESMA
+      // tentativa uma vez, em vez de dividir a mensagem (não ajudaria).
+      if(isWppLidCompatError(e)&&!compatRetried){
+        compatRetried=true;
+        if(await ensureWppLidCompat(true)){i--;continue;}
+      }
+      if(i<attempts.length-1)await sleep(250*(i+1));
+    }
   }
   throw lastError||Error('envio recusado');
 }
@@ -199,8 +254,9 @@ async function robotSendChunk(peer,chunk,opts,depth=0){
   try{await robotSendOnce(peer,chunk,opts);return true;}
   catch(e){
     // Se o WhatsApp recusar a parte (tamanho/formato), divide e tenta de
-    // novo em pedaços menores em vez de perder o menu inteiro.
-    if(chunk.length>240&&depth<4){
+    // novo em pedaços menores em vez de perder o menu inteiro. Erro de
+    // compatibilidade LID não se resolve dividindo: registra e para.
+    if(!isWppLidCompatError(e)&&chunk.length>240&&depth<4){
       const cut=robotChunkCut(chunk,Math.ceil(chunk.length/2),1200);
       const first=chunk.slice(0,cut),rest=chunk.slice(cut).replace(/^\n+/,'');
       console.warn('Robô: parte recusada ('+robotSendError(e)+'); dividindo e tentando de novo.');
@@ -712,7 +768,7 @@ async function robotUnreadScan(){
     }catch(e){console.warn('Robô: varredura de não lidas falhou ('+(e&&e.message||e)+').');}
   }
 }
-async function send(row){const p={...row.payload};if(p.media==='welcome')return false;const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');if(p.options?.length){try{await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});return;}catch{console.warn('ListMenu indisponível; usando menu numerado.');}await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');}else await client.sendText(row.peer,p.text);}
+async function send(row){await ensureWppLidCompat();const p={...row.payload};if(p.media==='welcome')return false;const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');if(p.options?.length){try{await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});return;}catch{console.warn('ListMenu indisponível; usando menu numerado.');}await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');}else await client.sendText(row.peer,p.text);}
 async function poll(){if(polling||!client||status!=='connected')return;polling=true;try{await robotUnreadScan();await drainEvents();const rows=await backend('/internal/outbox/whatsapp');for(const row of rows){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Falha de entrega WhatsApp; mensagem '+row.id);}await backend(`/internal/outbox/${row.id}/ack`,{success,skipped:row.payload.media==='welcome'&&!success});}if(CONNECTION_ID&&marketing){for(const row of await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/next')){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Campanha: falha de envio; pausando.');}await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/'+row.id+'/ack',{success,error:success?'':'WhatsApp recusou o envio ou a conexão foi interrompida. Confira o destino.'});}}}catch{console.warn('Backend indisponível. Mensagens permanecem na fila.');}finally{polling=false;}}
 async function syncGroups(){
  if(!CONNECTION_ID||!client||status!=='connected')throw Error('Conecte a conta antes de sincronizar grupos');
