@@ -90,7 +90,9 @@ async function closeClient(saveToken=true){
 }
 
 async function backend(route,body){if(CONNECTION_ID){const base='/internal/accounts/'+CONNECTION_ID;if(route==='/internal/connection')route=base+'/heartbeat';else if(route==='/internal/channels/whatsapp')route=base+'/config';else if(route.startsWith('/internal/commands/whatsapp'))route=route.replace('/internal/commands/whatsapp',base+'/commands');else if(route==='/internal/outbox/whatsapp')route=base+'/outbox';else if(route==='/internal/events')route=base+'/events';else if(route.startsWith('/internal/media-allowed/whatsapp?peer=')){const peer=decodeURIComponent(route.split('peer=')[1]);route='/internal/media-allowed/whatsapp?peer='+encodeURIComponent('conn:'+CONNECTION_ID+':'+peer);}}const r=await fetch(BASE+route,{method:body===undefined?'GET':'POST',headers:{...auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Backend indisponível');return r.json();}
-async function heartbeat(){try{await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});}catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
+async function heartbeat(){try{const r=await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});
+  if(r&&r.ok===false&&status==='connected'){status='error';detail='Este número já está conectado em outro serviço (atendimento/marketing). Use um número exclusivo para o robô.';console.warn('Robô: número duplicado em outro serviço; conta desativada pelo backend.');}
+}catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
 // Sinal de vida independente do controle: mesmo gerando QR/código (ou com o
 // WhatsApp Web lento), o painel sabe que o robô está vivo e em que passo está.
 setInterval(()=>{heartbeat();},5000);
@@ -102,7 +104,7 @@ const IGNORED_CHAT=/(@newsletter|@broadcast|@g\.us)$/i;
 function ignoredChat(id){return !id||typeof id!=='string'||IGNORED_CHAT.test(id)||id==='status@broadcast';}
 const MEDIA_TYPES={image:'image',sticker:'sticker',audio:'audio',ptt:'audio',video:'video',document:'document'};
 // Nunca enviar o corpo base64 da mídia como texto: só a legenda (se houver) e o tipo.
-function messageText(message){const media=MEDIA_TYPES[message.type]||(message.isMedia?'document':'');if(media){const caption=typeof message.caption==='string'?message.caption:'';return {text:caption.slice(0,4000),media};}return {text:typeof message.body==='string'?message.body.slice(0,4000):'',media:''};}
+function messageText(message){const media=MEDIA_TYPES[message.type]||(message.isMedia?'document':'');if(media){const caption=typeof message.caption==='string'?message.caption:'';return {text:caption.slice(0,4000),media};}const raw=[message.body,message.content,message.text].find(v=>typeof v==='string'&&v.trim());return {text:(raw||'').slice(0,4000),media:''};}
 
 // ===== Robôs de grupos: menus e comandos ORIGINAIS de cada base =====
 // Akame Bot V10 (prefixo original ".") e Venom Base V4 (prefixos "!", "#").
@@ -128,11 +130,34 @@ async function refreshRobotConfig(force=false){
     if(config&&'enabled' in config)enabled=config.enabled;
     if(config&&'attendance' in config)attendance=config.attendance!==false;
     if(config&&'marketing' in config)marketing=Boolean(config.marketing);
-    if(config&&'purpose' in config)robot=config.purpose==='robots'?(config.robot||{groups:[]}):null;
-  }catch{}
+    if(config&&'purpose' in config)robot=config.purpose==='robots'?(config.robot||{groups:[],state:'running'}):null;
+  }catch(e){console.warn('Robô: falha ao recarregar configuração ('+(e&&e.message||e)+'); mantendo a última conhecida.');}
   return robot;
 }
-async function robotSay(peer,text,mentions){try{if(mentions&&mentions.length&&client.sendText)await client.sendText(peer,text,{mentionedList:mentions});else await client.sendText(peer,text);}catch{try{await client.sendText(peer,text);}catch{}}}
+function robotChunks(text){
+  const limit=3200,chunks=[];let rest=String(text||'');
+  while(rest.length>limit){
+    let cut=rest.lastIndexOf('\n',limit);
+    if(cut<limit*0.5)cut=limit;
+    chunks.push(rest.slice(0,cut));rest=rest.slice(cut).replace(/^\n+/,'');
+  }
+  if(rest)chunks.push(rest);
+  return chunks.length?chunks:[''];
+}
+async function robotSay(peer,text,mentions){
+  const chunks=robotChunks(text);let ok=true;
+  for(let i=0;i<chunks.length;i++){
+    const chunk=chunks[i],opts=i===0&&mentions&&mentions.length?{mentionedList:mentions}:undefined;
+    try{await withTimeout(client.sendText(peer,chunk,opts),20000,'enviar');}
+    catch(e1){
+      try{
+        if(!client.page)throw e1;
+        await withTimeout(client.page.evaluate(async(chatId,body)=>{await window.WPP.chat.sendTextMessage(chatId,body);},peer,chunk),20000,'enviar');
+      }catch(e2){ok=false;console.warn('Robô: falha ao enviar resposta no grupo ('+(e2&&e2.message||e2)+').');}
+    }
+  }
+  return ok;
+}
 async function robotDelete(peer,messageId){
   try{await client.deleteMessage(peer,messageId);return true;}catch{}
   try{return await client.page.evaluate(async(chatId,msgId)=>{try{await window.WPP.chat.deleteMessage(chatId,msgId,true);return true;}catch{return false;}},peer,messageId);}catch{return false;}
@@ -471,9 +496,33 @@ async function robotCommand(message,peer,sender,parsed){
   }
   return false;
 }
+// Dedupe persistente: o mesmo comando pode chegar pelo evento, pela escuta
+// dupla (onAnyMessage) e pela varredura de não lidas; só processa uma vez,
+// mesmo atravessando deploy (arquivo no volume do worker).
+const processedPath=path.join(data,'robot-processed.json');
+let processedIds=null;
+function loadProcessed(){
+  if(processedIds)return processedIds;
+  try{processedIds=new Set(JSON.parse(fs.readFileSync(processedPath,'utf8')));}catch{processedIds=new Set();}
+  return processedIds;
+}
+function messageKey(message){
+  const id=typeof message.id==='string'?message.id:message.id?._serialized;
+  return id?String(id):'';
+}
+function markProcessed(message){
+  const key=messageKey(message);if(!key)return false;
+  const set=loadProcessed();
+  if(set.has(key))return true;
+  set.add(key);
+  if(set.size>600){const keep=[...set].slice(-400);processedIds=new Set(keep);}
+  try{fs.writeFileSync(processedPath,JSON.stringify([...processedIds]),{mode:0o600});}catch{}
+  return false;
+}
 async function robotReceived(message){
   const peer=normalizeGroupPeer(message.from);
   if(message.fromMe)return;
+  if(markProcessed(message))return;
   const sender=message.author||message.sender?.id?._serialized||'';
   const {text}=messageText(message);
   const clean=(text||'').trim();
@@ -484,7 +533,8 @@ async function robotReceived(message){
     await refreshRobotConfig(true);
     parsed=robot?parseRobotCommand(clean):null;
   }
-  if(!robot||(robot.state&&robot.state!=='running'))return;
+  if(!robot){if(parsed)console.warn('Robô: comando '+parsed.cmd+' ignorado — configuração do robô não carregou (purpose/robô ausente no backend).');return;}
+  if(robot.state&&robot.state!=='running'){if(parsed)console.warn('Robô: comando '+parsed.cmd+' ignorado — robô '+robot.state+' no painel (toque Ligar).');return;}
   if(!robotGroup(peer)){
     // Grupo não marcado: proteção e comandos de admin não rodam, mas o menu
     // original responde (como nas bases) pra nunca parecer que o robô morreu;
@@ -512,7 +562,7 @@ async function robotReceived(message){
       return;
     }
   }
-  if(parsed&&await robotCommand(message,peer,sender,parsed))return;
+  if(parsed){console.log('Robô: comando '+parsed.cmd+' recebido no grupo '+peer+' (perfil '+robotProfile()+').');if(await robotCommand(message,peer,sender,parsed))return;console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');}
   const admins=await robotAdmins(peer);
   const exempt=owner||admins.includes(sender);
   if(exempt)return;
@@ -557,11 +607,45 @@ async function robotParticipants(event){
   }catch{}
 }
 
-async function received(message){if(!enabled||message.fromMe)return;if(robot||CONNECTION_ID){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us')){await robotReceived(message);return;}if(robot)return;}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
+async function received(message){
+  if(message.fromMe)return;
+  if(!enabled){
+    if(CONNECTION_ID&&(message.isGroupMsg||String(message.from||'').endsWith('@g.us'))){
+      const {text}=messageText(message);
+      if(/^[.!#]\S+/.test((text||'').trim())){
+        console.warn('Robô: comando ignorado — conta desativada no painel (número duplicado em outro serviço ou robô parado).');
+        if(!/duplicad|desativad|parado/i.test(detail)){status='error';detail='Robô desativado: o mesmo número pode estar conectado em outro serviço, ou o robô foi parado. Confira e toque Ligar.';heartbeat();}
+      }
+    }
+    return;
+  }if(robot||CONNECTION_ID){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us')){await robotReceived(message);return;}if(robot)return;}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
 const event={channel:'whatsapp',peer:message.from,event_id:typeof message.id==='string'?message.id:message.id?._serialized,name:message.sender?.pushname||message.notifyName||'Cliente',...messageText(message),action,verified_phone:phone,attachment};if(!event.event_id)return;const name=require('node:crypto').createHash('sha256').update(event.event_id).digest('hex')+'.json';fs.writeFileSync(path.join(pendingDir,name),JSON.stringify(event),{mode:0o600});await drainEvents();}catch{console.warn('Falha ao receber mensagem; consulte o estado do worker.');}}
 
+let lastUnreadScan=0;
+async function robotUnreadScan(){
+  if(!CONNECTION_ID||!client||status!=='connected'||!robot)return;
+  if(Date.now()-lastUnreadScan<5000)return;
+  lastUnreadScan=Date.now();
+  if(typeof client.getAllUnreadMessages!=='function')return;
+  let unread=[];
+  try{unread=await withTimeout(client.getAllUnreadMessages(),8000,'não lidas')||[];}catch{return;}
+  for(const message of unread){
+    try{
+      if(!message||message.fromMe)continue;
+      if(!(message.isGroupMsg||String(message.from||'').endsWith('@g.us')))continue;
+      const when=Number(message.t||message.timestamp||0);
+      if(when&&Date.now()/1000-when>600)continue; // só comando recente, sem replay antigo
+      const {text}=messageText(message);
+      if(!/^[.!#]\S+/.test((text||'').trim()))continue;
+      if(loadProcessed().has(messageKey(message))){try{await client.sendSeen(message.from);}catch{}continue;}
+      console.log('Robô: comando recuperado da varredura de não lidas (evento não chegou).');
+      await robotReceived(message);
+      try{await client.sendSeen(message.from);}catch{}
+    }catch(e){console.warn('Robô: varredura de não lidas falhou ('+(e&&e.message||e)+').');}
+  }
+}
 async function send(row){const p={...row.payload};if(p.media==='welcome')return false;const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');if(p.options?.length){try{await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});return;}catch{console.warn('ListMenu indisponível; usando menu numerado.');}await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');}else await client.sendText(row.peer,p.text);}
-async function poll(){if(polling||!client||status!=='connected')return;polling=true;try{await drainEvents();const rows=await backend('/internal/outbox/whatsapp');for(const row of rows){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Falha de entrega WhatsApp; mensagem '+row.id);}await backend(`/internal/outbox/${row.id}/ack`,{success,skipped:row.payload.media==='welcome'&&!success});}if(CONNECTION_ID&&marketing){for(const row of await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/next')){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Campanha: falha de envio; pausando.');}await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/'+row.id+'/ack',{success,error:success?'':'WhatsApp recusou o envio ou a conexão foi interrompida. Confira o destino.'});}}}catch{console.warn('Backend indisponível. Mensagens permanecem na fila.');}finally{polling=false;}}
+async function poll(){if(polling||!client||status!=='connected')return;polling=true;try{await robotUnreadScan();await drainEvents();const rows=await backend('/internal/outbox/whatsapp');for(const row of rows){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Falha de entrega WhatsApp; mensagem '+row.id);}await backend(`/internal/outbox/${row.id}/ack`,{success,skipped:row.payload.media==='welcome'&&!success});}if(CONNECTION_ID&&marketing){for(const row of await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/next')){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Campanha: falha de envio; pausando.');}await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/'+row.id+'/ack',{success,error:success?'':'WhatsApp recusou o envio ou a conexão foi interrompida. Confira o destino.'});}}}catch{console.warn('Backend indisponível. Mensagens permanecem na fila.');}finally{polling=false;}}
 async function syncGroups(){
  if(!CONNECTION_ID||!client||status!=='connected')throw Error('Conecte a conta antes de sincronizar grupos');
  const groups=await client.getAllGroups();
@@ -576,9 +660,9 @@ function accountNumber(wid){
 async function authenticatedAccount(){
   if(!client||!enabled)return '';
   try{
-    const state=client.page?await client.page.evaluate(()=>{const c=window.WPP?.conn;if(!c)return null;const wid=c.getMyUserWid?.()||c.getMyUserId?.();return {authenticated:c.isAuthenticated(),ready:c.isMainReady(),wid:wid?.toString()||''};}):null;
+    const state=client.page?await withTimeout(client.page.evaluate(()=>{const c=window.WPP?.conn;if(!c)return null;const wid=c.getMyUserWid?.()||c.getMyUserId?.();return {authenticated:c.isAuthenticated(),ready:c.isMainReady(),wid:wid?.toString()||''};}),4000,'autenticação').catch(()=>null):null;
     if(state?.authenticated&&state.ready&&state.wid)return accountNumber(state.wid)||'Conta vinculada';
-    if(!await client.isAuthenticated()||!await client.isMainReady())return '';
+    if(!await withTimeout(client.isAuthenticated(),4000,'autenticação').catch(()=>false)||!await withTimeout(client.isMainReady(),4000,'autenticação').catch(()=>false))return '';
     const wid=await client.getWid();
     return accountNumber(wid)||(wid?'Conta vinculada':'');
   }catch{return '';}
@@ -659,6 +743,7 @@ async function start(){
   try{client=await withTimeout(creating,75000,'WhatsApp demorou para abrir');}
   catch(e){creating.then(async late=>{try{await late.close();}catch{}}).catch(()=>{});releaseProfileLock();throw e;}
   client.onMessage(received);
+  try{if(typeof client.onAnyMessage==='function')client.onAnyMessage(received);}catch{}
   try{client.onParticipantsChanged(robotParticipants);}catch{}
   client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
   await inspect();
@@ -746,7 +831,7 @@ async function control(){
       await heartbeat();await backend(`/internal/commands/whatsapp/${cmd.id}/ack`,{success,message});
     }
     if(enabled&&!client&&status==='starting'&&Date.now()-lastStartTry>15000){lastStartTry=Date.now();try{await start();}catch{status='error';detail='Não foi possível abrir o WhatsApp do robô. Toca em QR Code de novo em alguns segundos.';await heartbeat();}}
-    if(!enabled){qr='';status=status==='error'?'error':'stopped';await heartbeat();}
+    if(!enabled){qr='';if(status!=='error'){status='stopped';if(/^Conta autenticada/.test(detail))detail='Robô parado/desativado no painel. Toque Ligar para voltar.';}await heartbeat();}
     else{await inspect();if(CONNECTION_ID&&status==='connected'&&Date.now()-lastGroupSync>300000){try{await syncGroups();}catch{console.warn('Grupos não atualizados; use Sincronizar grupos.');}}}
   }catch(e){console.warn('Controle WhatsApp: '+e.message);}
   finally{busy=false;}

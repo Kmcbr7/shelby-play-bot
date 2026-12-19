@@ -1,14 +1,14 @@
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
 function harness(robot){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[];
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[];
   const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8')
     .replace(/setInterval\(control,\d+\);setInterval\(poll,2000\);control\(\);/,'')
-    +'\nmodule.exports={robotReceived,setup:(c,r)=>{client=c;robot=r;enabled=true;}};';
+    +'\nmodule.exports={robotReceived,robotUnreadScan,received,setup:(c,r)=>{client=c;robot=r;enabled=true;status="connected";}};';
   const sandbox={module:{exports:{}},require:n=>n==='qrcode'?{toDataURL:async()=>''}
     :n==='@wppconnect-team/wppconnect'?{}:n==='dotenv'?{config:()=>{}}
     :n==='./robot-originals'?require('../robot-originals'):require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9'},on:()=>{}},__dirname:path.join(__dirname,'..'),
-    console,AbortSignal,Date,setInterval:()=>{},
+    console,AbortSignal,Date,setInterval:()=>{},setTimeout,clearTimeout,
     fetch:async(url,options)=>({ok:true,json:async()=>({ok:true,config:{}})})};
   vm.runInNewContext(source,sandbox);
   const client={
@@ -22,12 +22,14 @@ function harness(robot){
     addParticipant:async(peer,target)=>{calls.push(['add',peer,target]);},
     setGroupProperty:async(peer,prop,value)=>{calls.push(['announcement',peer,value]);},
     getGroupInviteLink:async()=>'https://chat.whatsapp.com/ABC123',
+    getAllUnreadMessages:async()=>unread,
+    sendSeen:async(peer)=>{calls.push(['seen',peer]);},
   };
   sandbox.module.exports.setup(client,robot);
   const msg=(body,extra={})=>({from:'120363000000000001@g.us',author:'5562000000001@c.us',
     body,type:'chat',isGroupMsg:true,id:{_serialized:'m'+Math.random()},
     sender:{pushname:'Dono',id:{_serialized:'5562000000001@c.us'}},...extra});
-  return {api:sandbox.module.exports,sent,calls,msg,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
+  return {api:sandbox.module.exports,sent,calls,unread,msg,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
 }
 const base={groups:['120363000000000001@g.us'],state:'running',antilink:true,welcome:true,
   antispam:false,interactions:true,owner_number:'5562000000001',settings:{}};
@@ -36,13 +38,14 @@ test('Akame responde o menu original com prefixo . (e ! continua valendo)',async
   const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
   try{
     await h.api.robotReceived(h.msg('.menu'));
-    assert.equal(h.sent.length,1);
-    assert.match(h.sent.at(-1).text,/Menudono/);
-    assert.match(h.sent.at(-1).text,/\.Menudono/);
-    assert.doesNotMatch(h.sent.at(-1).text,/Shelby/);
+    const firstParts=h.sent.length;
+    assert.ok(firstParts>=1);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/\.Menudono/);
+    assert.doesNotMatch(h.sent.map(x=>x.text).join('\n'),/Shelby/);
     await h.api.robotReceived(h.msg('!menu'));
-    assert.equal(h.sent.length,2); // !menu também responde (não é a resposta anterior)
-    assert.match(h.sent.at(-1).text,/\.Menudono/);
+    assert.ok(h.sent.length>firstParts); // !menu também responde (não é a resposta anterior)
+    assert.match(h.sent.slice(firstParts).map(x=>x.text).join('\n'),/\.Menudono/);
     await h.api.robotReceived(h.msg('.menuadm'));
     assert.match(h.sent.at(-1).text,/Antiimg/);
     await h.api.robotReceived(h.msg('.grupo fechar'));
@@ -82,9 +85,9 @@ test('Akame antiga/custom e grupo não marcado: .menu responde o menu original',
     prefix:'!',groups:['120363999999999999@g.us']});
   try{
     await h.api.robotReceived(h.msg('.menu'));
-    assert.equal(h.sent.length,1);
-    assert.match(h.sent.at(-1).text,/Menudono/);
-    assert.doesNotMatch(h.sent.at(-1).text,/Robô de grupos Shelby/);
+    assert.ok(h.sent.length>=1);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
+    assert.doesNotMatch(h.sent.map(x=>x.text).join('\n'),/Robô de grupos Shelby/);
     // Comando de admin em grupo não marcado continua sem rodar.
     await h.api.robotReceived(h.msg('.grupo fechar'));
     assert.equal(h.calls.length,0);
@@ -96,7 +99,47 @@ test('Grupo marcado com ID em outro formato e admins travando: .menu responde',a
     groups:['120363000000000001:12@g.us']});
   try{
     await h.api.robotReceived(h.msg('.menu'));
-    assert.equal(h.sent.length,1);
-    assert.match(h.sent.at(-1).text,/Menudono/);
+    assert.ok(h.sent.length>=1);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
+  }finally{h.cleanup();}
+});
+
+test('Comando duplicado (evento + escuta dupla) responde uma vez só',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    const m=h.msg('.menu');
+    await h.api.robotReceived(m);
+    await h.api.robotReceived(m); // mesmo id: onAnyMessage repetindo
+    const starts=h.sent.filter(x=>/AKAME|Menudono/.test(x.text));
+    assert.ok(starts.length>=1);
+    const partsOnce=h.sent.length;
+    await h.api.robotReceived(m);
+    assert.equal(h.sent.length,partsOnce);
+    // menu longo vai em partes, nenhuma acima do limite seguro
+    assert.ok(h.sent.every(x=>x.text.length<=3200));
+    assert.ok(h.sent.length>1);
+  }finally{h.cleanup();}
+});
+
+test('Texto em content (formato novo) e varredura de não lidas recuperam o comando',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    const m=h.msg('',{content:'.ping'});
+    await h.api.robotReceived(m);
+    assert.match(h.sent.at(-1).text,/Pong/);
+  }finally{h.cleanup();}
+});
+
+test('Varredura de não lidas responde comando cujo evento não chegou',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    h.unread.push(h.msg('.ping',{t:Math.floor(Date.now()/1000)}));
+    await h.api.robotUnreadScan();
+    assert.match(h.sent.at(-1).text,/Pong/);
+    assert.ok(h.calls.some(c=>c[0]==='seen'));
+    // segunda varredura não repete (dedupe)
+    const before=h.sent.length;
+    await h.api.robotUnreadScan();
+    assert.equal(h.sent.length,before);
   }finally{h.cleanup();}
 });
