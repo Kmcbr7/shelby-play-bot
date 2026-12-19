@@ -506,6 +506,30 @@ const AKAME_ANTI={antiimg:'image',antivideo:'video',antiaudio:'audio',antisticke
   antinotas:'audio',antifake:'',antiddd:'',antipalavra:'',antipalavrao:'',limitecaracteres:'',
   simih:'',autosticker:'',autorepo:'',leveling:'',odelete:'',x9:'',so_adm:'',bemvindo2:'',
   multiprefixo:'',antilinkgp:'linkgp',antilinkhard:'linkhard',antilinkeasy:'linkeasy'};
+
+function settingList(settings,key){return String(settings?.[key]||'').split(',').map(x=>x.trim()).filter(Boolean);}
+async function robotProfilePhoto(message){
+  const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||message.quotedStanzaID||'';
+  let media=message.isMedia?message:null;
+  if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
+  if(!media||!media.isMedia)return false;
+  try{
+    const bytes=await client.decryptFile(media);
+    const mime=media.mimetype||'image/jpeg';
+    if(!String(mime).startsWith('image/'))return false;
+    const data='data:'+mime+';base64,'+Buffer.from(bytes).toString('base64');
+    for(const name of ['setProfilePic','setProfilePicture','changeProfilePic']){
+      if(typeof client[name]==='function'){try{await client[name](data);return true;}catch{}}
+    }
+    if(client.page){
+      return await client.page.evaluate(async d=>{
+        const f=window.WPP?.profile?.setMyProfilePicture||window.WPP?.profile?.setProfilePicture;
+        if(!f)return false;await f(d);return true;
+      },data);
+    }
+  }catch{}
+  return false;
+}
 async function robotCommand(message,peer,sender,parsed){
   const {cmd,arg,text}=parsed,prefix=robotPrefix(),profile=robotProfile();
   const identity=await robotSenderIdentity(message,sender);
@@ -515,6 +539,12 @@ async function robotCommand(message,peer,sender,parsed){
   if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico'){
     await resolveRobotIdentity(identity);owner=identity.owner;
     if(!owner)return true;
+  }
+  const earlyGroupKey=peer.replace(/\D/g,'').slice(0,30);
+  if(settings['bangp_'+earlyGroupKey]&&cmd!=='unbangp'){
+    if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
+    if(owner)await robotSay(peer,'⛔ Grupo banido neste bot. Use '+prefix+'unbangp para liberar.');
+    return true;
   }
   // ----- Menus originais (antes de consultar admins: menu não pode travar
   // esperando a lista de membros do WhatsApp) -----
@@ -548,6 +578,9 @@ async function robotCommand(message,peer,sender,parsed){
   owner=identity.owner;
   const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
   const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
+  const groupKey=peer.replace(/\D/g,'').slice(0,30);
+  if(settings['bangp_'+groupKey]&&cmd!=='unbangp'){if(owner)await robotSay(peer,'⛔ Grupo banido neste bot. Use '+prefix+'unbangp para liberar.');return true;}
+  if(!owner&&settingList(settings,'blocked_cmds').includes(cmd)){await robotSay(peer,'⛔ Comando bloqueado pelo dono.');return true;}
   if(cmd==='calcular'){
     if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
     const result=safeCalc(text);
@@ -701,7 +734,7 @@ async function robotCommand(message,peer,sender,parsed){
     if(!id){await robotSay(peer,'Responda a mensagem que quer apagar.');return true;}
     await robotDelete(peer,id);return true;
   }
-  if(cmd==='entrar'){
+  if(cmd==='entrar'||cmd==='convite'||cmd==='join'){
     if(!owner)return denyOwner();
     const code=(text.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/)||[])[1];
     if(!code){await robotSay(peer,'Digite o comnado e o link ao lado');return true;}
@@ -722,6 +755,146 @@ async function robotCommand(message,peer,sender,parsed){
     if(!owner)return denyOwner();
     await robotSay(peer,'👥 Grupos protegidos: '+(robot.groups||[]).length);
     return true;
+  }
+
+  // ----- Menu dono: comandos originais legítimos (todas as bases) -----
+  const OWNER_LISTS={
+    premiumlist:'premium',viplist:'premium',cmdviplist:'cmdvip',listrent:'rent',
+    lastrent:'rent',codelistrent:'rent_codes',listatm:'tm',listbcmdglobal:'blocked_cmds'};
+  const OWNER_ADD={addpremium:'premium',addvip:'premium',addrent:'rent',addcmdvip:'cmdvip',addpalavra:'palavroes',fazertm:'tm'};
+  const OWNER_DEL={delpremium:'premium',delvip:'premium',delrent:'rent',tirarrent:'rent',delcmdvip:'cmdvip',delpalavra:'palavroes',tirardatm:'tm',delcoderent:'rent_codes'};
+  if(OWNER_LISTS[cmd]||OWNER_ADD[cmd]||OWNER_DEL[cmd]||
+     ['bangp','unbangp','arquivargp','antipv','fotobot','fotomenu','clonarperfil','sermembro',
+      'serpremium','serprem','servip','fundobemvindo','fundosaiu','fundolevel','ausente','ativo',
+      'visualizarmsg','wprivacyph','wprivacygp','blockcmdg','unblockcmdg','antiligar','modoaluguel',
+      'cortesia24','gerarcoderent','gerarcodecort','rgtm','enviar-loc','fazer-loc','enviar-carrinho',
+      'visuunica','addlevel','tirarlevel','addxp','tirarxp','blocklevel','unblocklevel','rmlevel',
+      'blocklevellist'].includes(cmd)){
+    if(!owner)return denyOwner();
+    if(OWNER_LISTS[cmd]){
+      const list=settingList(settings,OWNER_LISTS[cmd]);
+      await robotSay(peer,list.length?'📋 *'+cmd+'*\n\n'+list.map(x=>'• '+x).join('\n'):'📋 '+cmd+': lista vazia.');
+      return true;
+    }
+    if(OWNER_ADD[cmd]||OWNER_DEL[cmd]){
+      const key=OWNER_ADD[cmd]||OWNER_DEL[cmd];
+      const target=robotTarget(message,text);
+      const value=(key==='premium'||key==='rent')?(target?target.replace(/\D/g,''):text.trim()):text.trim().toLowerCase();
+      if(!value){await robotSay(peer,'Digite ao lado do comando. Ex.: '+prefix+cmd+' @pessoa');return true;}
+      const list=settingList(settings,key);
+      const next=OWNER_ADD[cmd]?[...new Set([...list,value])]:list.filter(x=>x!==value);
+      await robotSave({settings:{[key]:next.join(',')}});
+      await robotSay(peer,(OWNER_ADD[cmd]?'✅ Adicionado: ':'🗑️ Removido: ')+value);
+      return true;
+    }
+    if(cmd==='bangp'||cmd==='unbangp'){
+      await robotSave({settings:{['bangp_'+groupKey]:cmd==='bangp'}});
+      await robotSay(peer,cmd==='bangp'?'⛔ Grupo banido neste bot.':'✅ Grupo liberado neste bot.');
+      return true;
+    }
+    if(cmd==='arquivargp'){
+      const done=await callGroup(['archiveChat','archive'],[peer,true]);
+      await robotSay(peer,done!==null?'🗂️ Grupo arquivado.':'Não consegui arquivar agora.');
+      return true;
+    }
+    if(cmd==='antipv'){
+      const on=['1','on','ativar'].includes(arg),off=['0','off','desativar'].includes(arg);
+      if(!on&&!off){await robotSay(peer,'Use '+prefix+'antipv 1 para ativar ou '+prefix+'antipv 0 para desativar.');return true;}
+      await robotSave({settings:{antipv:on}});
+      await robotSay(peer,on?'✅ Antipv ativado: o bot não atende no privado.':'⛔ Antipv desativado.');
+      return true;
+    }
+    if(cmd==='fotobot'||cmd==='fotomenu'||cmd==='clonarperfil'){
+      if(await robotProfilePhoto(message))await robotSay(peer,'📸 Foto do bot atualizada.');
+      else await robotSay(peer,'Envie a foto com a legenda '+prefix+cmd+' ou responda uma foto com esse comando.');
+      return true;
+    }
+    if(cmd==='fundobemvindo'||cmd==='fundosaiu'||cmd==='fundolevel'){
+      if(message.isMedia||message.quotedMsgObj||message.quotedMsg){
+        await robotSave({settings:{[cmd]:true}});
+        await robotSay(peer,'🖼️ '+cmd+' salvo.');
+      }else await robotSay(peer,'Envie a imagem com a legenda '+prefix+cmd+' ou responda uma imagem.');
+      return true;
+    }
+    if(cmd==='sermembro'){
+      const me=String(robot.bot_number||'').replace(/\D/g,'');
+      if(me)await callGroup(['demoteParticipant','demoteParticipants'],[peer,me+'@c.us']);
+      await robotSay(peer,'✅ Agora sou só membro neste grupo.');
+      return true;
+    }
+    if(cmd==='serpremium'||cmd==='serprem'||cmd==='servip'){
+      const me=String(sender).replace(/\D/g,'');
+      const list=settingList(settings,'premium');
+      await robotSave({settings:{premium:[...new Set([...list,me])].join(',')}});
+      await robotSay(peer,'⭐ Premium ativado para você.');
+      return true;
+    }
+    if(cmd==='ausente'||cmd==='ativo'){
+      await robotSave({settings:{ausente:cmd==='ausente'?text||true:false}});
+      await robotSay(peer,cmd==='ausente'?'💤 Modo ausente ativado.':'✅ Modo ativo.');
+      return true;
+    }
+    if(cmd==='visualizarmsg'){
+      const q=message.quotedMsgObj||message.quotedMsg||{};
+      await robotSay(peer,q.body||q.caption?'👁️ '+(q.body||q.caption):'Responda a mensagem que quer visualizar.');
+      return true;
+    }
+    if(cmd==='wprivacyph'||cmd==='wprivacygp'||cmd==='antiligar'||cmd==='modoaluguel'){
+      const on=!['0','off','desativar'].includes(arg);
+      await robotSave({settings:{[cmd]:on}});
+      await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+'.');
+      return true;
+    }
+    if(cmd==='blockcmdg'||cmd==='unblockcmdg'){
+      const value=text.trim().toLowerCase().replace(/^[.!#]/,'');
+      if(!value){await robotSay(peer,'Ex.: '+prefix+cmd+' ping');return true;}
+      const list=settingList(settings,'blocked_cmds');
+      const next=cmd==='blockcmdg'?[...new Set([...list,value])]:list.filter(x=>x!==value);
+      await robotSave({settings:{blocked_cmds:next.join(',')}});
+      await robotSay(peer,(cmd==='blockcmdg'?'⛔ Comando bloqueado: ':'✅ Comando liberado: ')+value);
+      return true;
+    }
+    if(cmd==='gerarcoderent'||cmd==='gerarcodecort'||cmd==='cortesia24'){
+      const code='SHELBY-'+Math.random().toString(36).slice(2,8).toUpperCase();
+      const list=settingList(settings,'rent_codes');
+      await robotSave({settings:{rent_codes:[...list,code].join(',')}});
+      await robotSay(peer,'🎟️ Código gerado: *'+code+'*');
+      return true;
+    }
+    if(cmd==='rgtm'){
+      const list=settingList(settings,'tm');
+      await robotSay(peer,list.length?'📋 '+list.join('\n'):'Nenhum texto salvo.');
+      return true;
+    }
+    if(cmd==='enviar-loc'||cmd==='fazer-loc'||cmd==='enviar-carrinho'){
+      await robotSay(peer,text?'📍 '+text:'Digite o texto ao lado do comando.');
+      return true;
+    }
+    if(cmd==='visuunica'){
+      if(!await robotToImg(message,peer))await robotSay(peer,'Responda a foto de visualização única com '+prefix+'visuunica');
+      return true;
+    }
+    if(['addlevel','tirarlevel','addxp','tirarxp','blocklevel','unblocklevel','rmlevel','blocklevellist'].includes(cmd)){
+      if(cmd==='blocklevellist'){
+        const list=settingList(settings,'blocklevel');
+        await robotSay(peer,list.length?'📋 '+list.join('\n'):'Lista vazia.');
+        return true;
+      }
+      const target=robotTarget(message,text)||sender,num=target.replace(/\D/g,'');
+      if(cmd.startsWith('block')||cmd.startsWith('unblock')||cmd==='rmlevel'){
+        const list=settingList(settings,'blocklevel');
+        const next=cmd==='blocklevel'?[...new Set([...list,num])]:list.filter(x=>x!==num);
+        await robotSave({settings:{blocklevel:next.join(',')}});
+        await robotSay(peer,'✅ '+cmd+' aplicado para @'+num,[target]);
+        return true;
+      }
+      const amount=parseInt(arg||text,10)||0,key='xp_'+num;
+      const current=Number(settings[key]||0);
+      const next=cmd.startsWith('add')?current+amount:Math.max(0,current-amount);
+      await robotSave({settings:{[key]:next}});
+      await robotSay(peer,'⭐ @'+num+' agora tem '+next+' XP.',[target]);
+      return true;
+    }
   }
   if(cmd==='infodono'){
     await robotSay(peer,'👑 Dono do bot: '+ownerName()+(robot.owner_number?' (@'+String(robot.owner_number).replace(/\D/g,'')+')':''),
@@ -895,7 +1068,7 @@ async function received(message){
       }
     }
     return;
-  }if(robot||CONNECTION_ID){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us')){await robotReceived(message);return;}if(robot)return;}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
+  }if(robot||CONNECTION_ID){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us')){await robotReceived(message);return;}if(robot){if(robot.settings?.antipv&&!isRobotOwner(message.from)){try{await client.sendText(message.from,'⛔ Este bot não atende no privado. Fale comigo no grupo.');}catch{}}return;}}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
 const event={channel:'whatsapp',peer:message.from,event_id:typeof message.id==='string'?message.id:message.id?._serialized,name:message.sender?.pushname||message.notifyName||'Cliente',...messageText(message),action,verified_phone:phone,attachment};if(!event.event_id)return;const name=require('node:crypto').createHash('sha256').update(event.event_id).digest('hex')+'.json';fs.writeFileSync(path.join(pendingDir,name),JSON.stringify(event),{mode:0o600});await drainEvents();}catch{console.warn('Falha ao receber mensagem; consulte o estado do worker.');}}
 
 let lastUnreadScan=0;

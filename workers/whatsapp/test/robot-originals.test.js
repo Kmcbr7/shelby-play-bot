@@ -346,3 +346,71 @@ test('Nome do dono configurado aparece nos menus e no infodono',async()=>{
     assert.doesNotMatch(h2.sent.at(-1).text,/\{owner\}/);
   }finally{h2.cleanup();}
 });
+
+test('Menu dono Uzumaki/Lady: antipv, fotobot e comandos legítimos respondem',async()=>{
+  for(const [profile,prefix,name] of [['uzumaki','!','Uzumaki V2'],['lady','#','Lady V2']]){
+    const robot={...base,profile,name,prefix,settings:{}};
+    const h=harness(robot);
+    try{
+      h.client.decryptFile=async()=>Buffer.from([1,2,3]);
+      h.client.setProfilePic=async()=>{h.calls.push(['profilepic']);};
+      await h.api.robotReceived(h.msg(prefix+'antipv 1'));
+      assert.match(h.sent.at(-1).text,/Antipv ativado/);
+      assert.equal(robot.settings.antipv,true);
+      await h.api.robotReceived(h.msg('',{caption:prefix+'fotobot',isMedia:true,type:'image',mimetype:'image/jpeg'}));
+      assert.match(h.sent.at(-1).text,/Foto do bot atualizada/);
+      assert.ok(h.calls.some(c=>c[0]==='profilepic'));
+      await h.api.robotReceived(h.msg(prefix+'addpremium 5562000000002'));
+      assert.match(h.sent.at(-1).text,/Adicionado/);
+      await h.api.robotReceived(h.msg(prefix+'premiumlist'));
+      assert.match(h.sent.at(-1).text,/5562000000002/);
+      await h.api.robotReceived(h.msg(prefix+'delpremium 5562000000002'));
+      await h.api.robotReceived(h.msg(prefix+'premiumlist'));
+      assert.match(h.sent.at(-1).text,/vazia/);
+      await h.api.robotReceived(h.msg(prefix+'listagp'));
+      assert.match(h.sent.at(-1).text,/Grupos protegidos: 1/);
+      await h.api.robotReceived(h.msg(prefix+'serpremium'));
+      assert.match(h.sent.at(-1).text,/Premium ativado/);
+      await h.api.robotReceived(h.msg(prefix+'bangp'));
+      assert.match(h.sent.at(-1).text,/Grupo banido/);
+      await h.api.robotReceived(h.msg(prefix+'ping'));
+      assert.match(h.sent.at(-1).text,/Grupo banido/);
+      await h.api.robotReceived(h.msg(prefix+'unbangp'));
+      assert.match(h.sent.at(-1).text,/Grupo liberado/);
+      // membro comum não usa menu dono
+      await h.api.robotReceived(h.msg(prefix+'antipv 0',{author:'5562000000002@c.us',
+        sender:{pushname:'Membro',id:{_serialized:'5562000000002@c.us'}}}));
+      assert.match(h.sent.at(-1).text,/só do dono/);
+    }finally{h.cleanup();}
+  }
+});
+
+test('Menu dono Venom/Akame: fotobot e comandos legítimos respondem',async()=>{
+  const venom={...base,profile:'venom',name:'Venom base',prefix:'!',settings:{}};
+  const h=harness(venom);
+  try{
+    h.client.decryptFile=async()=>Buffer.from([1]);
+    h.client.setProfilePic=async()=>{h.calls.push(['profilepic']);};
+    await h.api.robotReceived(h.msg('',{caption:'!fotobot',isMedia:true,type:'image',mimetype:'image/jpeg'}));
+    assert.match(h.sent.at(-1).text,/Foto do bot atualizada/);
+    await h.api.robotReceived(h.msg('!privado'));
+    assert.match(h.sent.at(-1).text,/privado/);
+    await h.api.robotReceived(h.msg('!publico'));
+    assert.match(h.sent.at(-1).text,/público/);
+  }finally{h.cleanup();}
+  const akame={...base,profile:'akame',name:'Akame',prefix:'.',settings:{}};
+  const h2=harness(akame);
+  try{
+    await h2.api.robotReceived(h2.msg('.antiligar 1'));
+    assert.match(h2.sent.at(-1).text,/antiligar ativado/);
+    await h2.api.robotReceived(h2.msg('.blockcmdg ping'));
+    assert.match(h2.sent.at(-1).text,/Comando bloqueado/);
+    await h2.api.robotReceived(h2.msg('.listbcmdglobal'));
+    assert.match(h2.sent.at(-1).text,/ping/);
+    await h2.api.robotReceived(h2.msg('.unblockcmdg ping'));
+    assert.match(h2.sent.at(-1).text,/Comando liberado/);
+    await h2.api.robotReceived(h2.msg('.addvip 5562000000002'));
+    await h2.api.robotReceived(h2.msg('.viplist'));
+    assert.match(h2.sent.at(-1).text,/5562000000002/);
+  }finally{h2.cleanup();}
+});
