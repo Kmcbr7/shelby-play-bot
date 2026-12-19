@@ -24,10 +24,14 @@ from .security import decrypt, encrypt
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS robot_configs(account_id INTEGER PRIMARY KEY REFERENCES service_accounts(id),profile TEXT DEFAULT 'akame',antilink INTEGER DEFAULT 1,welcome INTEGER DEFAULT 1,antispam INTEGER DEFAULT 1,interactions INTEGER DEFAULT 1,updated REAL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS robot_groups(account_id INTEGER REFERENCES service_accounts(id),peer TEXT,protected INTEGER DEFAULT 0,updated REAL DEFAULT 0,PRIMARY KEY(account_id,peer));
+CREATE TABLE IF NOT EXISTS robot_logs(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),level TEXT DEFAULT 'info',message TEXT,created REAL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS robot_logs_account_id_id ON robot_logs(account_id,id);
 """
 
 def upgrade(c):
     """Colunas da área master v7 (configurar + subir arquivo + controles)."""
+    c.execute("CREATE TABLE IF NOT EXISTS robot_logs(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),level TEXT DEFAULT 'info',message TEXT,created REAL DEFAULT 0)")
+    c.execute("CREATE INDEX IF NOT EXISTS robot_logs_account_id_id ON robot_logs(account_id,id)")
     cols = {r["name"] for r in c.execute("PRAGMA table_info(robot_configs)")}
     for name, definition in [
             ("prefix", "TEXT DEFAULT '!'"), ("owner_number", "TEXT DEFAULT ''"),
@@ -133,6 +137,52 @@ def protected_peers(c, account_id):
         "SELECT peer FROM robot_groups WHERE account_id=? AND protected=1", (account_id,))))
 
 
+def sanitize_log(message):
+    """Terminal do dono: nunca mostrar segredo, código, QR, token ou telefone."""
+    text = re.sub(r"\s+", " ", str(message or "")).strip()[:320]
+    text = re.sub(r"(?i)(authorization|bearer|token|senha|password|secret|api[_ -]?key)\s*[:=]?\s*\S+", r"\1 [oculto]", text)
+    text = re.sub(r"\b\d{5,20}:[A-Za-z0-9_-]{20,}\b", "[token oculto]", text)
+    text = re.sub(r"\b[A-Z0-9]{4}-[A-Z0-9]{4}\b", "[código oculto]", text)
+    text = re.sub(r"data:image/[^\s]+", "[imagem oculta]", text)
+    text = re.sub(r"\b\d{8,15}\b", lambda m: "•••" + m.group(0)[-4:], text)
+    text = re.sub(r"\b\d{5,30}@(?:g\.us|c\.us|s\.whatsapp\.net)\b", "[grupo oculto]", text)
+    return text
+
+
+def log_robot(c, account_id, message, level="info"):
+    """Grava uma linha do terminal do robô (área master), sem segredos."""
+    try:
+        clean = sanitize_log(message)
+        if not clean:
+            return
+        level = level if level in ("info", "ok", "warn", "error", "cmd") else "info"
+        last = c.execute(
+            "SELECT level,message,created FROM robot_logs WHERE account_id=? ORDER BY id DESC LIMIT 1",
+            (account_id,)).fetchone()
+        now = time.time()
+        if last and last["level"] == level and last["message"] == clean and now - (last["created"] or 0) < 20:
+            return
+        c.execute("INSERT INTO robot_logs(account_id,level,message,created) VALUES(?,?,?,?)",
+                  (account_id, level, clean, now))
+        c.execute(
+            "DELETE FROM robot_logs WHERE account_id=? AND id NOT IN "
+            "(SELECT id FROM robot_logs WHERE account_id=? ORDER BY id DESC LIMIT 300)",
+            (account_id, account_id))
+    except Exception:
+        pass  # terminal nunca pode derrubar o robô
+
+
+def robot_logs(c, account_id, limit=80):
+    try:
+        rows = c.execute(
+            "SELECT level,message,created FROM robot_logs WHERE account_id=? ORDER BY id DESC LIMIT ?",
+            (account_id, limit)).fetchall()
+    except Exception:
+        return []
+    return [{"level": r["level"], "message": r["message"], "created": r["created"]}
+            for r in reversed(rows)]
+
+
 def worker_robot(c, account_id):
     """Configuração que o worker recebe: interruptores + grupos protegidos."""
     row = c.execute("SELECT name FROM service_accounts WHERE id=?", (account_id,)).fetchone()
@@ -185,6 +235,7 @@ def _public(c, row):
         "pair_expires": (row.get("pair_created") or 0) + PAIR_TTL if pair else 0,
         "config": config_of(c, row["id"]),
         "groups_known": known, "groups_protected": int(groups["protected"]),
+        "logs": robot_logs(c, row["id"]),
     }
 
 
@@ -252,6 +303,7 @@ def register(app, admin, worker):
             c.execute(
                 "INSERT INTO robot_configs(account_id,profile,prefix,updated) VALUES(?,?,?,?)",
                 (account_id, body.profile, item.get("prefix", "!"), time.time()))
+            log_robot(c, account_id, f"Robô {name} criado na área master. Aguardando conectar.", "ok")
             audit(c, str(session["admin_id"]), "robot_created", account_id)
             return _public(c, _robot(c, account_id))
 
@@ -319,6 +371,18 @@ def register(app, admin, worker):
                 c.execute(
                     "INSERT INTO account_commands(account_id,action,created,phone) VALUES(?,?,?,?)",
                     (account_id, body.action, time.time(), phone))
+            labels = {"connect": "Dono tocou Ligar/QR Code: ligando o robô…",
+                      "pair": "Dono pediu código de pareamento: ligando o robô…",
+                      "refresh": "Dono pediu atualizar a conexão.",
+                      "disconnect": "Dono desconectou o robô.",
+                      "reset": "Dono apagou a sessão do robô.",
+                      "groups": "Dono pediu atualizar a lista de grupos.",
+                      "restart": "Dono tocou Reiniciar: reiniciando o robô…",
+                      "pause": "Dono tocou Pausar: robô pausado, continua conectado.",
+                      "resume": "Dono tocou Ligar: robô retomado.",
+                      "stop": "Dono tocou Parar: robô parado, sessão preservada."}
+            log_robot(c, account_id, labels.get(body.action, "Ação do dono: " + body.action),
+                      "warn" if body.action in ("pause", "stop", "disconnect", "reset") else "info")
             audit(c, str(session["admin_id"]), "robot_" + body.action, account_id)
             return {"ok": True}
 
@@ -359,6 +423,7 @@ def register(app, admin, worker):
                  int(current["antispam"]), int(current["interactions"]), current["prefix"],
                  current["owner_number"], current["bot_number"], current["state"],
                  current["description"], current["source_name"], time.time()))
+            log_robot(c, account_id, "Configuração salva pelo dono (nome/prefixo/interruptores). Já vale no grupo.", "ok")
             audit(c, str(session["admin_id"]), "robot_config", account_id)
             return {"ok": True, "name": body.name.strip() if body.name else row["name"],
                     "config": config_of(c, account_id)}
@@ -391,9 +456,20 @@ def register(app, admin, worker):
                     "INSERT INTO robot_groups(account_id,peer,protected,updated) VALUES(?,?,1,?) "
                     "ON CONFLICT(account_id,peer) DO UPDATE SET protected=1,updated=excluded.updated",
                     (account_id, peer, time.time()))
+            log_robot(c, account_id, f"Grupos protegidos atualizados: {len(chosen)} grupo(s) marcado(s).", "ok")
             audit(c, str(session["admin_id"]), "robot_groups", f"{account_id}:{len(chosen)}")
             return {"ok": True, "protected": len(chosen), "channel": row["channel"]}
 
+
+    @internal.post("/{account_id}/robot-log")
+    def worker_log(account_id: int, body: dict):
+        with db() as c:
+            _robot(c, account_id)
+            items = body.get("logs") if isinstance(body.get("logs"), list) else [body]
+            for item in items[:20]:
+                if isinstance(item, dict):
+                    log_robot(c, account_id, item.get("message", ""), str(item.get("level", "info")))
+            return {"ok": True}
 
     @ui.post("/upload")
     async def upload(file: UploadFile = File(...), token: str = Form(""),
@@ -502,6 +578,7 @@ def register(app, admin, worker):
                  "/" if channel == "telegram" else PROFILES.get(known_profile, {}).get("prefix", "!"),
                  description, source,
                  json.dumps(commands), time.time()))
+            log_robot(c, account_id, f"Arquivo do robô enviado e identificado ({channel}). Aguardando conectar.", "ok")
             audit(c, str(session["admin_id"]), "robot_upload", account_id)
             return _public(c, _robot(c, account_id))
 

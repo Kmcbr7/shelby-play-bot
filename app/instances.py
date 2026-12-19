@@ -159,12 +159,21 @@ def register(app,admin,worker):
    r=account(c,id);identity=str(b.get('identity',''))[:100]
    duplicate=identity and b.get('status')=='connected' and (c.execute('SELECT 1 FROM service_accounts WHERE channel=? AND identity=? AND id!=? AND enabled=1 AND status="connected"',(r['channel'],identity,id)).fetchone() or c.execute('SELECT 1 FROM connections WHERE channel=? AND identity=? AND status="connected"',(r['channel'],identity)).fetchone())
    if duplicate:
-    c.execute('UPDATE service_accounts SET enabled=0,marketing=0,attendance=0,status="error",detail="Conta já conectada em outro serviço. Use uma conta exclusiva.",updated=? WHERE id=?',(time.time(),id));return {'ok':False}
+    c.execute('UPDATE service_accounts SET enabled=0,marketing=0,attendance=0,status="error",detail="Conta já conectada em outro serviço. Use uma conta exclusiva.",updated=? WHERE id=?',(time.time(),id))
+    if r['purpose']=='robots':
+     from .robots import log_robot
+     log_robot(c,id,'Número duplicado em outro serviço: robô desativado. Use um número exclusivo.','error')
+    return {'ok':False}
    qr=str(b.get('qr',''))
    if qr and (len(qr)>400000 or not re.fullmatch(r'data:image/png;base64,[A-Za-z0-9+/=]+',qr)):raise HTTPException(422)
    pair=str(b.get('pair_code',''))
    if pair and not re.fullmatch(r'[A-Z0-9]{4}-[A-Z0-9]{4}',pair):pair=''
-   c.execute('UPDATE service_accounts SET status=?,qr=?,qr_created=?,identity=?,detail=?,updated=?,pair_code=?,pair_created=? WHERE id=?',(str(b.get('status','error'))[:30],qr,float(b.get('qr_created',0)),identity,str(b.get('detail',''))[:500],time.time(),pair,float(b.get('pair_created',0) or 0),id))
+   new_status=str(b.get('status','error'))[:30];new_detail=str(b.get('detail',''))[:500]
+   c.execute('UPDATE service_accounts SET status=?,qr=?,qr_created=?,identity=?,detail=?,updated=?,pair_code=?,pair_created=? WHERE id=?',(new_status,qr,float(b.get('qr_created',0)),identity,new_detail,time.time(),pair,float(b.get('pair_created',0) or 0),id))
+   if r['purpose']=='robots' and (r['status']!=new_status or (r['detail'] or '')!=new_detail):
+    from .robots import log_robot
+    level='ok' if new_status=='connected' else 'error' if new_status in ('error','offline') else 'warn' if new_status in ('qr_required','code_required','qr_expired','code_expired','unpaired') else 'info'
+    log_robot(c,id,(new_detail or ('Status do robô: '+new_status)),level)
    return {'ok':True}
  @internal.get('/{id}/known-groups')
  def known_groups(id:int):

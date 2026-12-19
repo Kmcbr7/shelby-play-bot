@@ -90,6 +90,19 @@ async function closeClient(saveToken=true){
 }
 
 async function backend(route,body){if(CONNECTION_ID){const base='/internal/accounts/'+CONNECTION_ID;if(route==='/internal/connection')route=base+'/heartbeat';else if(route==='/internal/channels/whatsapp')route=base+'/config';else if(route.startsWith('/internal/commands/whatsapp'))route=route.replace('/internal/commands/whatsapp',base+'/commands');else if(route==='/internal/outbox/whatsapp')route=base+'/outbox';else if(route==='/internal/events')route=base+'/events';else if(route.startsWith('/internal/media-allowed/whatsapp?peer=')){const peer=decodeURIComponent(route.split('peer=')[1]);route='/internal/media-allowed/whatsapp?peer='+encodeURIComponent('conn:'+CONNECTION_ID+':'+peer);}}const r=await fetch(BASE+route,{method:body===undefined?'GET':'POST',headers:{...auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Backend indisponível');return r.json();}
+// Terminal do robô (área master): linhas curtas, sem segredo/código/telefone.
+// O backend também sanitiza; aqui já não mandamos grupo, número nem conteúdo.
+const robotLogQueue=[];let robotLogBusy=false;
+function robotLog(level,message){
+  if(!CONNECTION_ID)return;
+  robotLogQueue.push({level,message:String(message||'').slice(0,300)});
+  if(robotLogQueue.length>40)robotLogQueue.splice(0,robotLogQueue.length-40);
+  if(robotLogBusy)return;robotLogBusy=true;
+  (async()=>{while(robotLogQueue.length){const logs=robotLogQueue.splice(0,20);
+    try{await backend('/internal/accounts/'+CONNECTION_ID+'/robot-log',{logs});}
+    catch{await sleep(3000);try{await backend('/internal/accounts/'+CONNECTION_ID+'/robot-log',{logs});}catch{}}
+  }robotLogBusy=false;})();
+}
 async function heartbeat(){try{const r=await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});
   if(r&&r.ok===false&&status==='connected'){status='error';detail='Este número já está conectado em outro serviço (atendimento/marketing). Use um número exclusivo para o robô.';console.warn('Robô: número duplicado em outro serviço; conta desativada pelo backend.');}
 }catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
@@ -153,7 +166,7 @@ async function robotSay(peer,text,mentions){
       try{
         if(!client.page)throw e1;
         await withTimeout(client.page.evaluate(async(chatId,body)=>{await window.WPP.chat.sendTextMessage(chatId,body);},peer,chunk),20000,'enviar');
-      }catch(e2){ok=false;console.warn('Robô: falha ao enviar resposta no grupo ('+(e2&&e2.message||e2)+').');}
+      }catch(e2){ok=false;console.warn('Robô: falha ao enviar resposta no grupo.');robotLog('error','Falha ao enviar a resposta no grupo. Confira se o robô é admin e está online.');}
     }
   }
   return ok;
@@ -533,14 +546,16 @@ async function robotReceived(message){
     await refreshRobotConfig(true);
     parsed=robot?parseRobotCommand(clean):null;
   }
-  if(!robot){if(parsed)console.warn('Robô: comando '+parsed.cmd+' ignorado — configuração do robô não carregou (purpose/robô ausente no backend).');return;}
-  if(robot.state&&robot.state!=='running'){if(parsed)console.warn('Robô: comando '+parsed.cmd+' ignorado — robô '+robot.state+' no painel (toque Ligar).');return;}
+  if(!robot){if(parsed){console.warn('Robô: comando '+parsed.cmd+' ignorado — configuração do robô não carregou.');robotLog('error','Comando '+parsed.cmd+' ignorado: configuração do robô não carregou.');}return;}
+  if(robot.state&&robot.state!=='running'){if(parsed){console.warn('Robô: comando '+parsed.cmd+' ignorado — robô '+robot.state+' no painel.');robotLog('warn','Comando '+parsed.cmd+' ignorado: robô '+(robot.state==='paused'?'pausado':'parado')+' no painel. Toque Ligar.');}return;}
   if(!robotGroup(peer)){
     // Grupo não marcado: proteção e comandos de admin não rodam, mas o menu
     // original responde (como nas bases) pra nunca parecer que o robô morreu;
     // é só marcar o grupo no painel pra ele proteger.
-    if(parsed&&['menu','menudono','menuadm','menuvip','efeitosimg','logos','brincadeiras','alteradores','ping'].includes(parsed.cmd))
-      await robotCommand(message,peer,sender,parsed);
+    if(parsed&&['menu','menudono','menuadm','menuvip','efeitosimg','logos','brincadeiras','alteradores','ping'].includes(parsed.cmd)){
+      robotLog('cmd','Comando recebido em grupo não marcado: '+(robotPrefix()||'')+parsed.cmd+' (menu responde; proteção só nos marcados).');
+      if(await robotCommand(message,peer,sender,parsed))robotLog('ok','Menu original respondido em grupo não marcado.');
+    }else if(parsed)robotLog('warn','Comando '+parsed.cmd+' ignorado: grupo não marcado como protegido no painel.');
     return;
   }
   const settings=robot.settings||{};
@@ -562,7 +577,7 @@ async function robotReceived(message){
       return;
     }
   }
-  if(parsed){console.log('Robô: comando '+parsed.cmd+' recebido no grupo '+peer+' (perfil '+robotProfile()+').');if(await robotCommand(message,peer,sender,parsed))return;console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');}
+  if(parsed){const label=(robotPrefix()||'')+parsed.cmd;console.log('Robô: comando '+parsed.cmd+' recebido (perfil '+robotProfile()+').');robotLog('cmd','Comando recebido no grupo: '+label);if(await robotCommand(message,peer,sender,parsed)){robotLog('ok','Comando respondido: '+label);return;}console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');robotLog('warn','Comando sem resposta: '+label+' (não existe nesta base ou depende de API externa).');}
   const admins=await robotAdmins(peer);
   const exempt=owner||admins.includes(sender);
   if(exempt)return;
@@ -613,7 +628,7 @@ async function received(message){
     if(CONNECTION_ID&&(message.isGroupMsg||String(message.from||'').endsWith('@g.us'))){
       const {text}=messageText(message);
       if(/^[.!#]\S+/.test((text||'').trim())){
-        console.warn('Robô: comando ignorado — conta desativada no painel (número duplicado em outro serviço ou robô parado).');
+        console.warn('Robô: comando ignorado — conta desativada no painel.');robotLog('error','Comando ignorado: robô desativado/parado no painel ou número duplicado. Toque Ligar.');
         if(!/duplicad|desativad|parado/i.test(detail)){status='error';detail='Robô desativado: o mesmo número pode estar conectado em outro serviço, ou o robô foi parado. Confira e toque Ligar.';heartbeat();}
       }
     }
@@ -638,7 +653,7 @@ async function robotUnreadScan(){
       const {text}=messageText(message);
       if(!/^[.!#]\S+/.test((text||'').trim()))continue;
       if(loadProcessed().has(messageKey(message))){try{await client.sendSeen(message.from);}catch{}continue;}
-      console.log('Robô: comando recuperado da varredura de não lidas (evento não chegou).');
+      console.log('Robô: comando recuperado da varredura de não lidas.');robotLog('warn','Comando recuperado das não lidas (o evento não chegou); processando agora.');
       await robotReceived(message);
       try{await client.sendSeen(message.from);}catch{}
     }catch(e){console.warn('Robô: varredura de não lidas falhou ('+(e&&e.message||e)+').');}
@@ -731,6 +746,7 @@ function cleanStaleLock(){
 async function start(){
   if(client)return;
   const saved=hasSavedSession();
+  robotLog('info',saved?'Ligando o robô: restaurando a sessão salva…':'Ligando o robô: preparando conexão segura…');
   status='starting';detail=saved?RESTORE_DETAIL:'Preparando conexão segura…';await heartbeat();
   await acquireProfileLock();
   cleanStaleLock();
@@ -753,6 +769,7 @@ async function inspect(){
   const phone=await authenticatedAccount();
   if(phone){
     status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='idle';clearPair();restoreUntil=0;
+    if(!wasConnected)robotLog('ok','Robô online agora. Pronto para responder nos grupos marcados.');
     if(!wasConnected||Date.now()-lastTokenSave>300000)await saveSessionToken();
     wasConnected=true;
   }else if(mode==='idle'&&restoring()){
@@ -828,6 +845,7 @@ async function control(){
           await inspect();message=status==='connected'?'Conta já conectada.':mode==='idle'?'Status atualizado.':'Novo QR Code solicitado. Aguarde a atualização.';
         }
       }catch{success=false;status='error';qr='';clearPair();detail=cmd.action==='pair'?'Não foi possível gerar o código. Confira o número (DDI+DDD) e tente de novo, ou use o QR Code.':'Não foi possível concluir a ação. Atualize a conexão e confira o serviço.';message=detail;if(cmd.action==='pair')mode='idle';}
+      if(robot)robotLog(success?'ok':'error',(success?'Ação concluída: ':'Ação falhou: ')+(message||cmd.action));
       await heartbeat();await backend(`/internal/commands/whatsapp/${cmd.id}/ack`,{success,message});
     }
     if(enabled&&!client&&status==='starting'&&Date.now()-lastStartTry>15000){lastStartTry=Date.now();try{await start();}catch{status='error';detail='Não foi possível abrir o WhatsApp do robô. Toca em QR Code de novo em alguns segundos.';await heartbeat();}}

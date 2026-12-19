@@ -319,3 +319,33 @@ def test_robot_legacy_custom_akame_profile_prefix_and_group_peer():
         assert config['robot']['groups'] == ['120363000000000001@g.us']
         groups = client.get(f'/api/robots/{rid}/groups').json()
         assert groups[0]['protected'] is True
+
+
+def test_robot_terminal_logs_live_and_sanitized():
+    """Janela terminal master: ligando/comandos ao vivo, sem segredos."""
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        assert any('criado na área master' in log['message'] for log in robot['logs'])
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'connect'}).status_code == 200
+        # Worker manda linhas do terminal; segredo/código/telefone são ocultados.
+        assert client.post(f'/internal/accounts/{rid}/robot-log', headers=worker, json={
+            'logs': [
+                {'level': 'info', 'message': 'Ligando o robô: restaurando a sessão salva…'},
+                {'level': 'cmd', 'message': 'Comando recebido no grupo: .menu'},
+                {'level': 'error', 'message': 'token=123456:ABCDEFGHIJKLMNOPQRSTUVWXYZ123456 código ABCD-1234 número 5562999998888 grupo 120363000000000001@g.us'},
+            ]}).status_code == 200
+        client.post(f'/internal/accounts/{rid}/heartbeat', headers=worker, json={
+            'status': 'connected', 'identity': '5562999998888',
+            'detail': 'Conta autenticada e disponível: 5562999998888'})
+        listed = client.get('/api/robots').json()['robots'][0]
+        text = '\n'.join(log['message'] for log in listed['logs'])
+        assert 'Ligando o robô' in text and 'Comando recebido no grupo: .menu' in text
+        assert 'Conta autenticada' in text
+        assert 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' not in text
+        assert 'ABCD-1234' not in text and '5562999998888' not in text
+        assert '120363000000000001@g.us' not in text
+        assert '[token oculto]' in text or '[oculto]' in text

@@ -72,6 +72,13 @@ def main():
 
     robot_flood={}
     robot_warned={}
+    def robot_log(level,message):
+        if not CONNECTION_ID:
+            return
+        try:
+            backend('/internal/accounts/'+str(CONNECTION_ID)+'/robot-log',{'level':level,'message':str(message)[:300]})
+        except Exception:
+            pass
     def robot_is_admin(chat_id,user_id):
         try:
             return telegram('getChatMember',{'chat_id':chat_id,'user_id':user_id}).get('status') in ('creator','administrator')
@@ -87,9 +94,14 @@ def main():
         robot=config.get('robot') or {}
         chat=message.get('chat',{})
         peer=str(chat.get('id',''))
+        text0=(message.get('text') or message.get('caption') or '').strip()
         if peer not in [str(g) for g in robot.get('groups',[])]:
+            if text0.startswith(('/','!','#')):
+                robot_log('warn','Comando ignorado: grupo não marcado como protegido no painel.')
             return
         if robot.get('state') not in (None,'','running'):
+            if text0.startswith(('/','!','#')):
+                robot_log('warn','Comando ignorado: robô pausado/parado no painel. Toque Ligar.')
             return  # pausado/parado pelo dono
         prefix=robot.get('prefix') or '/'
         text=(message.get('text') or message.get('caption') or '').strip()
@@ -116,6 +128,8 @@ def main():
         parts=low.split()
         cmd='/'+parts[0].split('@')[0][len(prefix):] if low.startswith(prefix) and parts else ''
         arg=parts[1] if len(parts)>1 else ''
+        if cmd:
+            robot_log('cmd','Comando recebido no grupo: '+prefix+cmd[1:])
         if cmd=='/ping':
             telegram('sendMessage',{'chat_id':peer,'text':'🏓 Pong! Robô online e protegendo este grupo.'});return
         if cmd=='/menu':

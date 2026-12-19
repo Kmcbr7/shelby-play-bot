@@ -24,7 +24,7 @@ def open_hours(monkeypatch):
 def clean():
     init_db()
     with db() as c:
-        for table in ['email_outbox','admin_password_resets','email_attempts','customer_interests','client_otps','client_sessions','bot_studio_versions','provider_returns','marketing_account_clock','marketing_deliveries','campaign_runs','robot_groups','robot_configs','marketing_groups','account_commands','service_accounts','marketing_campaigns','marketing_consents','marketing_suppressions','notification_reads','support_messages','connection_commands','channel_controls','sessions','admins','attempts','outbox','orders','tickets','master_trials','trial_attempts','trials','identities','conversations','customers','events','audit','connections','apps']:
+        for table in ['email_outbox','admin_password_resets','email_attempts','customer_interests','client_otps','client_sessions','bot_studio_versions','provider_returns','marketing_account_clock','marketing_deliveries','campaign_runs','robot_logs','robot_groups','robot_configs','marketing_groups','account_commands','service_accounts','marketing_campaigns','marketing_consents','marketing_suppressions','notification_reads','support_messages','connection_commands','channel_controls','sessions','admins','attempts','outbox','orders','tickets','master_trials','trial_attempts','trials','identities','conversations','customers','events','audit','connections','apps']:
             c.execute('DELETE FROM '+table)
         c.execute("DELETE FROM settings WHERE key='telegram_token' OR key LIKE 'welcome:%' OR key LIKE 'trial_url_%'")
         for channel in ['whatsapp','telegram']:
