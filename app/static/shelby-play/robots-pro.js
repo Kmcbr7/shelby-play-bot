@@ -1,4 +1,4 @@
-/* Shelby Systems · Robôs de grupos — área master do dono (luxo premium v9).
+/* Shelby Systems · Robôs de grupos — área master do dono (luxo premium v10 · terminal + menu lateral).
    Conexão em cima (QR Code ou código), menu recolhido igual ao painel,
    cascata de robôs, grupos com caixinhas, ligar/desligar e comandos.
    Cada robô no seu quadrado: não mistura com atendimento nem Marketing. */
@@ -16,6 +16,9 @@
     restart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/></svg>',
     stop: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+    gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>',
+    upload: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M6.5 9.5 12 4l5.5 5.5M4 20h16"/></svg>',
+    terminal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9l3 3-3 3M12.5 15H17"/></svg>',
   };
   const TOGGLES = [
     ['antilink', 'Bloquear links', 'Apaga link de quem não é admin'],
@@ -38,7 +41,8 @@
     : `<span class="rb-mono">${esc((name || '?').slice(0, 1).toUpperCase())}</span>`;
   let data = { catalog: [], robots: [] };
   let selectedId = Number(localStorage.getItem('shelby-robot-id') || 0);
-  let open = { bots: true, config: true, upload: false, groups: true, toggles: false, commands: false };
+  let activeNav = 'terminal';
+  let open = { bots: true, config: true, upload: false, groups: true, toggles: false, commands: false, terminal: true };
   let addMode = false;
   let groups = null; // null = ainda não carregou
   let groupSearch = '';
@@ -113,7 +117,7 @@
   function connectionCard() {
     const r = selected();
     if (!r) {
-      return `<section class="rb-card">
+      return `<section class="rb-card" id="rb-sec-connection">
         <div class="rb-kicker">Primeiro · conexão em cima</div>
         <h3>Conectar o número do robô</h3>
         <p class="rb-sub">Toca em QR Code ou Por código que o primeiro robô (Akame) é criado e a conexão começa aqui em cima. Pra outro robô, escolhe no menu aqui embaixo.</p>
@@ -132,7 +136,7 @@
           <button type="button" class="rb-btn gold" data-rb="connect">${ICONS.qr}QR Code</button>
           <button type="button" class="rb-btn glass" data-rb="pair">${ICONS.code}Por código</button>
         </div>`;
-    return `<section class="rb-card">
+    return `<section class="rb-card" id="rb-sec-connection">
       <div class="rb-kicker">Primeiro · conexão em cima</div>
       <h3>Conectar o número do robô</h3>
       <p class="rb-sub"><b>${esc(r.name)}</b> · ${r.channel === 'telegram' ? 'Telegram' : 'WhatsApp'} · menu no grupo: <b>${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : '!'))}menu</b> &nbsp;<span class="rb-status ${connected ? 'ok' : (r.status === 'error' || r.status === 'offline') ? 'err' : 'warn'}"><i></i>${esc(STATUS[r.status] || r.status)}</span></p>
@@ -171,7 +175,7 @@
         ${chanBadge(item.channel)}</span>
         <span class="rb-pick"></span></button>`);
     });
-    return `<div class="rb-mi ${open.bots ? 'open' : ''}">
+    return `<div class="rb-mi ${open.bots ? 'open' : ''}" id="rb-sec-bots">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="bots" aria-expanded="${open.bots}">
         <span class="rb-mi-ic">${ICONS.bot}</span>
         <span class="rb-mi-t"><b>Selecionar robô</b><span>${r ? esc(r.name) + ' selecionado agora · toca pra trocar' : 'Toca e aparecem os robôs disponíveis'}</span></span>
@@ -185,7 +189,7 @@
 
 
   function uploadSection() {
-    return `<div class="rb-mi ${open.upload ? 'open' : ''}">
+    return `<div class="rb-mi ${open.upload ? 'open' : ''}" id="rb-sec-upload">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="upload" aria-expanded="${open.upload}">
         <span class="rb-mi-ic">${ICONS.bot}</span>
         <span class="rb-mi-t"><b>Subir arquivo do robô</b><span>Área master · só você · o sistema identifica e monta a configuração</span></span>
@@ -227,7 +231,7 @@
            <button type="button" class="rb-ctl" data-rb="restart">${ICONS.restart}Reiniciar</button>
            <button type="button" class="rb-ctl danger" data-rb="stop">${ICONS.stop}Parar</button>
          </div>`;
-    return `<div class="rb-mi ${open.config ? 'open' : ''}">
+    return `<div class="rb-mi ${open.config ? 'open' : ''}" id="rb-sec-config">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="config" aria-expanded="${open.config}">
         <span class="rb-mi-ic">${ICONS.list}</span>
         <span class="rb-mi-t"><b>Configurar robô</b><span>Nome, prefixo, número do dono e número do bot</span></span>
@@ -262,7 +266,7 @@
         <button type="button" class="rb-mini" data-rb="sync-groups">Atualizar lista de grupos</button>
         ${r.channel === 'telegram' ? '<button type="button" class="rb-mini" data-rb="lookup-group">Adicionar grupo por ID</button>' : ''}
       </div>` : '';
-    return `<div class="rb-mi ${open.groups ? 'open' : ''}">
+    return `<div class="rb-mi ${open.groups ? 'open' : ''}" id="rb-sec-groups">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="groups" aria-expanded="${open.groups}">
         <span class="rb-mi-ic">${ICONS.groups}</span>
         <span class="rb-mi-t"><b>Selecionar grupos</b><span>${plural(protectedCount, 'grupo protegido', 'grupos protegidos')} · lista do número conectado</span></span>
@@ -279,7 +283,7 @@
       : TOGGLES.map(([key, label, hint]) => `<button type="button" class="rb-row" data-rb="config" data-key="${key}" aria-pressed="${Boolean(r.config[key])}">
           <span><b>${label}</b><span>${hint}</span></span>
           <span class="rb-tog ${r.config[key] ? '' : 'off'}"></span></button>`).join('');
-    return `<div class="rb-mi ${open.toggles ? 'open' : ''}">
+    return `<div class="rb-mi ${open.toggles ? 'open' : ''}" id="rb-sec-toggles">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="toggles" aria-expanded="${open.toggles}">
         <span class="rb-mi-ic">${ICONS.shield}</span>
         <span class="rb-mi-t"><b>Ligar ou desligar</b><span>Bloquear links, boas-vindas, anti-spam…</span></span>
@@ -294,7 +298,7 @@
     const commands = (r && r.config.commands && r.config.commands.length)
       ? r.config.commands
       : ['menu', 'regras', 'ping', 'antilink on/off', 'boasvindas on/off', 'abrir', 'fechar', 'ban', ...(r && r.channel === 'telegram' ? [] : ['marcar'])];
-    return `<div class="rb-mi ${open.commands ? 'open' : ''}">
+    return `<div class="rb-mi ${open.commands ? 'open' : ''}" id="rb-sec-commands">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="commands" aria-expanded="${open.commands}">
         <span class="rb-mi-ic">${ICONS.list}</span>
         <span class="rb-mi-t"><b>Lista de comandos${r ? ' · ' + esc(r.name) : ''}</b><span>Comandos deste robô, direto no grupo</span></span>
@@ -304,6 +308,52 @@
         <div class="rb-cmds">${commands.map((c) => `<span class="rb-cmd">${prefix}${esc(c)}</span>`).join('')}</div>
       </div>` : ''}
     </div>`;
+  }
+
+  function terminalSection() {
+    const r = selected();
+    const logs = (r && Array.isArray(r.logs)) ? r.logs : [];
+    const time = (ts) => ts ? new Date(ts * 1000).toLocaleTimeString('pt-BR', { hour12: false }) : '--:--:--';
+    const lines = logs.length
+      ? logs.map((log) => `<div class="rb-log ${esc(log.level || 'info')}"><span>${time(log.created)}</span><p>${esc(log.message || '')}</p></div>`).join('')
+      : '<div class="rb-log info"><span>--:--:--</span><p>Aguardando o robô ligar… toca em Ligar/QR Code e acompanha aqui.</p></div>';
+    return `<section class="rb-menu rb-terminal-menu" id="rb-sec-terminal"><div class="rb-mi ${open.terminal ? 'open' : ''}">
+      <button type="button" class="rb-mi-h" data-rb="toggle" data-section="terminal" aria-expanded="${open.terminal}">
+        <span class="rb-mi-ic">${ICONS.terminal}</span>
+        <span class="rb-mi-t"><b>Terminal do robô${r ? ' · ' + esc(r.name) : ''}</b><span>Veja ele ligando e respondendo, ao vivo</span></span>
+        <span class="rb-live ${r && r.status === 'connected' ? 'on' : ''}"><i></i>${r && r.status === 'connected' ? 'online' : 'ao vivo'}</span>
+        <span class="rb-chev">${ICONS.chev}</span></button>
+      ${open.terminal ? `<div class="rb-mi-b">
+        <div class="rb-terminal" id="rb-terminal" role="log" aria-label="Terminal do robô">
+          <div class="rb-terminal-top"><span class="rb-dots"><i></i><i></i><i></i></span><b>${esc((r && r.name) || 'robô')} — terminal</b><span>● AO VIVO · sem senhas/códigos</span></div>
+          <div class="rb-terminal-body" id="rb-terminal-body">${lines}<div class="rb-log cursor"><span>${time(Date.now() / 1000)}</span><p>aguardando próximo evento…</p></div></div>
+        </div>
+        <div class="rb-mini-actions">
+          <button type="button" class="rb-mini" data-rb="terminal-refresh">Atualizar terminal</button>
+          <button type="button" class="rb-mini" data-rb="terminal-copy">Copiar logs</button>
+        </div>
+      </div>` : ''}
+    </div></section>`;
+  }
+
+
+  function sideMenu() {
+    const r = selected();
+    const item = (key, icon, label, tag = '') => `<button type="button" class="rb-side-item ${activeNav === key ? 'on' : ''}" data-rb="nav" data-target="${key}" aria-current="${activeNav === key}"><span class="rb-side-ic">${icon}</span><span class="rb-side-lbl">${label}</span>${tag}</button>`;
+    return `<aside class="rb-side" aria-label="Opções dos robôs de grupos">
+      <div class="rb-side-logo"><span>S</span><div><b>SHELBY</b><small>SYSTEMS · ÁREA MASTER</small></div></div>
+      <h4>ROBÔS DE GRUPOS</h4>
+      ${item('connection', ICONS.qr, 'Conexão', r && r.status === 'connected' ? '<span class="rb-side-tag">ONLINE</span>' : '')}
+      ${item('bots', ICONS.bot, 'Selecionar robô')}
+      ${item('config', ICONS.gear, 'Configurar robô')}
+      ${item('groups', ICONS.groups, 'Selecionar grupos')}
+      ${item('toggles', ICONS.power, 'Ligar / desligar')}
+      ${item('commands', ICONS.list, 'Lista de comandos')}
+      <h4>ACOMPANHAR</h4>
+      ${item('terminal', ICONS.terminal, 'Terminal do robô')}
+      ${item('upload', ICONS.upload, 'Subir arquivo')}
+      <div class="rb-side-foot"><b>Só você vê esta área.</b><br>Cliente não tem acesso ao terminal nem às configurações.</div>
+    </aside>`;
   }
 
   function render() {
@@ -322,12 +372,16 @@
           </div>
         </div>
       </section>
-      <div class="rb-grid">
-        <div>${connectionCard()}<section class="rb-menu">${botsSection()}${configSection()}${uploadSection()}</section></div>
-        <div><section class="rb-menu">${groupsSection()}${togglesSection()}${commandsSection()}</section>
-        <p class="rb-hint">No celular fica igual ao seu menu: <b>tocou, abre. Tocou de novo, esconde.</b></p></div>
-      </div>
+      <div class="rb-layout">${sideMenu()}<div class="rb-main">
+        <div class="rb-grid">
+          <div>${connectionCard()}${terminalSection()}<section class="rb-menu">${botsSection()}${configSection()}${uploadSection()}</section></div>
+          <div><section class="rb-menu">${groupsSection()}${togglesSection()}${commandsSection()}</section>
+          <p class="rb-hint">No celular fica igual ao seu menu: <b>tocou, abre. Tocou de novo, esconde.</b></p></div>
+        </div>
+      </div></div>
     </div>`;
+    const term = $('#rb-terminal-body');
+    if (term) term.scrollTop = term.scrollHeight;
     const search = $('#rb-group-search');
     if (search) {
       search.addEventListener('input', () => {
@@ -409,7 +463,14 @@
     if (!button || page !== 'robots') return;
     const action = button.dataset.rb;
     try {
-      if (action === 'toggle') {
+      if (action === 'nav') {
+        activeNav = button.dataset.target;
+        if (activeNav in open) open[activeNav] = true;
+        if (activeNav === 'groups' && groups === null) await loadGroups();
+        render();
+        const target = document.getElementById('rb-sec-' + activeNav);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else if (action === 'toggle') {
         open[button.dataset.section] = !open[button.dataset.section];
         if (button.dataset.section === 'groups' && open.groups && groups === null) await loadGroups();
         render();
@@ -455,6 +516,15 @@
           await refresh(); await loadGroups(); render();
           toast('Robô identificado: ' + created.name + ' (' + (created.channel === 'telegram' ? 'Telegram' : 'WhatsApp') + '). Agora conecta ele aqui em cima.');
         } finally { button.disabled = false; }
+      } else if (action === 'terminal-refresh') {
+        await refresh();
+        toast('Terminal atualizado.');
+      } else if (action === 'terminal-copy') {
+        const r = selected();
+        const text = ((r && r.logs) || []).map((log) =>
+          new Date((log.created || 0) * 1000).toLocaleTimeString('pt-BR', { hour12: false }) + '  ' + (log.message || '')).join('\n');
+        await navigator.clipboard.writeText(text || 'Terminal do robô ainda sem logs.');
+        toast('Logs copiados, sem senhas nem códigos.');
       } else if (action === 'copy-code') {
         const r = selected();
         if (r && r.pair_code) { await navigator.clipboard.writeText(r.pair_code.replace('-', '')); toast('Código copiado. Cola no WhatsApp do robô.'); }
@@ -523,7 +593,8 @@
       || before.pair_code !== after.pair_code || before.identity !== after.identity
       || before.detail !== after.detail || before.worker_online !== after.worker_online
       || JSON.stringify(before.pending) !== JSON.stringify(after.pending)
-      || before.config.state !== after.config.state;
+      || before.config.state !== after.config.state
+      || JSON.stringify(before.logs || []) !== JSON.stringify(after.logs || []);
     if (changed) {
       if (after.status === 'connected' && (!groups || !groups.length)) await loadGroups();
       render();
