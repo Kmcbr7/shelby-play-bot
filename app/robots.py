@@ -212,7 +212,21 @@ def register(app, admin, worker):
                     "INSERT INTO robot_configs(account_id,state,updated) VALUES(?,?,?) "
                     "ON CONFLICT(account_id) DO UPDATE SET state=excluded.state,updated=excluded.updated",
                     (account_id, new_state, time.time()))
-            if not c.execute(
+            # Clique em QR/código nunca é ignorado: comando antigo pendente
+            # do mesmo tipo é substituído pelo novo (antes, repetir o clique
+            # em até 120s não fazia nada e parecia que o botão não funcionava).
+            if body.action in ("connect", "pair"):
+                c.execute(
+                    "UPDATE account_commands SET status='failed',message='Substituído por novo clique' "
+                    "WHERE account_id=? AND action=? AND status='pending'",
+                    (account_id, body.action))
+                # Worker sem sinal de vida: reinicia o processo dele pelo
+                # supervisor, senão o comando fica pendente para sempre.
+                if time.time() - (row.get("updated") or 0) > 90:
+                    c.execute(
+                        "UPDATE service_accounts SET worker_epoch=worker_epoch+1 WHERE id=?",
+                        (account_id,))
+            if body.action in ("connect", "pair") or not c.execute(
                     "SELECT 1 FROM account_commands WHERE account_id=? AND action=? AND status IN ('pending','processing') AND created>?",
                     (account_id, body.action, time.time() - 120)).fetchone():
                 c.execute(

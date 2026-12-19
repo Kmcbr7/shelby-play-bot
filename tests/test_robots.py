@@ -196,3 +196,32 @@ def test_robot_upload_identifies_without_executing():
         assert client.post('/api/robots/upload', headers=h,
                            files={'file': ('x.zip', b'nao e zip',
                                            'application/zip')}).status_code == 422
+
+
+def test_robot_connect_click_never_ignored_and_restarts_dead_worker():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        # Worker sem sinal de vida (nunca deu heartbeat): clique reinicia o processo.
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'connect'}).status_code == 200
+        # Repetir o clique logo em seguida NÃO é ignorado: substitui o pendente.
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'connect'}).status_code == 200
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '5562999998888'}).status_code == 200
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '5562999998888'}).status_code == 200
+        with db() as c:
+            rows = c.execute(
+                "SELECT action,status FROM account_commands WHERE account_id=? ORDER BY id",
+                (rid,)).fetchall()
+            epoch = c.execute(
+                'SELECT worker_epoch FROM service_accounts WHERE id=?', (rid,)).fetchone()[0]
+        pending = [r['action'] for r in rows if r['status'] == 'pending']
+        assert pending == ['connect', 'pair']  # um de cada, o mais novo
+        assert epoch >= 1  # supervisor vai respawnar o worker morto
+        commands = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
+        assert commands[0]['action'] == 'connect'
