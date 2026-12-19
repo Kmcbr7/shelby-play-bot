@@ -34,7 +34,8 @@ def upgrade(c):
     c.execute("CREATE INDEX IF NOT EXISTS robot_logs_account_id_id ON robot_logs(account_id,id)")
     cols = {r["name"] for r in c.execute("PRAGMA table_info(robot_configs)")}
     for name, definition in [
-            ("prefix", "TEXT DEFAULT '!'"), ("owner_number", "TEXT DEFAULT ''"),
+            ("prefix", "TEXT DEFAULT '!'"), ("owner_name", "TEXT DEFAULT ''"),
+            ("owner_number", "TEXT DEFAULT ''"),
             ("bot_number", "TEXT DEFAULT ''"), ("state", "TEXT DEFAULT 'running'"),
             ("description", "TEXT DEFAULT ''"), ("source_name", "TEXT DEFAULT ''"),
             ("commands", "TEXT DEFAULT ''"),
@@ -112,7 +113,7 @@ def config_of(c, account_id):
         if profile not in PROFILES:
             profile = "akame"
         return {"profile": profile, "prefix": PROFILES[profile]["prefix"],
-                "owner_number": "", "bot_number": "",
+                "owner_name": "", "owner_number": "", "bot_number": "",
                 "state": "running", "description": PROFILES[profile]["description"],
                 "source_name": "", "settings": {},
                 "commands": PROFILES[profile]["commands"],
@@ -139,6 +140,7 @@ def config_of(c, account_id):
         commands = PROFILES[profile]["commands"]
     return {"profile": profile,
             "prefix": prefix,
+            "owner_name": data.get("owner_name") or "",
             "owner_number": data.get("owner_number") or "",
             "bot_number": data.get("bot_number") or "",
             "state": data.get("state") or "running",
@@ -274,6 +276,7 @@ class RobotConfig(BaseModel):
     interactions: bool | None = None
     name: str | None = Field(default=None, max_length=80)
     prefix: str | None = Field(default=None, max_length=3)
+    owner_name: str | None = Field(default=None, max_length=80)
     owner_number: str | None = Field(default=None, max_length=20)
     bot_number: str | None = Field(default=None, max_length=20)
     zapgram: dict | None = None
@@ -453,6 +456,8 @@ def register(app, admin, worker):
                     if digits and not re.fullmatch(r"[1-9]\d{9,14}", digits):
                         raise HTTPException(422, f"Digite o {label} com DDI e DDD. Ex.: 5562999998888")
                     current[field] = digits
+            if body.owner_name is not None:
+                current["owner_name"] = body.owner_name.strip()
             if body.zapgram is not None:
                 if current["profile"] != "zapgram":
                     raise HTTPException(409, "Encaminhamento é só do robô ZapGram")
@@ -466,14 +471,14 @@ def register(app, admin, worker):
                 c.execute("UPDATE service_accounts SET name=? WHERE id=?", (name, account_id))
             c.execute(
                 "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,"
-                "prefix,owner_number,bot_number,state,description,source_name,settings,updated) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "prefix,owner_name,owner_number,bot_number,state,description,source_name,settings,updated) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
                 "antispam=excluded.antispam,interactions=excluded.interactions,prefix=excluded.prefix,"
-                "owner_number=excluded.owner_number,bot_number=excluded.bot_number,settings=excluded.settings,updated=excluded.updated",
+                "owner_name=excluded.owner_name,owner_number=excluded.owner_number,bot_number=excluded.bot_number,settings=excluded.settings,updated=excluded.updated",
                 (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
                  int(current["antispam"]), int(current["interactions"]), current["prefix"],
-                 current["owner_number"], current["bot_number"], current["state"],
+                 current["owner_name"], current["owner_number"], current["bot_number"], current["state"],
                  current["description"], current["source_name"],
                  json.dumps(current.get("settings") or {}), time.time()))
             log_robot(c, account_id, "Configuração salva pelo dono (nome/prefixo/interruptores). Já vale no grupo.", "ok")

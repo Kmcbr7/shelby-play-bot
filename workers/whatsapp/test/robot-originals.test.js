@@ -330,3 +330,19 @@ test('Dono/admin via LID: !antilink 1 da Uzumaki não é negado',async()=>{
     assert.equal(h.calls.length,before);
   }finally{h.cleanup();}
 });
+
+test('Nome do dono configurado aparece nos menus e no infodono',async()=>{
+  const h=harness({...base,profile:'venom',name:'Venom base',prefix:'!',owner_name:'Káryston'});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.match(h.sent.at(-1).text,/Dono\s+: Káryston/);
+    await h.api.robotReceived(h.msg('!infodono'));
+    assert.match(h.sent.at(-1).text,/Dono do bot: Káryston/);
+  }finally{h.cleanup();}
+  const h2=harness({...base,profile:'lady',name:'Lady V2',prefix:'#',owner_name:'Káryston'});
+  try{
+    await h2.api.robotReceived(h2.msg('#menu'));
+    assert.match(h2.sent.at(-1).text,/Káryston/);
+    assert.doesNotMatch(h2.sent.at(-1).text,/\{owner\}/);
+  }finally{h2.cleanup();}
+});

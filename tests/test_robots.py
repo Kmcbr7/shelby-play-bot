@@ -133,15 +133,17 @@ def test_robot_master_config_name_prefix_numbers():
         assert robot['config']['prefix'] == '.' and robot['config']['state'] == 'running'
         saved = client.put(f'/api/robots/{rid}/config', headers=h, json={
             'name': 'Shelby Guard', 'prefix': '.',
-            'owner_number': '+55 62 99999-8888', 'bot_number': '5562988887777'}).json()
+            'owner_name': 'Káryston', 'owner_number': '+55 62 99999-8888', 'bot_number': '5562988887777'}).json()
         assert saved['name'] == 'Shelby Guard'
         assert saved['config']['prefix'] == '.'
+        assert saved['config']['owner_name'] == 'Káryston'
         assert saved['config']['owner_number'] == '5562999998888'
         assert saved['config']['bot_number'] == '5562988887777'
         # Interruptores não foram mexidos ao salvar só a configuração.
         assert saved['config']['antilink'] is True
         config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
         assert config['robot']['prefix'] == '.'
+        assert config['robot']['owner_name'] == 'Káryston'
         assert config['robot']['owner_number'] == '5562999998888'
         assert client.put(f'/api/robots/{rid}/config', headers=h,
                           json={'prefix': 'abc'}).status_code == 422

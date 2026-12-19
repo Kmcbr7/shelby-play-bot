@@ -451,23 +451,24 @@ async function callGroup(names,args){
   return null;
 }
 function fillMenu(tpl,vars){return tpl.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);}
-function akameMenu(key){return fillMenu(AKAME_MENUS[key]||AKAME_MENUS.menu,{prefix:robotPrefix()});}
+function ownerName(){return (robot&&robot.owner_name)||'não configurado';}
+function akameMenu(key){return fillMenu(AKAME_MENUS[key]||AKAME_MENUS.menu,{prefix:robotPrefix(),owner:ownerName(),botname:(robot&&robot.name)||'Akame Bot V10'});}
 function venomMenu(message){
   const now=new Date();
   const fmt=(o)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',...o}).format(now);
   return fillMenu(VENOM_MENU,{prefix:robotPrefix(),botname:robot.name||'Venom base',
-    user:message.sender?.pushname||message.notifyName||'Sem Nome',
+    user:message.sender?.pushname||message.notifyName||'Sem Nome',owner:ownerName(),
     hora:fmt({hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}),
     data:fmt({day:'2-digit',month:'2-digit',year:'2-digit'})});
 }
 function uzumakiMenu(key,message){
   return fillMenu(UZUMAKI_MENUS[key]||UZUMAKI_MENUS.menu,{prefix:robotPrefix(),
-    botname:robot.name||'Uzumaki V2',
+    botname:robot.name||'Uzumaki V2',owner:ownerName(),
     user:message.sender?.pushname||message.notifyName||'Sem Nome'});
 }
 function ladyMenu(key,message){
   return fillMenu(LADY_MENUS[key]||LADY_MENUS.menu,{prefix:robotPrefix(),
-    botname:robot.name||'Lady V2',
+    botname:robot.name||'Lady V2',owner:ownerName(),
     user:message.sender?.pushname||message.notifyName||'Sem Nome'});
 }
 function safeCalc(expr){
@@ -723,7 +724,7 @@ async function robotCommand(message,peer,sender,parsed){
     return true;
   }
   if(cmd==='infodono'){
-    await robotSay(peer,'👑 Dono do bot: '+(robot.owner_number?'@'+String(robot.owner_number).replace(/\D/g,''):'não configurado no painel'),
+    await robotSay(peer,'👑 Dono do bot: '+ownerName()+(robot.owner_number?' (@'+String(robot.owner_number).replace(/\D/g,'')+')':''),
       robot.owner_number?[String(robot.owner_number).replace(/\D/g,'')+'@c.us']:null);
     return true;
   }
