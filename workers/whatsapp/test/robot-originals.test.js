@@ -2,7 +2,7 @@ const test=require('node:test'),assert=require('node:assert'),fs=require('node:f
 function harness(robot){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[];
   const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8')
-    .replace('setInterval(control,3000);setInterval(poll,2000);control();','')
+    .replace(/setInterval\(control,\d+\);setInterval\(poll,2000\);control\(\);/,'')
     +'\nmodule.exports={robotReceived,setup:(c,r)=>{client=c;robot=r;enabled=true;}};';
   const sandbox={module:{exports:{}},require:n=>n==='qrcode'?{toDataURL:async()=>''}
     :n==='@wppconnect-team/wppconnect'?{}:n==='dotenv'?{config:()=>{}}

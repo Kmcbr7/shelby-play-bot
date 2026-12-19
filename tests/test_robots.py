@@ -221,10 +221,10 @@ def test_robot_connect_click_never_ignored_and_restarts_dead_worker():
             epoch = c.execute(
                 'SELECT worker_epoch FROM service_accounts WHERE id=?', (rid,)).fetchone()[0]
         pending = [r['action'] for r in rows if r['status'] == 'pending']
-        assert pending == ['connect', 'pair']  # um de cada, o mais novo
+        assert pending == ['pair']  # clique novo substitui o pedido anterior (QR x código)
         assert epoch >= 1  # supervisor vai respawnar o worker morto
         commands = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
-        assert commands[0]['action'] == 'connect'
+        assert commands[0]['action'] == 'pair'  # o último clique é o que vale
 
 
 def test_robot_original_menus_commands_and_settings():
@@ -252,3 +252,41 @@ def test_robot_original_menus_commands_and_settings():
         config = client.get(f"/internal/accounts/{akame['id']}/config", headers=worker).json()
         assert config['robot']['profile'] == 'akame'
         assert config['robot']['name'] == 'Akame Bot V10'
+
+
+def test_robot_connect_status_clear_pending_and_hung_restart():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        # QR velho na tela some na hora do clique e o status fica claro.
+        client.post(f'/internal/accounts/{rid}/heartbeat', headers=worker, json={
+            'status': 'qr_required', 'qr': 'data:image/png;base64,AAAA',
+            'qr_created': time.time(), 'identity': '', 'detail': 'velho'})
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'pair', 'phone': '5562999998888'}).status_code == 200
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['status'] == 'starting' and listed['qr'] == ''
+        assert 'código' in listed['detail']
+        assert listed['pending']['action'] == 'pair' and listed['pending']['age'] <= 2
+        # Pedido pendurado há mais de 45s + novo clique = worker reinicia
+        # (não fica "Gerando…" para sempre) e o pendente antigo é substituído.
+        with db() as c:
+            c.execute("UPDATE account_commands SET status='processing',created=? "
+                      "WHERE account_id=?", (time.time() - 120, rid))
+            epoch_before = c.execute(
+                'SELECT worker_epoch FROM service_accounts WHERE id=?', (rid,)).fetchone()[0]
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'connect'}).status_code == 200
+        with db() as c:
+            epoch_after = c.execute(
+                'SELECT worker_epoch FROM service_accounts WHERE id=?', (rid,)).fetchone()[0]
+            pending = [r['action'] for r in c.execute(
+                "SELECT action FROM account_commands WHERE account_id=? AND status='pending'",
+                (rid,))]
+        assert epoch_after == epoch_before + 1
+        assert pending == ['connect']  # QR cancela o código pendente
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['pending']['action'] == 'connect'
+        assert 'QR Code' in listed['detail']

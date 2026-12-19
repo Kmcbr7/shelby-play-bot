@@ -104,15 +104,24 @@ def _robot(c, account_id):
 
 
 def _public(c, row):
-    online = time.time() - (row.get("updated") or 0) < 90
+    # Worker manda sinal de vida a cada poucos segundos: 35s sem sinal já é
+    # "desconectado" na tela (antes eram 90s de status mentiroso). QR/código
+    # já emitidos continuam visíveis por até 90s pra não sumirem num soluço.
+    worker_age = time.time() - (row.get("updated") or 0)
+    online = worker_age < 35
+    fresh = worker_age < 90
     cfg_state = config_of(c, row["id"])["state"]
     status = cfg_state if cfg_state in ("paused", "stopped") else (row["status"] if online else "offline")
     qr = row.get("qr") or ""
-    if not online or status != "qr_required" or time.time() - (row.get("qr_created") or 0) > 45:
+    if not fresh or row["status"] != "qr_required" or time.time() - (row.get("qr_created") or 0) > 45:
         qr = ""
     pair = row.get("pair_code") or ""
-    if not online or status != "code_required" or time.time() - (row.get("pair_created") or 0) > PAIR_TTL:
+    if not fresh or row["status"] != "code_required" or time.time() - (row.get("pair_created") or 0) > PAIR_TTL:
         pair = ""
+    pending = c.execute(
+        "SELECT action,created FROM account_commands WHERE account_id=? "
+        "AND action IN ('connect','pair') AND status IN ('pending','processing') "
+        "ORDER BY id DESC LIMIT 1", (row["id"],)).fetchone()
     groups = c.execute(
         "SELECT count(*) total,coalesce(sum(protected),0) protected FROM robot_groups WHERE account_id=?",
         (row["id"],)).fetchone()
@@ -123,6 +132,9 @@ def _public(c, row):
         "id": row["id"], "name": row["name"], "channel": row["channel"],
         "status": status, "identity": row.get("identity") or "",
         "detail": row.get("detail") or "", "worker_online": online,
+        "worker_age": round(worker_age),
+        "pending": ({"action": pending["action"],
+                     "age": round(time.time() - pending["created"])} if pending else None),
         "qr": qr, "qr_expires": (row.get("qr_created") or 0) + 45 if qr else 0,
         "pair_code": pair,
         "pair_expires": (row.get("pair_created") or 0) + PAIR_TTL if pair else 0,
@@ -229,16 +241,33 @@ def register(app, admin, worker):
             # do mesmo tipo é substituído pelo novo (antes, repetir o clique
             # em até 120s não fazia nada e parecia que o botão não funcionava).
             if body.action in ("connect", "pair"):
+                # Clique novo substitui qualquer pedido de conexão pendente
+                # (QR cancela código e vice-versa, sem fila confusa).
+                hung = c.execute(
+                    "SELECT 1 FROM account_commands WHERE account_id=? "
+                    "AND action IN ('connect','pair') "
+                    "AND status IN ('pending','processing') AND created<?",
+                    (account_id, time.time() - 45)).fetchone()
                 c.execute(
                     "UPDATE account_commands SET status='failed',message='Substituído por novo clique' "
-                    "WHERE account_id=? AND action=? AND status='pending'",
-                    (account_id, body.action))
-                # Worker sem sinal de vida: reinicia o processo dele pelo
-                # supervisor, senão o comando fica pendente para sempre.
-                if time.time() - (row.get("updated") or 0) > 90:
+                    "WHERE account_id=? AND action IN ('connect','pair') AND status='pending'",
+                    (account_id,))
+                # Worker sem sinal de vida OU com pedido pendurado há mais de
+                # 45s (processo travado gerando): reinicia pelo supervisor,
+                # senão a tela fica em "Gerando…" para sempre.
+                if hung or time.time() - (row.get("updated") or 0) > 90:
                     c.execute(
                         "UPDATE service_accounts SET worker_epoch=worker_epoch+1 WHERE id=?",
                         (account_id,))
+                # Status claro na hora do clique (sem QR/código velho na tela),
+                # a menos que já esteja conectado.
+                if not (row["status"] == "connected"
+                        and time.time() - (row.get("updated") or 0) < 35):
+                    c.execute(
+                        "UPDATE service_accounts SET status='starting',qr='',pair_code='',"
+                        "detail=? WHERE id=?",
+                        ("Gerando o código de pareamento…" if body.action == "pair"
+                         else "Gerando o QR Code…", account_id))
             if body.action in ("connect", "pair") or not c.execute(
                     "SELECT 1 FROM account_commands WHERE account_id=? AND action=? AND status IN ('pending','processing') AND created>?",
                     (account_id, body.action, time.time() - 120)).fetchone():

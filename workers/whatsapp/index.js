@@ -16,10 +16,16 @@ let pendingQr=null,lastStartTry=0; // QR emitido antes do clique fica guardado, 
 const PAIR_TTL=160,QR_WINDOW=180000;
 const IDLE_DETAIL='Escolha como conectar: Gerar QR Code ou Conectar com código.';
 const data=process.env.WORKER_DATA||path.resolve(__dirname,'../../data/whatsapp');
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// Nenhuma chamada ao WhatsApp Web pode pendurar o robô para sempre.
+function withTimeout(promise,ms,label){return Promise.race([promise,sleep(ms).then(()=>{throw Error(label||'Tempo esgotado');})]);}
 fs.mkdirSync(data,{recursive:true});
 
 async function backend(route,body){if(CONNECTION_ID){const base='/internal/accounts/'+CONNECTION_ID;if(route==='/internal/connection')route=base+'/heartbeat';else if(route==='/internal/channels/whatsapp')route=base+'/config';else if(route.startsWith('/internal/commands/whatsapp'))route=route.replace('/internal/commands/whatsapp',base+'/commands');else if(route==='/internal/outbox/whatsapp')route=base+'/outbox';else if(route==='/internal/events')route=base+'/events';else if(route.startsWith('/internal/media-allowed/whatsapp?peer=')){const peer=decodeURIComponent(route.split('peer=')[1]);route='/internal/media-allowed/whatsapp?peer='+encodeURIComponent('conn:'+CONNECTION_ID+':'+peer);}}const r=await fetch(BASE+route,{method:body===undefined?'GET':'POST',headers:{...auth,'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(45000)});if(!r.ok)throw Error('Backend indisponível');return r.json();}
 async function heartbeat(){try{await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});}catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
+// Sinal de vida independente do controle: mesmo gerando QR/código (ou com o
+// WhatsApp Web lento), o painel sabe que o robô está vivo e em que passo está.
+setInterval(()=>{heartbeat();},5000);
 async function phoneOf(peer){if(/^\d{10,15}@c\.us$/.test(peer))return peer.split('@')[0];if(peer.endsWith('@lid')){const entry=await client.getPnLidEntry(peer);const p=typeof entry.phoneNumber==='string'?entry.phoneNumber:entry.phoneNumber?._serialized;const digits=String(p||'').split('@')[0].replace(/\D/g,'');return /^\d{10,15}$/.test(digits)?digits:null;}return null;}
 const pendingDir=path.join(data,'pending-events');fs.mkdirSync(pendingDir,{recursive:true});
 async function drainEvents(){for(const name of fs.readdirSync(pendingDir).filter(n=>n.endsWith('.json'))){const file=path.join(pendingDir,name);try{const event=JSON.parse(fs.readFileSync(file,'utf8'));await backend('/internal/events',event);fs.unlinkSync(file);}catch{break;}}}
@@ -467,20 +473,22 @@ async function requestPairCode(phone){
   const digits=String(phone||'').replace(/\D/g,'');
   if(!/^[1-9]\d{9,14}$/.test(digits))throw Error('Número inválido');
   mode='code';pair_phone=digits;qr='';qr_created=0;lastCode='';clearPair();
-  status='starting';detail='Gerando código de pareamento…';await heartbeat();
-  // WhatsApp Web pode ainda estar carregando: espera a função existir.
+  status='starting';detail='Abrindo o WhatsApp do robô…';await heartbeat();
+  // WhatsApp Web pode ainda estar carregando: espera a função existir,
+  // conferindo rápido (500ms) e avisando o painel do passo atual.
   let ready=false;
-  for(let i=0;i<20&&!ready;i++){try{ready=await client.page.evaluate(()=>Boolean(window.WPP?.conn&&(window.WPP.conn.startLinkDeviceCodeForPhoneNumber||window.WPP.conn.genLinkDeviceCodeForPhoneNumber)));}catch{}if(!ready)await new Promise(r=>setTimeout(r,1000));}
+  for(let i=0;i<30&&!ready;i++){try{ready=await withTimeout(client.page.evaluate(()=>Boolean(window.WPP?.conn&&(window.WPP.conn.startLinkDeviceCodeForPhoneNumber||window.WPP.conn.genLinkDeviceCodeForPhoneNumber))),4000);}catch{}if(!ready)await sleep(500);}
   if(!ready)throw Error('WhatsApp ainda carregando');
-  const raw=await client.page.evaluate(async p=>{
+  detail='Pedindo o código ao WhatsApp…';await heartbeat();
+  const raw=await withTimeout(client.page.evaluate(async p=>{
     window.__shelbyPairCode='';
     if(!window.__shelbyPairHooked){window.__shelbyPairHooked=true;window.WPP.on('conn.link_code_change',c=>{window.__shelbyPairCode=String(c||'');});}
     try{window.WPP.conn.cancelLinkDeviceCode?.();}catch{}
     const fn=window.WPP.conn.startLinkDeviceCodeForPhoneNumber||window.WPP.conn.genLinkDeviceCodeForPhoneNumber;
     const c=await fn(p,true);window.__shelbyPairCode=String(c||'');return window.__shelbyPairCode;
-  },digits);
+  },digits),20000,'WhatsApp demorou para gerar o código');
   let code=formatPairCode(raw);
-  for(let i=0;i<10&&!code;i++){await new Promise(r=>setTimeout(r,1000));await readPairCode();code=pair_code;}
+  for(let i=0;i<20&&!code;i++){await sleep(500);await readPairCode();code=pair_code;}
   if(!code)throw Error('Código indisponível');
   pair_code=code;pair_created=Date.now()/1000;status='code_required';
   detail='Digite o código no WhatsApp do número final '+digits.slice(-4)+'.';
@@ -504,7 +512,7 @@ async function captureQR(base64,ascii,attempt,urlCode){
   qr=png;qr_created=pendingQr.created;identity='';status='qr_required';detail='Escaneie o código com o celular.';await heartbeat();
 }
 async function readQR(){
-  let code;try{code=await client.getQrCode();}catch{return;}
+  let code;try{code=await withTimeout(client.getQrCode(),4000);}catch{return;}
   if(typeof code==='string')await captureQR(code,'',0,'');
   else if(code)await captureQR(code.base64Image||code.base64||code.qrcode,'',0,code.urlCode);
 }
@@ -520,10 +528,12 @@ async function start(){
   status='starting';detail='Preparando conexão segura…';await heartbeat();
   cleanStaleLock();
   const generation=++epoch;
-  client=await wpp.create({session:process.env.WA_SESSION||'shelby-play',waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
+  const creating=wpp.create({session:process.env.WA_SESSION||'shelby-play',waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
     catchQR:(...args)=>{captureQR(...args).catch(()=>{detail='Não foi possível preparar o QR Code.';});},
     statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
     puppeteerOptions:{userDataDir:path.join(data,'browser'),executablePath:process.env.CHROME_BIN||undefined,args:process.env.WA_DOCKER==='true'?['--no-sandbox','--disable-setuid-sandbox']:[]}});
+  try{client=await withTimeout(creating,75000,'WhatsApp demorou para abrir');}
+  catch(e){creating.then(async late=>{try{await late.close();}catch{}}).catch(()=>{});throw e;}
   client.onMessage(received);
   try{client.onParticipantsChanged(robotParticipants);}catch{}
   client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
@@ -588,8 +598,9 @@ async function control(){
           if(wantsQR&&!await authenticatedAccount()){
             if(pendingQr&&Date.now()/1000-pendingQr.created<40){qr=pendingQr.png;qr_created=pendingQr.created;}
             else{qr='';qr_created=0;lastCode='';
-              try{await client.page.evaluate(async()=>{await window.WPP?.conn?.refreshQR?.();});}catch{}
-              for(let i=0;i<8&&!qr;i++){await readQR();if(!qr)await new Promise(r=>setTimeout(r,1000));}
+              detail='Pedindo um QR Code novo ao WhatsApp…';await heartbeat();
+              try{await withTimeout(client.page.evaluate(async()=>{await window.WPP?.conn?.refreshQR?.();}),6000);}catch{}
+              for(let i=0;i<20&&!qr;i++){await readQR();if(!qr)await sleep(500);}
             }
           }
           await inspect();message=status==='connected'?'Conta já conectada.':mode==='idle'?'Status atualizado.':'Novo QR Code solicitado. Aguarde a atualização.';
@@ -603,6 +614,6 @@ async function control(){
   }catch(e){console.warn('Controle WhatsApp: '+e.message);}
   finally{busy=false;}
 }
-setInterval(control,3000);setInterval(poll,2000);control();
+setInterval(control,1500);setInterval(poll,2000);control();
 
 for(const signal of ['SIGTERM','SIGINT'])process.on(signal,async()=>{enabled=false;++epoch;try{if(client)await client.close();}finally{process.exit(0);}});
