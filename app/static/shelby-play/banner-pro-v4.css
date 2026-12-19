@@ -1,6 +1,7 @@
 /* SHELBY SYSTEMS — banner Opção 1: carrossel premium (Visão geral).
    Substitui o visual do .shelby-hero sem mexer em cards, menu ou cabeçalho. */
 body.is-dashboard .shelby-hero.banner-pro{
+  opacity:1!important;visibility:visible!important;
   position:relative;overflow:hidden;isolation:isolate;display:block!important;
   min-height:212px!important;padding:26px 24px 22px!important;margin-bottom:21px;
   border:1px solid rgba(66,217,242,.26);border-radius:24px;
