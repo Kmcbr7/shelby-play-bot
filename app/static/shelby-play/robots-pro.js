@@ -230,6 +230,9 @@
          <label class="rb-field">Número do robô (o conectado por QR/código)
            <input id="rb-cfg-bot" type="tel" inputmode="numeric" value="${esc(r.config.bot_number || '')}" placeholder="5562999998888">
            <small>É o que fica dentro dos grupos protegendo. Não é o de atendimento.</small></label>
+         <label class="rb-field">Admins autorizados (cliente do aluguel)
+           <textarea id="rb-cfg-admins" rows="3" placeholder="Nome do cliente - 5562999998888">${esc((r.config.authorized_admins || []).map((a) => (a.name ? a.name + ' - ' : '') + a.number).join('\n'))}</textarea>
+           <small>Um por linha: nome e número. Esse número usa os comandos de admin/dono no grupo dele, sem senha. Apagou a linha e salvou, revogou.</small></label>
          <button type="button" class="rb-save" data-rb="save-config">Salvar configuração</button>
          <p class="rb-hint">Salvou, já vale. Sem precisar reiniciar o robô.</p>
          <div class="rb-control-title">Controle do robô</div>
@@ -242,7 +245,7 @@
     return `<div class="rb-mi ${open.config ? 'open' : ''}" id="rb-sec-config">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="config" aria-expanded="${open.config}">
         <span class="rb-mi-ic">${ICONS.list}</span>
-        <span class="rb-mi-t"><b>Configurar robô</b><span>Nome do robô, nome do dono, prefixo e números</span></span>
+        <span class="rb-mi-t"><b>Configurar robô</b><span>Nome, dono, prefixo, números e admins autorizados</span></span>
         <span class="rb-chev">${ICONS.chev}</span></button>
       ${open.config ? `<div class="rb-mi-b">${body}</div>` : ''}
     </div>`;
@@ -594,6 +597,7 @@
         const result = await api('/api/robots/' + r.id + '/config', 'PUT', {
           name: $('#rb-cfg-name').value, prefix: $('#rb-cfg-prefix').value,
           owner_name: $('#rb-cfg-owner-name').value, owner_number: $('#rb-cfg-owner').value, bot_number: $('#rb-cfg-bot').value,
+          authorized_admins: $('#rb-cfg-admins').value.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => { const m = line.match(/^(.*?)[\s\-–—:]*([+()\d][\d\s()\-]*)$/); return m ? { name: m[1].trim(), number: m[2] } : { name: '', number: line }; }),
         });
         r.name = result.name; r.config = result.config;
         render();
