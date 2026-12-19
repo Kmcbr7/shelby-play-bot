@@ -103,12 +103,14 @@ function robotLog(level,message){
     catch{await sleep(3000);try{await backend('/internal/accounts/'+CONNECTION_ID+'/robot-log',{logs});}catch{}}
   }robotLogBusy=false;})();
 }
-async function heartbeat(){try{const r=await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});
+let lastHeartbeat=0;
+async function heartbeat(){lastHeartbeat=Date.now();try{const r=await backend('/internal/connection',{channel:'whatsapp',status,qr,qr_created,identity,detail,pair_code,pair_created});
   if(r&&r.ok===false&&status==='connected'){status='error';detail='Este número já está conectado em outro serviço (atendimento/marketing). Use um número exclusivo para o robô.';console.warn('Robô: número duplicado em outro serviço; conta desativada pelo backend.');}
 }catch{console.warn('Não foi possível atualizar o estado de conexão.');}}
 // Sinal de vida independente do controle: mesmo gerando QR/código (ou com o
 // WhatsApp Web lento), o painel sabe que o robô está vivo e em que passo está.
-setInterval(()=>{heartbeat();},5000);
+// Esperando QR/código ser aceito, avisa o painel a cada 2s; conectado, 5s.
+setInterval(()=>{if(Date.now()-lastHeartbeat>=(status==='connected'?5000:2000))heartbeat();},1000);
 async function phoneOf(peer){if(/^\d{10,15}@c\.us$/.test(peer))return peer.split('@')[0];if(peer.endsWith('@lid')){const entry=await client.getPnLidEntry(peer);const p=typeof entry.phoneNumber==='string'?entry.phoneNumber:entry.phoneNumber?._serialized;const digits=String(p||'').split('@')[0].replace(/\D/g,'');return /^\d{10,15}$/.test(digits)?digits:null;}return null;}
 const pendingDir=path.join(data,'pending-events');fs.mkdirSync(pendingDir,{recursive:true});
 async function drainEvents(){for(const name of fs.readdirSync(pendingDir).filter(n=>n.endsWith('.json'))){const file=path.join(pendingDir,name);try{const event=JSON.parse(fs.readFileSync(file,'utf8'));await backend('/internal/events',event);fs.unlinkSync(file);}catch{break;}}}
@@ -836,9 +838,12 @@ function accountNumber(wid){
 async function authenticatedAccount(){
   if(!client||!enabled)return '';
   try{
-    const state=client.page?await withTimeout(client.page.evaluate(()=>{const c=window.WPP?.conn;if(!c)return null;const wid=c.getMyUserWid?.()||c.getMyUserId?.();return {authenticated:c.isAuthenticated(),ready:c.isMainReady(),wid:wid?.toString()||''};}),4000,'autenticação').catch(()=>null):null;
+    const state=client.page?await withTimeout(client.page.evaluate(()=>{const c=window.WPP?.conn;if(!c)return null;const wid=c.getMyUserWid?.()||c.getMyUserId?.();return {authenticated:c.isAuthenticated(),ready:c.isMainReady(),wid:wid?.toString()||''};}),1500,'autenticação').catch(()=>null):null;
     if(state?.authenticated&&state.ready&&state.wid)return accountNumber(state.wid)||'Conta vinculada';
-    if(!await withTimeout(client.isAuthenticated(),4000,'autenticação').catch(()=>false)||!await withTimeout(client.isMainReady(),4000,'autenticação').catch(()=>false))return '';
+    const [authed,ready]=await Promise.all([
+      withTimeout(client.isAuthenticated(),1500,'autenticação').catch(()=>false),
+      withTimeout(client.isMainReady(),1500,'autenticação').catch(()=>false)]);
+    if(!authed||!ready)return '';
     const wid=await client.getWid();
     return accountNumber(wid)||(wid?'Conta vinculada':'');
   }catch{return '';}
@@ -915,22 +920,35 @@ async function start(){
   const generation=++epoch;
   const creating=wpp.create({session:SESSION_NAME,waitForLogin:false,headless:process.env.WA_HEADLESS!=='false',folderNameToken:data,logQR:false,disableWelcome:true,autoClose:0,whatsappVersion:'',
     catchQR:(...args)=>{captureQR(...args).catch(()=>{detail='Não foi possível preparar o QR Code.';});},
-    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
+    statusFind:s=>{if(generation!==epoch||!enabled)return;if(['isLogged','inChat'].includes(s)){if(!qr)status='starting';detail='Verificando a conta vinculada…';inspectSoon();}else if(['notLogged','qrReadFail'].includes(s)){identity='';if(mode==='qr'){status='qr_required';detail='Aguardando leitura do QR Code.';}else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(['browserClose','disconnectedMobile','desconnectedMobile','serverClose'].includes(s)){status='offline';qr='';identity='';detail='Conexão interrompida. Clique em gerar QR Code para reconectar.';}heartbeat();},
     puppeteerOptions:{userDataDir:path.join(data,'browser'),executablePath:process.env.CHROME_BIN||undefined,args:process.env.WA_DOCKER==='true'?['--no-sandbox','--disable-setuid-sandbox']:[]}});
   try{client=await withTimeout(creating,75000,'WhatsApp demorou para abrir');}
   catch(e){creating.then(async late=>{try{await late.close();}catch{}}).catch(()=>{});releaseProfileLock();throw e;}
   client.onMessage(received);
   try{if(typeof client.onAnyMessage==='function')client.onAnyMessage(received);}catch{}
   try{client.onParticipantsChanged(robotParticipants);}catch{}
-  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'&&!qr){status='starting';detail='Verificando autenticação da conta…';}else if(!qr){status='starting';}heartbeat();});
+  client.onStateChange(s=>{if(generation!==epoch||!enabled)return;if(['UNPAIRED','UNPAIRED_IDLE'].includes(s)){identity='';if(mode==='qr')status='qr_required';else if(mode==='idle'&&restoring()){status='starting';detail=RESTORE_DETAIL;}else if(mode==='idle'){status='unpaired';detail=IDLE_DETAIL;}}else if(s==='CONNECTED'){if(!qr){status='starting';detail='Verificando autenticação da conta…';}inspectSoon();}else if(!qr){status='starting';}heartbeat();});
   await inspect();
+}
+let inspecting=false,inspectAgain=false,inspectTimer=null;
+function inspectSoon(){
+  // WhatsApp avisou que logou/conectou: confere já, sem esperar o ciclo
+  // de controle, pro painel virar online em poucos segundos.
+  if(inspectTimer)return;
+  inspectTimer=setTimeout(()=>{inspectTimer=null;inspect().catch(()=>{});},250);
 }
 async function inspect(){
   if(!client||!enabled)return;
+  if(inspecting){inspectAgain=true;return;}
+  inspecting=true;
+  try{await inspectNow();}finally{inspecting=false;if(inspectAgain){inspectAgain=false;inspectSoon();}}
+}
+async function inspectNow(){
   const phone=await authenticatedAccount();
   if(phone){
     status='connected';qr='';qr_created=0;identity=phone;detail='Conta autenticada e disponível: '+phone;mode='idle';clearPair();restoreUntil=0;
     if(!wasConnected)robotLog('ok','Robô online agora. Pronto para responder nos grupos marcados.');
+    await heartbeat(); // painel vira online já; salvar a sessão vem depois
     if(!wasConnected||Date.now()-lastTokenSave>300000)await saveSessionToken();
     wasConnected=true;
   }else if(mode==='idle'&&restoring()){

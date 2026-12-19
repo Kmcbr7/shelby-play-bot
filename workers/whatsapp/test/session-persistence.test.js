@@ -115,3 +115,18 @@ test('trava de perfil velha (container anterior morto) não bloqueia a volta',as
     await h.api.closeClient();
   }finally{h.cleanup();}
 });
+
+test('WhatsApp avisou que logou: vira connected sozinho, sem esperar o ciclo',async()=>{
+  const h=harness();
+  try{
+    await h.api.start();
+    assert.equal(h.api.state().status,'starting');
+    // Dono digitou o código no celular: o WhatsApp avisa isLogged e o
+    // worker confere na hora (inspectSoon), sem ninguém apertar atualizar.
+    h.setAuth({authenticated:true,ready:true,wid:'5562000000009@c.us'});
+    h.options().statusFind('isLogged');
+    await new Promise(r=>setTimeout(r,600));
+    assert.equal(h.api.state().status,'connected');
+    assert.ok(h.reports.some(r=>r.status==='connected'));
+  }finally{h.cleanup();}
+});
