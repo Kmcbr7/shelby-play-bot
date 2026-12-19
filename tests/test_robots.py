@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'telegram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'telegram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -376,3 +376,31 @@ def test_lady_v2_catalog_create_and_upload_recognition():
         assert uploaded['name'] == 'Lady V2'
         assert uploaded['config']['profile'] == 'lady'
         assert uploaded['config']['prefix'] == '#'
+
+
+def test_uzumaki_v2_catalog_create_and_upload_recognition():
+    import io
+    import zipfile
+    with TestClient(app) as client:
+        h = admin(client)
+        catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
+        uzu = catalog['uzumaki']
+        assert uzu['name'] == 'Uzumaki V2' and uzu['channel'] == 'whatsapp'
+        assert uzu['prefix'] == '!'  # prefixo original (info/infobot.json)
+        assert 'Menulogos' in uzu['commands'] and 'tagall' in uzu['commands']
+        assert 'gerarcpf' not in uzu['commands'] and 'cassino' not in uzu['commands']
+        assert 'nuke' not in uzu['commands']
+        created = client.post('/api/robots', headers=h, json={'profile': 'uzumaki'}).json()
+        assert created['name'] == 'Uzumaki V2' and created['channel'] == 'whatsapp'
+        assert created['config']['profile'] == 'uzumaki' and created['config']['prefix'] == '!'
+        # Upload da base UZUMAKI-V2.zip é reconhecido como Uzumaki (não vira Akame/custom).
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as z:
+            z.writestr('UZUMAKI-V2/info/infobot.json', '{"prefix":"!","nomeBot":"UZUMAKI-V2"}')
+            z.writestr('UZUMAKI-V2/index.js', '// menubrincadeiras menupremium menufig antilink tagall')
+        uploaded = client.post('/api/robots/upload', headers=h,
+                               files={'file': ('UZUMAKI-V2.zip', buffer.getvalue(),
+                                               'application/zip')}).json()
+        assert uploaded['name'] == 'Uzumaki V2'
+        assert uploaded['config']['profile'] == 'uzumaki'
+        assert uploaded['config']['prefix'] == '!'

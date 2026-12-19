@@ -261,3 +261,39 @@ test('Lady antiga/custom: #menu responde o menu original dela, não o da Akame',
     assert.doesNotMatch(h.sent[0].text,/Menudono.*Menuvip|Robô de grupos Shelby/);
   }finally{h.cleanup();}
 });
+
+test('Uzumaki V2 responde menus originais com prefixo ! em balão único',async()=>{
+  const h=harness({...base,profile:'uzumaki',name:'Uzumaki V2',prefix:'!'});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Uzumaki V2/);
+    assert.match(h.sent[0].text,/!Menuadm/);
+    assert.doesNotMatch(h.sent[0].text,/gerarcpf|cassino|Shelby/i);
+    const admStart=h.sent.length;
+    await h.api.robotReceived(h.msg('!menuadm'));
+    assert.match(h.sent.slice(admStart).map(x=>x.text).join('\n'),/!antilink 1\/0/);
+    const logosStart=h.sent.length;
+    await h.api.robotReceived(h.msg('!menulogos'));
+    assert.match(h.sent.slice(logosStart).map(x=>x.text).join('\n'),/MENU-LOGOS/);
+    await h.api.robotReceived(h.msg('!fechagp'));
+    assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',true]);
+    await h.api.robotReceived(h.msg('!abrirgp'));
+    assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',false]);
+    await h.api.robotReceived(h.msg('!antilink 0'));
+    assert.match(h.sent.at(-1).text,/desativado/);
+    await h.api.robotReceived(h.msg('!ban 5562000000002'));
+    assert.equal(h.calls.at(-1)[0],'remove');
+  }finally{h.cleanup();}
+});
+
+test('Uzumaki antiga/custom: !menu responde o menu original dela, não o da Akame',async()=>{
+  const h=harness({...base,profile:'custom',name:'Uzumaki V2',source_name:'UZUMAKI-V2.zip',
+    prefix:'!',groups:['120363999999999999@g.us']});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent[0].text,/Uzumaki V2/);
+    assert.doesNotMatch(h.sent[0].text,/Menuvip|Robô de grupos Shelby/);
+  }finally{h.cleanup();}
+});
