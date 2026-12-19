@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'zapgram', 'telegram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'zapgram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -102,19 +102,22 @@ def test_robot_event_never_reaches_attendance():
             assert c.execute('SELECT count(*) FROM outbox').fetchone()[0] == 0
 
 
-def test_telegram_robot_requires_exclusive_token():
+def test_zapgram_robot_requires_exclusive_token_and_no_telegram_placeholder():
     with TestClient(app) as client:
         h = admin(client)
         assert client.post('/api/robots', headers=h,
-                           json={'profile': 'telegram', 'token': 'invalido'}).status_code == 422
+                           json={'profile': 'zapgram', 'token': 'invalido'}).status_code == 422
         token = '123456789:AAEexemploDeTokenParaTeste1234567890'
         created = client.post('/api/robots', headers=h,
-                              json={'profile': 'telegram', 'token': token})
+                              json={'profile': 'zapgram', 'token': token})
         assert created.status_code == 200
         assert token not in created.text
         # Mesmo token de novo: recusado, bot exclusivo para os grupos.
         assert client.post('/api/robots', headers=h,
-                           json={'profile': 'telegram', 'token': token}).status_code == 409
+                           json={'profile': 'zapgram', 'token': token}).status_code == 409
+        # Placeholder antigo saiu da lista: perfil 'telegram' não cria mais.
+        assert client.post('/api/robots', headers=h,
+                           json={'profile': 'telegram', 'token': token}).status_code == 422
         # Código de pareamento é só WhatsApp.
         rid = created.json()['id']
         assert client.post(f'/api/robots/{rid}/action', headers=h,

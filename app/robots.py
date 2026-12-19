@@ -62,9 +62,6 @@ CATALOG = [
     {"profile": "zapgram", "name": "ZapGram", "channel": "telegram", "prefix": "!",
      "description": "Encaminhador: pega as mensagens de um grupo/canal de origem no Telegram e envia para outros grupos do Telegram e do WhatsApp, com filtros, topo e rodapé.",
      "commands": ["menuEncaminhar", "encaminhar", "origem", "destinos", "ping"]},
-    {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram", "prefix": "/",
-     "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
-     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban"]},
 ]
 PROFILES = {item["profile"]: item for item in CATALOG}
 TOGGLES = ("antilink", "welcome", "antispam", "interactions")
@@ -259,7 +256,7 @@ def _public(c, row):
 
 
 class NewRobot(BaseModel):
-    profile: Literal["akame", "venom", "lady", "uzumaki", "zapgram", "telegram"]
+    profile: Literal["akame", "venom", "lady", "uzumaki", "zapgram"]
     name: str = Field(default="", max_length=80)
     token: str = Field(default="", max_length=200)
 
