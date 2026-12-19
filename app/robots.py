@@ -37,11 +37,11 @@ def upgrade(c):
             c.execute(f"ALTER TABLE robot_configs ADD COLUMN {name} {definition}")
 
 CATALOG = [
-    {"profile": "akame", "name": "Akame", "channel": "whatsapp",
-     "description": "Anti-link, boas-vindas e interações nos grupos.",
+    {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp",
+     "description": "Base completa: menu de admin e dono, anti-link e proteções, boas-vindas, brincadeiras, logos, downloads, pesquisas e IA.",
      "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
-    {"profile": "venom", "name": "Venom", "channel": "whatsapp",
-     "description": "Gerenciador completo de grupos, com comandos rápidos.",
+    {"profile": "venom", "name": "Venom Base V4", "channel": "whatsapp",
+     "description": "Base simples e rápida: figurinhas e mídia, comandos de grupo (ban, promover, marcar, abrir/fechar) e menu do dono.",
      "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
     {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram",
      "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
