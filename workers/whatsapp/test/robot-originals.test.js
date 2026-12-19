@@ -1,5 +1,5 @@
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
-function harness(robot){
+function harness(robot,opts={}){
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[];
   const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8')
     .replace(/setInterval\(control,\d+\);setInterval\(poll,2000\);control\(\);/,'')
@@ -13,10 +13,11 @@ function harness(robot){
   vm.runInNewContext(source,sandbox);
   const client={
     sendText:async(peer,text,opts)=>{sent.push({peer,text,opts});},
-    getGroupMembers:async()=>[
+    getGroupMembers:async()=>opts.members||[
       {id:{_serialized:'5562000000001@c.us'},isAdmin:true},
       {id:{_serialized:'5562000000002@c.us'}},
       {id:{_serialized:'5562000000003@c.us'}}],
+    getPnLidEntry:async lid=>({phoneNumber:{_serialized:(opts.lidPhones||{})[lid]+'@c.us'}}),
     deleteMessage:async(peer,id)=>{calls.push(['delete',peer,id]);},
     removeParticipant:async(peer,target)=>{calls.push(['remove',peer,target]);},
     addParticipant:async(peer,target)=>{calls.push(['add',peer,target]);},
@@ -295,5 +296,37 @@ test('Uzumaki antiga/custom: !menu responde o menu original dela, não o da Akam
     assert.equal(h.sent.length,1);
     assert.match(h.sent[0].text,/Uzumaki V2/);
     assert.doesNotMatch(h.sent[0].text,/Menuvip|Robô de grupos Shelby/);
+  }finally{h.cleanup();}
+});
+
+test('Dono/admin via LID: !antilink 1 da Uzumaki não é negado',async()=>{
+  // Produção: dono admin do grupo, número dele configurado no painel, mas o
+  // WhatsApp entrega o autor como LID e o robô respondia "só administradores".
+  const lidPhones={'111111111111111@lid':'5562000000001',
+    '222222222222222@lid':'5562000000002','333333333333333@lid':'5562000000003'};
+  const members=[
+    {id:{_serialized:'5562000000001@c.us'},isAdmin:true},
+    {id:{_serialized:'5562000000002@c.us'},isAdmin:true},
+    {id:{_serialized:'5562000000003@c.us'}}];
+  // Dono cadastrado sem o 9: mesmo assim reconhece.
+  const robot={...base,profile:'uzumaki',name:'Uzumaki V2',prefix:'!',
+    antilink:false,owner_number:'556200000001'};
+  const h=harness(robot,{members,lidPhones});
+  try{
+    const asLid=(lid,name)=>({author:lid,sender:{pushname:name,id:{_serialized:lid}}});
+    await h.api.robotReceived(h.msg('!antilink 1',asLid('111111111111111@lid','Dono')));
+    assert.match(h.sent.at(-1).text,/ativado/);
+    assert.doesNotMatch(h.sent.at(-1).text,/administradores/);
+    // Admin que não é o dono, também via LID.
+    await h.api.robotReceived(h.msg('!antilink 1',asLid('222222222222222@lid','Admin')));
+    assert.doesNotMatch(h.sent.at(-1).text,/só para administradores/);
+    // Membro comum via LID continua negado.
+    await h.api.robotReceived(h.msg('!antilink 1',asLid('333333333333333@lid','Membro')));
+    assert.match(h.sent.at(-1).text,/só para administradores/);
+    // Link do dono (LID) não é apagado pela proteção.
+    robot.antilink=true;
+    const before=h.calls.length;
+    await h.api.robotReceived(h.msg('olha https://exemplo.com',asLid('111111111111111@lid','Dono')));
+    assert.equal(h.calls.length,before);
   }finally{h.cleanup();}
 });

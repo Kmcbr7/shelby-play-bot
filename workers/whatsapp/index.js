@@ -306,8 +306,72 @@ async function robotDelete(peer,messageId){
   try{return await client.page.evaluate(async(chatId,msgId)=>{try{await window.WPP.chat.deleteMessage(chatId,msgId,true);return true;}catch{return false;}},peer,messageId);}catch{return false;}
 }
 async function robotMembers(peer){try{return await withTimeout(client.getGroupMembers(peer),4000,'membros')||[];}catch{return [];}}
-function memberId(m){return typeof m==='string'?m:m.id?._serialized||m.id||'';}
+function widString(v){
+  if(!v)return '';
+  if(typeof v==='string')return v;
+  if(v._serialized)return String(v._serialized);
+  if(v.user&&v.server)return String(v.user)+'@'+String(v.server);
+  if(v.id)return widString(v.id);
+  return '';
+}
+function identityIds(...values){
+  const out=[];
+  for(const value of values){
+    const id=widString(value).trim();
+    if(id&&!out.includes(id))out.push(id);
+  }
+  return out;
+}
+function memberId(m){return widString(m);}
+function memberIdentityIds(m){
+  if(!m||typeof m==='string')return identityIds(m);
+  return identityIds(m,m.id,m.lid,m.phoneNumber,m.pn,m.participant,m.participantAlt,m.author,m.authorAlt);
+}
 async function robotAdmins(peer){return (await robotMembers(peer)).filter(m=>m.isAdmin||m.isSuperAdmin).map(memberId).filter(Boolean);}
+// WhatsApp novo identifica quem manda no grupo pelo LID (…@lid), não pelo
+// telefone. Sem resolver LID -> telefone, o dono configurado no painel e o
+// admin do grupo não casam com a lista de membros e o robô nega o comando.
+const lidPhoneCache=new Map();
+async function resolveIdentityIds(ids){
+  const out=identityIds(...(ids||[]));
+  for(const id of [...out]){
+    if(!/@lid$/i.test(id))continue;
+    let phone=lidPhoneCache.get(id);
+    if(!phone){
+      try{phone=await withTimeout(phoneOf(id),2500,'telefone do LID');}catch{phone=null;}
+      if(phone)lidPhoneCache.set(id,phone);
+    }
+    if(phone&&!out.includes(phone+'@c.us'))out.push(phone+'@c.us');
+  }
+  return out;
+}
+function messageIdentityIds(message,sender){
+  return identityIds(sender,message?.author,message?.authorAlt,message?.participant,
+    message?.participantAlt,message?.sender?.id,message?.senderAlt,
+    message?.id?.participant,message?.id?.participantAlt);
+}
+async function robotSenderIdentity(message,sender){
+  const identity={ids:messageIdentityIds(message,sender),owner:false,resolved:false};
+  identity.owner=identity.ids.some(id=>isRobotOwner(id));
+  return identity;
+}
+async function resolveRobotIdentity(identity){
+  if(identity.resolved)return identity;
+  identity.ids=await resolveIdentityIds(identity.ids);
+  identity.owner=identity.ids.some(id=>isRobotOwner(id));
+  identity.resolved=true;
+  return identity;
+}
+async function robotIsAdmin(peer,identity){
+  const admins=(await robotMembers(peer)).filter(m=>m.isAdmin||m.isSuperAdmin);
+  const adminIds=identityIds(...admins.flatMap(memberIdentityIds));
+  if(identity.ids.some(id=>adminIds.includes(id)))return true;
+  const [mine,theirs]=await Promise.all([resolveIdentityIds(identity.ids),resolveIdentityIds(adminIds)]);
+  identity.ids=mine;identity.resolved=true;
+  identity.owner=mine.some(id=>isRobotOwner(id));
+  if(mine.some(id=>theirs.includes(id)))return true;
+  return mine.some(id=>theirs.some(other=>samePhone(id,other)));
+}
 async function robotSave(patch){
   if(patch.settings)robot.settings={...(robot.settings||{}),...patch.settings};
   try{const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);if(r.config)robot={...robot,...r.config,groups:robot.groups};}catch{}
@@ -349,7 +413,29 @@ function parseRobotCommand(text){
   }
   return null;
 }
-function isRobotOwner(sender){return Boolean(robot&&robot.owner_number)&&String(sender).replace(/\D/g,'')===String(robot.owner_number).replace(/\D/g,'');}
+function phoneVariants(value){
+  const raw=String(value||'');
+  if(/@lid$/i.test(raw))return new Set();
+  const digits=raw.split('@')[0].replace(/\D/g,'');
+  const out=new Set();
+  if(!digits)return out;
+  const add=d=>{if(d)out.add(d);};
+  add(digits);
+  // Com/sem código do país e com/sem o 9 do celular brasileiro: o dono pode
+  // ter cadastrado o número em qualquer um desses formatos no painel.
+  const local=digits.startsWith('55')&&(digits.length===12||digits.length===13)?digits.slice(2):digits;
+  add(local);add('55'+local);
+  if(local.length===11&&local[2]==='9'){const sem9=local.slice(0,2)+local.slice(3);add(sem9);add('55'+sem9);}
+  if(local.length===10){const com9=local.slice(0,2)+'9'+local.slice(2);add(com9);add('55'+com9);}
+  return out;
+}
+function samePhone(a,b){
+  const va=phoneVariants(a);
+  if(!va.size)return false;
+  for(const v of phoneVariants(b))if(va.has(v))return true;
+  return false;
+}
+function isRobotOwner(sender){return Boolean(robot&&robot.owner_number)&&samePhone(sender,robot.owner_number);}
 function robotTarget(message,argText){
   const quoted=message.quotedMsgObj||message.quotedMsg||{};
   const mentioned=message.mentionedJidList?.[0]||message.mentionedJid?.[0];
@@ -421,10 +507,14 @@ const AKAME_ANTI={antiimg:'image',antivideo:'video',antiaudio:'audio',antisticke
   multiprefixo:'',antilinkgp:'linkgp',antilinkhard:'linkhard',antilinkeasy:'linkeasy'};
 async function robotCommand(message,peer,sender,parsed){
   const {cmd,arg,text}=parsed,prefix=robotPrefix(),profile=robotProfile();
-  const owner=isRobotOwner(sender);
+  const identity=await robotSenderIdentity(message,sender);
+  let owner=identity.owner;
   const settings=robot.settings||{};
   // Venom privado: só o dono usa comandos.
-  if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico')return true;
+  if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico'){
+    await resolveRobotIdentity(identity);owner=identity.owner;
+    if(!owner)return true;
+  }
   // ----- Menus originais (antes de consultar admins: menu não pode travar
   // esperando a lista de membros do WhatsApp) -----
   if(profile==='akame'){
@@ -449,8 +539,12 @@ async function robotCommand(message,peer,sender,parsed){
     if(cmd==='menu'){await robotSay(peer,'🤖 *'+(robot.name||'Robô de grupos')+'*\n\n'+prefix+'menu — este menu\n'+prefix+'ping — testar o robô\n'+prefix+'ban — remover (responda a mensagem)\n'+prefix+'marcar — marcar todos');return true;}
   }
   if(cmd==='ping'){await robotSay(peer,profile==='akame'?'🏓 Pong!':'🏓 Pong! Robô online.');return true;}
+  // Autor pode vir como LID: resolve pro telefone antes de conferir
+  // dono/admin, senão !antilink do próprio dono é negado.
+  if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
   const admins=await robotAdmins(peer);
-  const isAdmin=owner||admins.includes(sender);
+  const isAdmin=owner||await robotIsAdmin(peer,identity);
+  owner=identity.owner;
   const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
   const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
   if(cmd==='calcular'){
@@ -699,7 +793,7 @@ async function robotReceived(message){
   const peer=normalizeGroupPeer(message.from);
   if(message.fromMe)return;
   if(markProcessed(message))return;
-  const sender=message.author||message.sender?.id?._serialized||'';
+  const sender=widString(message.author)||widString(message.sender?.id)||widString(message.participant)||'';
   const {text}=messageText(message);
   const clean=(text||'').trim();
   // Comando chegou mas a config local pode estar velha (grupo marcado agora,
@@ -722,10 +816,14 @@ async function robotReceived(message){
     return;
   }
   const settings=robot.settings||{};
-  const owner=isRobotOwner(sender);
+  const identity=await robotSenderIdentity(message,sender);
+  let owner=identity.owner;
   // Mutados (Akame .mute): apaga a mensagem.
   const muted=String(settings['mute_'+peer.replace(/\D/g,'').slice(0,30)]||'').split(',').filter(Boolean);
-  if(muted.includes(String(sender).replace(/\D/g,''))&&!owner){
+  if(muted.length&&!owner&&identity.ids.some(id=>/@lid$/i.test(id))){
+    await resolveRobotIdentity(identity);owner=identity.owner;
+  }
+  if(muted.some(num=>identity.ids.some(id=>samePhone(id,num)))&&!owner){
     const id=typeof message.id==='string'?message.id:message.id?._serialized;
     if(id)await robotDelete(peer,id);
     return;
@@ -741,8 +839,8 @@ async function robotReceived(message){
     }
   }
   if(parsed){const label=(robotPrefix()||'')+parsed.cmd;console.log('Robô: comando '+parsed.cmd+' recebido (perfil '+robotProfile()+').');robotLog('cmd','Comando recebido no grupo: '+label);robotLastSendOk=true;if(await robotCommand(message,peer,sender,parsed)){if(robotLastSendOk)robotLog('ok','Comando respondido: '+label);else robotLog('error','Comando NÃO entregue no grupo: '+label);return;}console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');robotLog('warn','Comando sem resposta: '+label+' (não existe nesta base ou depende de API externa).');}
-  const admins=await robotAdmins(peer);
-  const exempt=owner||admins.includes(sender);
+  if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
+  const exempt=owner||await robotIsAdmin(peer,identity);
   if(exempt)return;
   const id=typeof message.id==='string'?message.id:message.id?._serialized;
   // Proteções anti-mídia da Akame/Lady (.antiimg 1 / #antiimg 1 etc.)
