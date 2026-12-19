@@ -169,8 +169,8 @@
            <input id="rb-cfg-name" maxlength="80" value="${esc(r.name)}">
            <small>Como ele se apresenta no grupo.</small></label>
          <label class="rb-field">Prefixo dos comandos
-           <input id="rb-cfg-prefix" maxlength="3" value="${esc(r.config.prefix || '!')}">
-           <small>O sinal antes de cada comando, ex.: ${esc(r.config.prefix || '!')}menu · ${esc(r.config.prefix || '!')}ban. Trocou aqui, muda no grupo na hora.</small></label>
+           <input id="rb-cfg-prefix" maxlength="3" value="${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : '!'))}">
+           <small>O sinal antes de cada comando, ex.: ${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : '!'))}menu · ${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : '!'))}ban. Trocou aqui, muda no grupo na hora.</small></label>
          <label class="rb-field">Número do dono (quem manda no robô)
            <input id="rb-cfg-owner" type="tel" inputmode="numeric" value="${esc(r.config.owner_number || '')}" placeholder="5562999998888">
            <small>Esse número usa todos os comandos e nunca tem link apagado.</small></label>
@@ -249,7 +249,7 @@
 
   function commandsSection() {
     const r = selected();
-    const prefix = r ? (r.config.prefix || (r.channel === 'telegram' ? '/' : '!')) : '!';
+    const prefix = r ? (r.config.prefix || (r.channel === 'telegram' ? '/' : r.config.profile === 'akame' ? '.' : '!')) : '!';
     const commands = (r && r.config.commands && r.config.commands.length)
       ? r.config.commands
       : ['menu', 'regras', 'ping', 'antilink on/off', 'boasvindas on/off', 'abrir', 'fechar', 'ban', ...(r && r.channel === 'telegram' ? [] : ['marcar'])];
