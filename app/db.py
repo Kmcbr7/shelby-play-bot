@@ -70,6 +70,15 @@ def init_db():
         seg_upgrade(c)
         from .tutorials import SCHEMA as TUTORIAL_SCHEMA
         c.executescript(TUTORIAL_SCHEMA)
+        from .robots import SCHEMA as ROBOT_SCHEMA, upgrade as robot_upgrade
+        c.executescript(ROBOT_SCHEMA)
+        robot_upgrade(c)
+        _account_columns={r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}
+        for _col,_definition in [("pair_code","TEXT DEFAULT ''"),("pair_created","REAL DEFAULT 0")]:
+            if _col not in _account_columns:
+                c.execute(f"ALTER TABLE service_accounts ADD COLUMN {_col} {_definition}")
+        if "phone" not in {r["name"] for r in c.execute("PRAGMA table_info(account_commands)")}:
+            c.execute("ALTER TABLE account_commands ADD COLUMN phone TEXT DEFAULT ''")
         if "worker_epoch" not in {r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}:c.execute("ALTER TABLE service_accounts ADD COLUMN worker_epoch INTEGER DEFAULT 0")
         _runs={r["name"] for r in c.execute("PRAGMA table_info(campaign_runs)")}
         for _col in ("humanize","warmup","optout_guard","repeat_days","cycles"):
