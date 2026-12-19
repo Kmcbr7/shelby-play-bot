@@ -207,7 +207,7 @@ def register(app,admin,worker):
   with db() as c:
    c.execute('BEGIN IMMEDIATE');r=account(c,id)
    if not r['enabled']:return []
-   rows=c.execute('SELECT * FROM outbox WHERE connection_id=? AND (?=1 OR kind="marketing_service") AND status IN ("pending","leased") AND available<=? ORDER BY id LIMIT 10',(id,int(r['attendance']),time.time())).fetchall()
+   rows=c.execute('SELECT * FROM outbox WHERE connection_id=? AND (?=1 OR kind IN ("marketing_service","zapgram")) AND status IN ("pending","leased") AND available<=? ORDER BY id LIMIT 10',(id,int(r['attendance']),time.time())).fetchall()
    for row in rows:c.execute('UPDATE outbox SET status="leased",available=? WHERE id=?',(time.time()+60,row['id']))
    return [{'id':x['id'],'peer':x['peer'],'payload':json.loads(x['payload'])} for x in rows]
  @internal.post('/{id}/events')

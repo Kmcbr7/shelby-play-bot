@@ -59,6 +59,9 @@ CATALOG = [
     {"profile": "uzumaki", "name": "Uzumaki V2", "channel": "whatsapp", "prefix": "!",
      "description": "Base completa de grupos: menu de admin, dono, premium, anime e logos, anti-link e proteções, boas-vindas, brincadeiras, figurinhas e downloads.",
      "commands": UZUMAKI_COMMANDS},
+    {"profile": "zapgram", "name": "ZapGram", "channel": "telegram", "prefix": "!",
+     "description": "Encaminhador: pega as mensagens de um grupo/canal de origem no Telegram e envia para outros grupos do Telegram e do WhatsApp, com filtros, topo e rodapé.",
+     "commands": ["menuEncaminhar", "encaminhar", "origem", "destinos", "ping"]},
     {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram", "prefix": "/",
      "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
      "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban"]},
@@ -86,10 +89,12 @@ def infer_profile(profile, name="", source_name="", description="", commands=Non
     """Robô antigo/upload pode estar salvo como 'custom' mesmo sendo a base
     Akame/Venom; sem reconhecer, o worker responde o menu genérico e ignora
     o prefixo original (.menu da Akame não respondia)."""
-    if profile in ("akame", "venom", "lady", "uzumaki", "telegram"):
+    if profile in ("akame", "venom", "lady", "uzumaki", "zapgram", "telegram"):
         return profile
     haystack = " ".join(str(x or "") for x in (name, source_name, description)).lower()
     cmds = {str(c).lower() for c in (commands or [])}
+    if "zapgram" in haystack or "menuencaminhar" in cmds:
+        return "zapgram"
     if "uzumaki" in haystack or {"menubrincadeiras", "menupremium", "menufig"} & cmds:
         return "uzumaki"
     if "lady" in haystack or {"menuanime", "tagall", "abrirgp", "fechagp"} & cmds:
@@ -254,7 +259,7 @@ def _public(c, row):
 
 
 class NewRobot(BaseModel):
-    profile: Literal["akame", "venom", "lady", "uzumaki", "telegram"]
+    profile: Literal["akame", "venom", "lady", "uzumaki", "zapgram", "telegram"]
     name: str = Field(default="", max_length=80)
     token: str = Field(default="", max_length=200)
 
@@ -274,10 +279,40 @@ class RobotConfig(BaseModel):
     prefix: str | None = Field(default=None, max_length=3)
     owner_number: str | None = Field(default=None, max_length=20)
     bot_number: str | None = Field(default=None, max_length=20)
+    zapgram: dict | None = None
 
 
 class RobotGroups(BaseModel):
     peers: list[str] = Field(default_factory=list, max_length=2000)
+
+def clean_zapgram(c, raw):
+    """Configuração do encaminhador ZapGram, validada no servidor."""
+    raw = raw if isinstance(raw, dict) else {}
+    def tg(value):
+        value = str(value or "").strip()
+        return value if re.fullmatch(r"-\d{5,20}", value) else ""
+    def words(value):
+        if isinstance(value, str):
+            value = re.split(r"[,\n;]", value)
+        return [str(x).strip()[:60] for x in (value or []) if str(x).strip()][:30]
+    wa_id = int(raw.get("whatsapp_account_id") or 0)
+    if wa_id and not c.execute(
+            "SELECT 1 FROM service_accounts WHERE id=? AND channel='whatsapp' AND purpose='robots'",
+            (wa_id,)).fetchone():
+        raise HTTPException(422, "Escolha um robô de WhatsApp da lista para enviar aos grupos.")
+    return {
+        "source": tg(raw.get("source")),
+        "telegram_dests": list(dict.fromkeys(filter(None, (tg(x) for x in raw.get("telegram_dests") or []))))[:50],
+        "whatsapp_account_id": wa_id,
+        "whatsapp_dests": list(dict.fromkeys(
+            normalize_group_peer(x) for x in (raw.get("whatsapp_dests") or [])
+            if re.fullmatch(r"\d{5,30}(?:-\d+)?@g\.us", normalize_group_peer(x))))[:50],
+        "keywords": words(raw.get("keywords")),
+        "block_keywords": words(raw.get("block_keywords")),
+        "block_links": bool(raw.get("block_links")),
+        "header": str(raw.get("header") or "")[:500],
+        "footer": str(raw.get("footer") or "")[:500],
+    }
 
 
 def register(app, admin, worker):
@@ -421,6 +456,12 @@ def register(app, admin, worker):
                     if digits and not re.fullmatch(r"[1-9]\d{9,14}", digits):
                         raise HTTPException(422, f"Digite o {label} com DDI e DDD. Ex.: 5562999998888")
                     current[field] = digits
+            if body.zapgram is not None:
+                if current["profile"] != "zapgram":
+                    raise HTTPException(409, "Encaminhamento é só do robô ZapGram")
+                settings = dict(current.get("settings") or {})
+                settings["zapgram"] = clean_zapgram(c, body.zapgram)
+                current["settings"] = settings
             if body.name is not None:
                 name = body.name.strip()
                 if not name:
@@ -428,15 +469,16 @@ def register(app, admin, worker):
                 c.execute("UPDATE service_accounts SET name=? WHERE id=?", (name, account_id))
             c.execute(
                 "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,"
-                "prefix,owner_number,bot_number,state,description,source_name,updated) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "prefix,owner_number,bot_number,state,description,source_name,settings,updated) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
                 "antispam=excluded.antispam,interactions=excluded.interactions,prefix=excluded.prefix,"
-                "owner_number=excluded.owner_number,bot_number=excluded.bot_number,updated=excluded.updated",
+                "owner_number=excluded.owner_number,bot_number=excluded.bot_number,settings=excluded.settings,updated=excluded.updated",
                 (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
                  int(current["antispam"]), int(current["interactions"]), current["prefix"],
                  current["owner_number"], current["bot_number"], current["state"],
-                 current["description"], current["source_name"], time.time()))
+                 current["description"], current["source_name"],
+                 json.dumps(current.get("settings") or {}), time.time()))
             log_robot(c, account_id, "Configuração salva pelo dono (nome/prefixo/interruptores). Já vale no grupo.", "ok")
             audit(c, str(session["admin_id"]), "robot_config", account_id)
             return {"ok": True, "name": body.name.strip() if body.name else row["name"],
@@ -614,6 +656,30 @@ def register(app, admin, worker):
             audit(c, str(session["admin_id"]), "robot_group_lookup", account_id)
             return {"ok": True}
 
+    @internal.post("/{account_id}/zapgram-forward")
+    def zapgram_forward(account_id: int, body: dict):
+        """ZapGram: enfileira a mensagem nos grupos de WhatsApp escolhidos,
+        usando o número do robô de WhatsApp selecionado no painel."""
+        with db() as c:
+            _robot(c, account_id)
+            current = config_of(c, account_id)
+            cfg = clean_zapgram(c, (current.get("settings") or {}).get("zapgram") or {})
+            text = str(body.get("text") or "")[:4000]
+            if current["profile"] != "zapgram" or current["state"] != "running" or not text:
+                return {"ok": True, "queued": 0}
+            queued = 0
+            if cfg["whatsapp_account_id"]:
+                for peer in cfg["whatsapp_dests"]:
+                    c.execute(
+                        "INSERT INTO outbox(channel,peer,payload,status,available,created,connection_id,kind) "
+                        "VALUES('whatsapp',?,?,'pending',0,?,?,'zapgram')",
+                        (peer, json.dumps({"text": text, "options": []}, ensure_ascii=False),
+                         time.time(), cfg["whatsapp_account_id"]))
+                    queued += 1
+            if queued:
+                log_robot(c, account_id, f"ZapGram: mensagem encaminhada para {queued} grupo(s) do WhatsApp.", "ok")
+            return {"ok": True, "queued": queued}
+
     @internal.post("/{account_id}/robot-config")
     def worker_config(account_id: int, body: dict):
         """Comandos no grupo (!antilink on/off) salvam aqui e o painel reflete."""
@@ -628,7 +694,7 @@ def register(app, admin, worker):
             if isinstance(body.get("settings"), dict):
                 merged = dict(current.get("settings") or {})
                 for key, value in list(body["settings"].items())[:80]:
-                    if re.fullmatch(r"[a-z0-9_]{1,40}", str(key)):
+                    if key != "zapgram" and re.fullmatch(r"[a-z0-9_]{1,40}", str(key)):
                         merged[key] = value if isinstance(value, (bool, int, str)) else bool(value)
                 current["settings"] = merged
             c.execute(

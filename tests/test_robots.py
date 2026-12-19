@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'telegram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'zapgram', 'telegram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -404,3 +404,36 @@ def test_uzumaki_v2_catalog_create_and_upload_recognition():
         assert uploaded['name'] == 'Uzumaki V2'
         assert uploaded['config']['profile'] == 'uzumaki'
         assert uploaded['config']['prefix'] == '!'
+
+
+def test_zapgram_forwarder_config_and_whatsapp_queue():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        token = '123456789:' + 'B' * 35
+        zap = client.post('/api/robots', headers=h, json={'profile': 'zapgram', 'token': token}).json()
+        assert zap['name'] == 'ZapGram' and zap['channel'] == 'telegram'
+        assert zap['config']['prefix'] == '!'
+        wa = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        saved = client.put(f"/api/robots/{zap['id']}/config", headers=h, json={'zapgram': {
+            'source': '-1001111111111', 'telegram_dests': ['-1002222222222', 'lixo'],
+            'whatsapp_account_id': wa['id'],
+            'whatsapp_dests': ['120363000000000001@g.us', 'invalido'],
+            'keywords': 'novidade, promoção', 'block_keywords': ['teste'],
+            'block_links': True, 'header': 'Topo', 'footer': 'Rodapé'}})
+        assert saved.status_code == 200, saved.text
+        cfg = saved.json()['config']['settings']['zapgram']
+        assert cfg['telegram_dests'] == ['-1002222222222']
+        assert cfg['whatsapp_dests'] == ['120363000000000001@g.us']
+        assert cfg['keywords'] == ['novidade', 'promoção'] and cfg['header'] == 'Topo'
+        # Worker do Telegram enfileira pro WhatsApp do robô escolhido.
+        result = client.post(f"/internal/accounts/{zap['id']}/zapgram-forward",
+                             headers=worker, json={'text': 'Mensagem encaminhada'}).json()
+        assert result == {'ok': True, 'queued': 1}
+        rows = client.get(f"/internal/accounts/{wa['id']}/outbox", headers=worker).json()
+        assert len(rows) == 1 and rows[0]['peer'] == '120363000000000001@g.us'
+        assert rows[0]['payload']['text'] == 'Mensagem encaminhada'
+        # Conta de WhatsApp inválida é recusada.
+        bad = client.put(f"/api/robots/{zap['id']}/config", headers=h,
+                         json={'zapgram': {'whatsapp_account_id': zap['id']}})
+        assert bad.status_code == 422

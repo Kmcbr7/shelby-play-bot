@@ -3,6 +3,7 @@ import json
 import hashlib
 import logging
 import os
+import re
 import time
 from pathlib import Path
 import httpx
@@ -172,6 +173,60 @@ def main():
             except Exception:
                 telegram('sendMessage',{'chat_id':peer,'text':'🛡️ Links não são permitidos neste grupo. Para apagar, o bot precisa ser administrador.'})
 
+
+    def zapgram_message(config,message,sender):
+        """ZapGram genérico: origem Telegram -> destinos Telegram/WhatsApp.
+        Filtros, topo e rodapé vêm do painel. Sem conteúdo embutido."""
+        robot=config.get('robot') or {}
+        cfg=(robot.get('settings') or {}).get('zapgram') or {}
+        chat=message.get('chat',{})
+        peer=str(chat.get('id',''))
+        text=(message.get('text') or message.get('caption') or '').strip()
+        prefix=robot.get('prefix') or '!'
+        low=text.lower()
+        if low.startswith(prefix.lower()) and low[len(prefix):].split('@')[0].split()[0:1] in (['menuencaminhar'],['menu'],['encaminhar']):
+            telegram('sendMessage',{'chat_id':peer,'text':'🔁 ZapGram — encaminhador\n\nOrigem: '+('configurada ✅' if cfg.get('source') else 'não configurada')+'\nDestinos Telegram: '+str(len(cfg.get('telegram_dests') or []))+'\nDestinos WhatsApp: '+str(len(cfg.get('whatsapp_dests') or []))+'\n\nConfigure origem, destinos, filtros, topo e rodapé no painel Shelby › Robôs de grupos › ZapGram.'})
+            return
+        if robot.get('state') not in (None,'','running'):
+            return
+        if not cfg.get('source') or peer!=str(cfg['source']):
+            return
+        if sender.get('is_bot'):
+            return
+        keywords=[str(k).lower() for k in cfg.get('keywords') or [] if str(k).strip()]
+        if keywords and not any(k in low for k in keywords):
+            return
+        if any(str(k).lower() in low for k in cfg.get('block_keywords') or [] if str(k).strip()):
+            robot_log('warn','ZapGram: mensagem da origem barrada pelo filtro de palavras.')
+            return
+        body=text
+        if cfg.get('block_links'):
+            body=re.sub(r'https?://\S+|www\.\S+|t\.me/\S+|wa\.me/\S+','',body).strip()
+        parts=[str(cfg.get('header') or '').strip(),body,str(cfg.get('footer') or '').strip()]
+        out='\n\n'.join(x for x in parts if x)[:4000]
+        photo=(message.get('photo') or [{}])[-1].get('file_id') if message.get('photo') else ''
+        sent=0
+        for dest in cfg.get('telegram_dests') or []:
+            if str(dest)==peer:
+                continue
+            try:
+                if photo:
+                    telegram('sendPhoto',{'chat_id':str(dest),'photo':photo,'caption':out[:1024]})
+                elif out:
+                    telegram('sendMessage',{'chat_id':str(dest),'text':out})
+                else:
+                    continue
+                sent+=1
+            except Exception:
+                robot_log('error','ZapGram: um destino do Telegram recusou a mensagem. Confira se o bot é admin lá.')
+        if sent:
+            robot_log('ok','ZapGram: mensagem encaminhada para '+str(sent)+' grupo(s) do Telegram.')
+        if out and cfg.get('whatsapp_dests'):
+            try:
+                backend('/internal/accounts/'+str(CONNECTION_ID)+'/zapgram-forward',{'text':out})
+            except Exception:
+                robot_log('error','ZapGram: não consegui enfileirar para o WhatsApp agora.')
+
     current_token=''
     ready=False
     bot_identity=''
@@ -266,7 +321,11 @@ def main():
                     try:sync_group(str(group_chat['id']))
                     except Exception:logging.warning('Grupo Telegram indisponível para verificação.')
                 if CONNECTION_ID and config.get('purpose')=='robots':
-                    if message.get('chat',{}).get('type') in ('group','supergroup') and not sender.get('is_bot'):
+                    if (config.get('robot') or {}).get('profile')=='zapgram':
+                        if message.get('chat',{}).get('type') in ('group','supergroup','channel'):
+                            try:zapgram_message(config,message,sender)
+                            except Exception:logging.warning('ZapGram: falha ao encaminhar mensagem.')
+                    elif message.get('chat',{}).get('type') in ('group','supergroup') and not sender.get('is_bot'):
                         try:robot_group_message(config,message,sender)
                         except Exception:logging.warning('Robô de grupos Telegram: falha ao tratar mensagem.')
                     offset=update['update_id']+1
