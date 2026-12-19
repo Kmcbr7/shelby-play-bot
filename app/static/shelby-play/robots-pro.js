@@ -169,15 +169,20 @@
         ${chanBadge(robot.channel)} <span class="rb-chan ${robot.status === 'connected' ? 'wa' : 'tg'}"><i></i>${esc(STATUS[robot.status] || robot.status)}</span></span>
         <span class="rb-pick"></span></button>`);
     });
-    // Perfis ainda não criados (ou todos, no modo adicionar): tocar cria e seleciona.
+    // Perfis ainda não criados (ou todos, no modo adicionar). Com um robô
+    // de WhatsApp selecionado, tocar num perfil de WhatsApp TROCA o robô
+    // no mesmo número, sem desconectar: mesma sessão e mesmos grupos.
+    // No modo adicionar, tocar cria outro robô (outro número).
     data.catalog.forEach((item) => {
       const exists = data.robots.some((robot) => robot.config.profile === item.profile);
       if (exists && !addMode) return;
-      items.push(`<button type="button" class="rb-bot" data-rb="create" data-profile="${esc(item.profile)}">
+      const canSwitch = !addMode && r && r.channel === 'whatsapp'
+        && item.channel === 'whatsapp' && r.config.profile !== item.profile;
+      items.push(`<button type="button" class="rb-bot" data-rb="${canSwitch ? 'switch' : 'create'}" data-profile="${esc(item.profile)}">
         ${avatarOf(item.profile, item.name)}
         <span class="rb-info"><b>${esc(item.name)}${exists ? ' (outro)' : ''}</b>
         <span class="rb-ds">${esc(item.description)}</span>
-        ${chanBadge(item.channel)}</span>
+        ${chanBadge(item.channel)}${canSwitch ? ' <span class="rb-chan wa"><i></i>Trocar neste número · sem desconectar</span>' : ''}</span>
         <span class="rb-pick"></span></button>`);
     });
     return `<div class="rb-mi ${open.bots ? 'open' : ''}" id="rb-sec-bots">
@@ -187,7 +192,7 @@
         <span class="rb-chev">${ICONS.chev}</span></button>
       ${open.bots ? `<div class="rb-mi-b">${items.join('')}
         <button type="button" class="rb-add ${addMode ? 'on' : ''}" data-rb="add-mode">＋ Adicionar outro robô</button>
-        <p class="rb-hint">Robô novo entra aqui quando você mandar o arquivo.<br><b>O sistema identifica e monta a configuração dele.</b></p>
+        <p class="rb-hint">Tocar num robô de WhatsApp troca ele <b>no mesmo número, sem desconectar</b> e sem perder os grupos marcados. Pra outro número, usa <b>Adicionar outro robô</b>.<br>Robô novo entra aqui quando você mandar o arquivo. <b>O sistema identifica e monta a configuração dele.</b></p>
       </div>` : ''}
     </div>`;
   }
@@ -531,6 +536,20 @@
     });
   }
 
+  async function switchRobot(profile) {
+    const r = selected();
+    const item = data.catalog.find((c) => c.profile === profile);
+    if (!r || !item) return;
+    const fields = [{ name: 'name', label: 'Nome do robô', value: item.name, required: true },
+      { type: 'note', label: 'Sem desconectar', value: 'Troca ' + r.name + ' por ' + item.name + ' no mesmo número: continua conectado, com os mesmos grupos marcados, dono e admins. Só mudam os menus, os comandos e o prefixo (' + (item.prefix || '!') + 'menu). Não pede QR nem código de novo.' }];
+    modal('Trocar para ' + item.name, fields, async (form) => {
+      const updated = await api('/api/robots/' + r.id + '/switch', 'POST', { profile, name: form.name });
+      selectedId = updated.id;
+      groups = null;
+      toast(item.name + ' no mesmo número, sem desconectar. Testa ' + (item.prefix || '!') + 'menu no grupo.');
+    });
+  }
+
   document.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-rb]');
     if (!button || page !== 'robots') return;
@@ -558,6 +577,8 @@
         render();
       } else if (action === 'create') {
         await createRobot(button.dataset.profile);
+      } else if (action === 'switch') {
+        await switchRobot(button.dataset.profile);
       } else if (action === 'restart' || action === 'pause' || action === 'resume' || action === 'stop') {
         const labels = { restart: 'Reiniciando o robô…', pause: 'Robô pausado. Continua conectado, sem agir nos grupos.',
           resume: 'Robô retomado. Já volta a proteger os grupos.', stop: 'Robô parado. Sessão preservada.' };
