@@ -52,6 +52,10 @@
   let connectingSince = 0; // quando clicou: mostra o tempo e nunca trava em "Gerando…"
   let lastPhone = ''; // pra tentar de novo sem redigitar o número
   const CONNECT_TIMEOUT = 45000; // passou disso, a tela mostra o erro e o botão de novo
+  let pollBusy = false; let pollSeq = 0; let loopGen = 0;
+  // Esperando QR/código ser aceito: confere a cada 1s até virar online,
+  // sem o dono precisar apertar atualizar.
+  const waitingConnection = (r) => Boolean(r) && ['starting', 'qr_required', 'code_required'].includes(r.status);
 
   const selected = () => data.robots.find((r) => r.id === selectedId) || data.robots[0] || null;
   const profileOf = (r) => data.catalog.find((c) => c.profile === r.config.profile)
@@ -72,21 +76,21 @@
     const connected = r.status === 'connected';
     const secs = connectingSince ? Math.max(0, Math.round((Date.now() - connectingSince) / 1000)) : 0;
     const timedOut = connecting && secs * 1000 > CONNECT_TIMEOUT;
-    if (r.qr) {
-      const left = r.qr_expires ? Math.max(0, Math.round(r.qr_expires - Date.now() / 1000)) : 0;
-      return `<div class="rb-stage ok"><div class="qr-paper"><img class="qr" src="${esc(r.qr)}" alt="QR Code para conectar o robô"></div>
-        <h4>Escaneie para conectar</h4><p>No celular do número do robô: WhatsApp › Aparelhos conectados › Conectar aparelho.${left ? ` Este QR vale por mais ${left}s.` : ''}</p></div>`;
-    }
-    if (r.pair_code) {
-      const left = r.pair_expires ? Math.max(0, Math.round(r.pair_expires - Date.now() / 1000)) : 0;
-      return `<div class="rb-stage ok"><p>Digite este código no WhatsApp do número do robô:</p>
-        <div class="rb-pair">${esc(r.pair_code)}</div>
-        <p>Aparelhos conectados › Conectar aparelho › Conectar com número de telefone.${left ? ` Vale por mais ${Math.floor(left / 60)}min ${left % 60}s.` : ''}</p>
-        <button type="button" class="rb-mini gold" data-rb="copy-code">Copiar código</button></div>`;
-    }
     if (connected) {
       return `<div class="rb-stage ok"><h4>✅ ${esc(r.name)} online</h4>
         <p>${esc(r.identity || 'Conta vinculada')} · protegendo ${plural(r.groups_protected, 'grupo', 'grupos')}. Ele já ligou sozinho.</p></div>`;
+    }
+    if (r.qr) {
+      return `<div class="rb-stage ok"><div class="qr-paper"><img class="qr" src="${esc(r.qr)}" alt="QR Code para conectar o robô"></div>
+        <h4>Escaneie para conectar</h4><p>No celular do número do robô: WhatsApp › Aparelhos conectados › Conectar aparelho. <span class="rb-count" data-until="${r.qr_expires || 0}" data-kind="qr"></span></p>
+        <p class="rb-stage-hint">Assim que você escanear, aqui vira online sozinho.</p></div>`;
+    }
+    if (r.pair_code) {
+      return `<div class="rb-stage ok"><p>Digite este código no WhatsApp do número do robô:</p>
+        <div class="rb-pair">${esc(r.pair_code)}</div>
+        <p>Aparelhos conectados › Conectar aparelho › Conectar com número de telefone. <span class="rb-count" data-until="${r.pair_expires || 0}" data-kind="pair"></span></p>
+        <button type="button" class="rb-mini gold" data-rb="copy-code">Copiar código</button>
+        <p class="rb-stage-hint">Digitou lá, aqui vira online sozinho em poucos segundos.</p></div>`;
     }
     // Erro/expirado aparece na hora, nunca escondido atrás de "Gerando…".
     if (timedOut || r.status === 'error' || r.status === 'offline'
@@ -671,41 +675,88 @@
     } catch (e) { toast(e.message); }
   });
 
-  async function pollOnce() {
-    if (page !== 'robots') return;
-    const before = selected();
-    await refresh(false);
-    const after = selected();
-    if (!after) return;
-    if (after.qr || after.pair_code || after.status === 'connected' || after.status === 'error') {
-      connecting = ''; connectingSince = 0;
-    }
-    const changed = !before || before.status !== after.status || before.qr !== after.qr
-      || before.pair_code !== after.pair_code || before.identity !== after.identity
-      || before.detail !== after.detail || before.worker_online !== after.worker_online
-      || JSON.stringify(before.pending) !== JSON.stringify(after.pending)
-      || before.config.state !== after.config.state
-      || JSON.stringify(before.logs || []) !== JSON.stringify(after.logs || []);
-    if (changed) {
-      if (after.status === 'connected' && (!groups || !groups.length)) await loadGroups();
-      render();
-    } else if (connecting) {
-      // Só o cartão de conexão se mexe (tempo/passo), sem atrapalhar o resto.
-      const stage = document.getElementById('rb-stage');
-      if (stage) stage.innerHTML = connectionStage(after);
-      if (Date.now() - connectingSince > CONNECT_TIMEOUT) render();
-    }
+  // Contagem regressiva do QR/código andando na tela, sem redesenhar tudo.
+  function tickCounts() {
+    document.querySelectorAll('.rb-count').forEach((el) => {
+      const until = Number(el.dataset.until || 0);
+      if (!until) { el.textContent = ''; return; }
+      const left = Math.max(0, Math.round(until - Date.now() / 1000));
+      el.textContent = el.dataset.kind === 'qr'
+        ? `Este QR vale por mais ${left}s.`
+        : `Vale por mais ${Math.floor(left / 60)}min ${left % 60}s.`;
+    });
   }
 
+  async function pollOnce() {
+    if (page !== 'robots' || pollBusy) return;
+    pollBusy = true;
+    const seq = ++pollSeq;
+    try {
+      const before = selected();
+      // Com prazo: se a rede travar (ex.: voltando do app do WhatsApp),
+      // esta conferência é descartada e a próxima tenta de novo, em vez
+      // de o ciclo inteiro ficar pendurado esperando atualizar na mão.
+      const fresh = await Promise.race([
+        api('/api/robots'),
+        new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+      ]);
+      if (!fresh || seq !== pollSeq || page !== 'robots') return;
+      data = fresh;
+      const after = selected();
+      if (!after) return;
+      selectedId = after.id;
+      if (after.qr || after.pair_code || after.status === 'connected' || after.status === 'error') {
+        connecting = ''; connectingSince = 0;
+      }
+      const changed = !before || before.status !== after.status || before.qr !== after.qr
+        || before.pair_code !== after.pair_code || before.identity !== after.identity
+        || before.detail !== after.detail || before.worker_online !== after.worker_online
+        || JSON.stringify(before.pending) !== JSON.stringify(after.pending)
+        || before.config.state !== after.config.state
+        || JSON.stringify(before.logs || []) !== JSON.stringify(after.logs || []);
+      if (changed) {
+        if (after.status === 'connected' && before && before.status !== 'connected') {
+          toast('✅ ' + after.name + ' online agora. Já ligou sozinho.');
+          if (!groups || !groups.length) await loadGroups();
+        }
+        render();
+      } else if (connecting) {
+        // Só o cartão de conexão se mexe (tempo/passo), sem atrapalhar o resto.
+        const stage = document.getElementById('rb-stage');
+        if (stage) stage.innerHTML = connectionStage(after);
+        if (Date.now() - connectingSince > CONNECT_TIMEOUT) render();
+      }
+      tickCounts();
+    } finally { if (seq === pollSeq) pollBusy = false; }
+  }
+
+  // Voltou do WhatsApp pro painel: confere na hora, sem esperar o ciclo
+  // nem apertar atualizar. Descarta conferência antiga que ficou pendurada.
+  function pollNow() {
+    if (page !== 'robots') return;
+    pollSeq += 1; pollBusy = false;
+    pollOnce().catch(() => {});
+  }
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollNow(); });
+  window.addEventListener('focus', pollNow);
+  window.addEventListener('online', pollNow);
+
   window.shelbyRobotsPage = async () => {
+    const gen = ++loopGen;
+    clearTimeout(refreshTimer);
     await refresh(false);
     await loadGroups();
     render();
+    tickCounts();
     const loop = async () => {
+      if (gen !== loopGen) return;
       try { await pollOnce(); } catch (e) { /* tenta de novo no próximo ciclo */ }
-      // Gerando QR/código: confere a cada 1,2s. Parado: a cada 3s.
-      refreshTimer = setTimeout(loop, connecting ? 1200 : 3000);
+      if (gen !== loopGen) return;
+      // Gerando ou aguardando QR/código ser aceito: confere a cada 1s.
+      // Parado/conectado: a cada 3s.
+      const fast = connecting || waitingConnection(selected());
+      refreshTimer = setTimeout(loop, fast ? 1000 : 3000);
     };
-    refreshTimer = setTimeout(loop, 1500);
+    refreshTimer = setTimeout(loop, 800);
   };
 })();
