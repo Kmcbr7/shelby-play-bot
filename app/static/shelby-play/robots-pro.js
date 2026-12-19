@@ -39,6 +39,7 @@
   let groups = null; // null = ainda não carregou
   let groupSearch = '';
   let busy = false;
+  let connecting = ''; // 'qr' | 'code' enquanto gera, pra tela responder na hora
 
   const selected = () => data.robots.find((r) => r.id === selectedId) || data.robots[0] || null;
   const profileOf = (r) => data.catalog.find((c) => c.profile === r.config.profile)
@@ -54,10 +55,10 @@
       return `<section class="rb-card">
         <div class="rb-kicker">Primeiro · conexão em cima</div>
         <h3>Conectar o número do robô</h3>
-        <p class="rb-sub">Escolhe o robô no menu aqui embaixo. Depois a conexão aparece aqui em cima, por QR Code ou código.</p>
+        <p class="rb-sub">Toca em QR Code ou Por código que o primeiro robô (Akame) é criado e a conexão começa aqui em cima. Pra outro robô, escolhe no menu aqui embaixo.</p>
         <div class="rb-btns">
-          <button type="button" class="rb-btn gold" disabled>${ICONS.qr}QR Code</button>
-          <button type="button" class="rb-btn glass" disabled>${ICONS.code}Por código</button>
+          <button type="button" class="rb-btn gold" data-rb="connect">${ICONS.qr}QR Code</button>
+          <button type="button" class="rb-btn glass" data-rb="pair">${ICONS.code}Por código</button>
         </div>
         <div class="rb-note">${ICONS.shield}<div><b>Número só do robô de grupos.</b> Não mistura com o atendimento. Conectou, ele já liga sozinho.</div></div>
       </section>`;
@@ -71,6 +72,9 @@
       stage = `<div class="rb-stage"><p>Digite este código no WhatsApp do número do robô:</p>
         <div class="rb-pair">${esc(r.pair_code)}</div>
         <p>Aparelhos conectados › Conectar aparelho › Conectar com número de telefone.</p></div>`;
+    } else if (connecting) {
+      stage = `<div class="rb-stage"><h4>${connecting === 'code' ? 'Gerando o código…' : 'Gerando o QR Code…'}</h4>
+        <p>Aguarda alguns segundos aqui nesta tela. Se demorar mais de um minuto, toca de novo no botão.</p></div>`;
     } else if (connected) {
       stage = `<div class="rb-stage"><h4>✅ ${esc(r.name)} online</h4>
         <p>${esc(r.identity || 'Conta vinculada')} · protegendo ${plural(r.groups_protected, 'grupo', 'grupos')}. Ele já ligou sozinho.</p></div>`;
@@ -305,10 +309,24 @@
     if (renderAll) render();
   }
 
+  async function ensureRobot() {
+    let r = selected();
+    if (r) return r;
+    const created = await api('/api/robots', 'POST', { profile: 'akame', name: 'Akame', token: '' });
+    selectedId = created.id;
+    groups = null;
+    await refresh(false);
+    return selected();
+  }
+
   async function act(action, extra = {}) {
-    const r = selected();
-    if (!r || busy) return;
+    if (busy) { toast('Aguarda um instante, já estou gerando…'); return; }
+    const r = await ensureRobot();
+    if (!r) return;
     busy = true;
+    if (action === 'connect') connecting = 'qr';
+    if (action === 'pair') connecting = 'code';
+    if (connecting) render();
     try {
       await api('/api/robots/' + r.id + '/action', 'POST', { action, ...extra });
       toast(action === 'groups' ? 'Atualizando a lista de grupos…' : 'Solicitação enviada. Acompanhe o status aqui em cima.');
@@ -393,6 +411,7 @@
       } else if (action === 'connect' || action === 'refresh') {
         await act(action);
       } else if (action === 'pair') {
+        await ensureRobot();
         modal('Conectar com código', [
           { name: 'phone', label: 'Número do WhatsApp do robô (DDI + DDD + número)', type: 'tel', required: true, value: (selected() && selected().config.bot_number) || '55' },
           { type: 'note', label: 'Como funciona', value: 'Vamos gerar um código de 8 caracteres. No celular desse número: WhatsApp › Aparelhos conectados › Conectar aparelho › Conectar com número de telefone, e digite o código. Ex.: 5562999998888' },
@@ -454,8 +473,10 @@
           const after = selected();
           // Só redesenha quando o estado da conexão muda, pra não
           // atrapalhar quem está marcando grupos ou digitando a busca.
+          if (after && (after.qr || after.pair_code || after.status === 'connected' || after.status === 'error')) connecting = '';
           if (!before || !after || before.status !== after.status || before.qr !== after.qr
               || before.pair_code !== after.pair_code || before.identity !== after.identity
+              || before.detail !== after.detail
               || before.config.state !== after.config.state) {
             if (after && after.status === 'connected' && (!groups || !groups.length)) await loadGroups();
             render();
