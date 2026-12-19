@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'telegram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'telegram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -349,3 +349,30 @@ def test_robot_terminal_logs_live_and_sanitized():
         assert 'ABCD-1234' not in text and '5562999998888' not in text
         assert '120363000000000001@g.us' not in text
         assert '[token oculto]' in text or '[oculto]' in text
+
+
+def test_lady_v2_catalog_create_and_upload_recognition():
+    import io
+    import zipfile
+    with TestClient(app) as client:
+        h = admin(client)
+        catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
+        lady = catalog['lady']
+        assert lady['name'] == 'Lady V2' and lady['channel'] == 'whatsapp'
+        assert lady['prefix'] == '#'  # prefixo original (confing.json)
+        assert 'Menuanime' in lady['commands'] and 'tagall' in lady['commands']
+        assert 'gerarcpf' not in lady['commands'] and 'cassino' not in lady['commands']
+        created = client.post('/api/robots', headers=h, json={'profile': 'lady'}).json()
+        assert created['name'] == 'Lady V2' and created['channel'] == 'whatsapp'
+        assert created['config']['profile'] == 'lady' and created['config']['prefix'] == '#'
+        # Upload da base ladyv2.zip é reconhecido como Lady (não vira Akame/custom).
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as z:
+            z.writestr('ladyv2/confing.json', '{"prefix":"#","nomeBot":"*Lady V2*"}')
+            z.writestr('ladyv2/menus/menu.js', 'function menuanime(){} // tagall abrirgp fechagp antilink')
+        uploaded = client.post('/api/robots/upload', headers=h,
+                               files={'file': ('ladyv2.zip', buffer.getvalue(),
+                                               'application/zip')}).json()
+        assert uploaded['name'] == 'Lady V2'
+        assert uploaded['config']['profile'] == 'lady'
+        assert uploaded['config']['prefix'] == '#'

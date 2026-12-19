@@ -5,7 +5,7 @@ com sessão e número separados do atendimento e do Marketing: cada um
 no seu quadrado. O painel configura; os workers aplicam nos grupos
 marcados (anti-link, boas-vindas, anti-spam e comandos no grupo).
 Menus e comandos são os ORIGINAIS de cada base (Akame Bot V10 /
-Venom Base V4), portados sem executar o código das bases e sem as
+Venom Base V4 / Lady V2), portados sem executar o código das bases e sem as
 travas (exploits), sem menu +18 e sem consultas de dados pessoais.
 """
 import io
@@ -44,6 +44,7 @@ def upgrade(c):
 
 AKAME_COMMANDS = ['Menudono', 'Menuadm', 'Menuvip', 'Efeitosimg', 'Logos', 'Brincadeiras', 'Menucoins', 'Bug', 'Sugestao', 'Avalie', 'Ping', 'Atividade', 'Rankativo', 'Checkativo', 'Ranklevel', 'Consultar_vip', 'Dados', 'Infobemvindo', 'Idiomas', 'Infodono', 'Infoaluguel', 'Infocmdvip', 'Infovip', 'Play', 'Playvid', 'Playdoc', 'Playmix', 'Shazam', 'Audiomeme', 'Spotify', 'Tiktok', 'Tiktokaudio', 'Instagram', 'Instaaudio', 'Threads', 'Kwai', 'Multidl', 'Soundcloud', 'Mediafire', 'Googledrive', 'Pinterestmp4', 'Gerarlink', 'Pensador', 'Nasa', 'Clima', 'Book', 'Movie', 'Imdb', 'Imdbinfo', 'Animetv', 'Serie', 'Lyrics', 'Lyrics2', 'Playstore', 'Aptoide', 'Happymod', 'Uptodown', 'Receita', 'Signo', 'Amazon', 'Googlesrc', 'Memedroid', 'iFunnyvideo', 'Wikipedia', 'Pinterest', 'Gimage', 'Ytplaylist', 'Ytsearch', 'Scep', 'Promocell', 'Igsh', 'Gemini', 'Bard', 'Summerize', 'Totext', 'Gpt', 'Gpt-3.5', 'Imagine', 'Redacao', 'Getnoticias', 'Esportenews', 'Gamenews', 'Brasileirao', 'Bbb24news', 'Ttp', 'Fsticker', 'Sticker', 'Toimg', 'Stmetadata', 'Attp', 'Roubar', 'Take', 'Rgtake', 'Qc', 'Figuweb', 'Rntake', 'Gtts', 'Tagme', 'Emoji', 'Emojimix', 'Tabela', 'Conselhobiblico', 'Cantadas', 'Conselhos', 'Simi', 'Perfil', 'Calcular', 'Morechat', 'Obesidade', 'Contardias', 'Fazernick', 'Ptvmsg', 'Traduzir', 'Listaddd', 'Listaddi', 'Tinyurl', 'Cuttly', 'Bitly', 'Dinextenso', 'Validarcnpj', 'Validarcpf', 'Qrcode', 'Antiimg', 'Antivideo', 'Antiaudio', 'Antisticker', 'Antiloc', 'Anticontato', 'Antiddd', 'Antidoc', 'Antilinkgp', 'Antilinkhard', 'Antilinkeasy', 'Antifake', 'Antinotas', 'Antipalavra', 'Anticatalogo', 'Antipalavrao', 'Limitecaracteres', 'Bemvindo', 'Bemvindo2', 'Simih', 'Autosticker', 'Autorepo', 'Leveling', 'Odelete', 'x9', 'So_adm', 'Limitecomandos', 'Ephemeral', 'Multiprefixo', 'Tempocmd', 'Antiddd-list', 'Add_ddd', 'Del_ddd', 'Legenda_imagem', 'Legenda_video', 'Legenda_estrangeiro', 'Legendabv', 'Legendasaiu', 'Legendabv2', 'Legendasaiu2', 'Autorizar', 'Listanegra', 'Tirardalista', 'ListanegraG', 'TirardalistaG', 'Add_prefixo', 'Tirar_prefixo', 'Banghost', 'Mutelist', 'Mute', 'Desmute', 'Add', 'Reviver', 'Kick', 'Ban', 'Promover', 'Rebaixar', 'Rmphotogp', 'Descgp', 'Nomegp', 'Totag', 'Grupo', 'Status', 'Limpar', 'Atividades', 'Linkgp', 'Revlinkgp', 'Grupoinfo', 'Blockcmdgp', 'Unblockcmdgp', 'Listbcmdgp', 'Hidetag', 'Marcar', 'Marcar2', 'Setprefix', 'Fotomenu', 'Fundobemvindo', 'Fundosaiu', 'Fundolevel', 'Servip', 'Listagp', 'Antipalavrão', 'Antiligar', 'Fazertm', 'Rgtm', 'Tirardatm', 'Listatm', 'Visualizarmsg', 'Verificado-global', 'Audio-menu', 'Addpalavra', 'Delpalavra', 'Ausente', 'Ativo', 'Modoaluguel', 'Addrent', 'Tirarrent', 'Delrent', 'Cortesia24', 'Listrent', 'Lastrent', 'Codelistrent', 'Gerarcoderent', 'Delcoderent', 'Gerarcodecort', 'Delvip', 'Addvip', 'Cmdviplist', 'Viplist', 'Addcmdvip', 'Delcmdvip', 'Wprivacyph', 'Wprivacygp', 'Blockcmdg', 'Unblockcmdg', 'Listbcmdglobal', 'Blockuser', 'Unblockuser', 'Bangp', 'Unbangp', 'Addlevel', 'Tirarlevel', 'Addxp', 'Tirarxp', 'Blocklevellist', 'Blocklevel', 'Unblocklevel', 'Rmlevel', 'Pubgv', 'Natalmsg', 'Anonovo', 'Trigrev', 'Googlesg', 'Grafite', 'Pubg', 'Ffbanner', 'Mascoteavatar', 'Gameplay', 'Brilhante', 'Blur', 'Goldt', 'Vietnam', 'Tela', 'Seta', 'Angelwing', 'Hackneon', 'Fpsmascote', 'Equipemascote', 'Txtquadrinhos', 'Frozen', '3dsilver', 'Starballons', 'Goldtext', 'Ffavatar', 'Mascotegame', 'Wingeffect', 'Angelglx', 'Blackpink', 'Gizquadro', 'Logogame', 'Girlmascote', 'Smoke', 'Fire', 'Romantic', 'Narutologo', 'Lovemsg', 'Lovemsg2', 'Lovemsg3', 'Papel', 'Coffecup', 'Coffecup2', 'Florwooden', 'Madeira', 'Lobometal', 'Neon2', 'Cup', 'Txtborboleta', 'Harryp', 'Metalgold', 'Cemiterio', 'Shadow', 'Shadow-sky', 'Flaming', 'Efeitoneon', 'Metallic', 'Naruto', 'Under-grass', 'Harry-potter', 'Picture-of-love', 'Flower-typography', 'Carved-wood', 'Butterfly', 'Night-sky', 'Illuminated-metallic', 'Sweet-candy', 'Videolento', 'Videorapido', 'Videocontrario', 'Audiolento', 'Audiorapido', 'Grave', 'Grave2', 'Esquilo', 'Estourar', 'Bass', 'Bass2', 'Vozmenino', 'Jogodavelha', 'Vab', 'Eununca', 'Ppt', 'Gay', 'Feio', 'Corno', 'Vesgo', 'Bebado', 'Gostoso', 'Gostosa', 'Sigma', 'Beta', 'Baiano', 'Baiana', 'Carioca', 'Louco', 'Louca', 'Safada', 'Safado', 'Macaco', 'Macaca', 'Puta', 'Beijo', 'Matar', 'Tapa', 'Chute', 'Dogolpe', 'Nazista', 'Chance', 'Surubao', 'Casal', 'Quando', 'Mencionar', 'Death', 'Rankgay', 'Rankgado', 'Rankcorno', 'Rankgostoso', 'Rankgostosa', 'Ranknazista', 'Rankotakus', 'Rankpau', 'Ranksigma', 'Rankbeta', 'Rankbaiano', 'Rankbaiana', 'Rankcarioca', 'Ranksafado', 'Ranksafada', 'Ranklouco', 'Ranklouca', 'Rankmacaco', 'Rankmacaca', 'Rankputa', 'Comunismo', 'Bolsonaro', 'Bnw', 'Beautiful', 'Affect', 'Del', 'Circle', 'Dither', 'Facepalm', 'Invert', 'Lgbt', 'Magik', 'Rotate', 'Rip', 'Jail', 'Trash', 'Pixelate', 'Sepia', 'Wanted', 'Wasted', 'Enhance', 'Tozombie', 'Toanime', 'Togta']
 VENOM_COMMANDS = ['menu', 'sticker', 'stickergif', 'calcular', 'toimg', 'tomp4', 'imagem', 'enquete', 'gif', 'gif-legenda', 'video', 'documento', 'figurinha', 'audio-mp3', 'nota-devoz', 'localização', 'imagem-legenda', 'video-legenda', 'fotobot', 'bloquear', 'desbloquear', 'enviar-loc', 'fazer-loc', 'clonarperfil', 'deletar', 'visuunica', 'privado', 'público', 'ban', 'add', 'promover', 'rebaixar', 'linkgrupo', 'revogarlink', 'marcar', 'hidetag', 'grupo', 'nomegp', 'descrição', 'fotogrupo', 'antilink', 'antipalavrao', 'entrar']
+LADY_COMMANDS = ['menu', 'Menuadm', 'Menudono', 'Menuanime', 'wallpaper', 'tiktokvd', 'tiktokad', 'Play', 'Playvideo', 'anagrama', 'ppt', 'adivinhação', 'alugar', 'comprabt', 'convite', 'ping', 'metadinha', 'metadinha2', 'metadinha3', 'perfil', 'google', 'encurtalink', 'ddd', 'listabr', 'listafake', 'bug', 'avalie', 'novocmd', 'antilink', 'Bemvindo', 'antiaudio', 'antivideo', 'tagall', 'marcar', 'Antiimg', 'antisticker', 'autoreação', 'autofig', 'hidetag', 'descgp', 'nomegp', 'fotogp', 'limpar', 'delete', 'd', 'novolink', 'infogp', 'status', 'ban', 'sairgp', 'reviver', 'kick', 'add', 'linkgp', 'promover', 'rebaixar', 'dellistanegra', 'addlistanegra', 'addlista', 'dellista', 'listban', 'autoban', 'kickfake', 'banfake', 'configp', 'clima', 'premiumlist', 'fazernick', 'Gadometro', 'Chance', 'casal', 'shipo', 'alma-gemeas', 'gay', 'feio', 'vesgo', 'bebado', 'gado', 'gostoso', 'gostosa', 'rankgay', 'rankgado', 'rankcorno', 'sticker', 'roubar', 'rename', 'sfundo', 'clear', 'abrirgp', 'fechagp', 'addpremium', 'delpremium', 'bangp', 'unbangp', 'arquivargp', 'entrar', 'antipv', 'sermembro', 'listagp', 'serpremium', 'cosplay', 'waifu', 'waifu2', 'yotsuba', 'shinomiya', 'yumeko', 'tejina', 'chiho', 'shizuka', 'boruto', 'kagori', 'kaga', 'kotori', 'mikasa', 'akiyama', 'hinata', 'minato', 'naruto', 'nezuko', 'yuki', 'hestia', 'emilia', 'itachi', 'madara', 'sasuke', 'deidara', 'sakura', 'tsunade', 'wallpaper1', 'wallpaper2', 'wallpaper3', 'wallpaper4', 'wallpaper5', 'wallpaper6', 'wallpaper7', 'wallpaper8', 'wallpaper9', 'teste', 'Menu_Adm', 'Menu_Anime', 'Menu_Dono', 'menuwallpaper', 'play_video', 'ytmp4', 'play_audio', 'ytmp3', 'playvd', 'playaudio', 'elaina', 'meme', 'simih2', 'autoresponder', 'simi', 'emoji2', 'emoji-mix', 'emojimix', 'gerarlink', 'imgpralink', 'telegra.ph', 'videourl', 'videopralink', 'recentes', 'totag', 'cita', 'antilinkgp', 'menulogos', 'logos', 'infodono', 'dono', 'grupoinfo', 'infogrupo', 'gpinfo', 'regras', 'x4', '4x4', 'x6', '6x6', 'linkgroup', 'promote', 'grupo', 'redefinir', 'setfotogp', 'descriçãogp', 'fotobot', 'autofig-gp', 'autoreacao', 'autoreact', 'leave', 'mute', 'unmute', 'gp', 'msgdiretagp', 'antidocumento', 'antidoc', 'fstiker', 'fsticker', 'f', 's', 'stickergif', 'sgif', 'figu', 'st', 'stk', 'rankgostosos', 'rankgostoso', 'rankhetero', 'lindo', 'Menudownload', 'download', 'figfundo', 'figvideo', 'figusemfundo', 'emoji', 'gay1', 'getquoted', 'serprem', 'speed', 'recusar', 'join', 'leveling', 'level', 'report', 'ia', 'play4', 'audio', 'ytaudio', 'tiktok', 'tiktokaud', 'gpwhatsapp', 'gruposwhats', 'gruposwa', 'jokenpo', 'gtts', 'calcular', 'ranklevel', 'rl', 'rank', 'tempo', 'walpaperanime', 'deletar', 'apagar', 'del']
 CATALOG = [
     {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp", "prefix": ".",
      "description": "Base completa: menu de admin e dono, anti-link e proteções, boas-vindas, brincadeiras, logos, downloads, pesquisas e IA.",
@@ -51,6 +52,9 @@ CATALOG = [
     {"profile": "venom", "name": "Venom Base V4", "channel": "whatsapp", "prefix": "!",
      "description": "Base simples e rápida: figurinhas e mídia, comandos de grupo (ban, promover, marcar, abrir/fechar) e menu do dono.",
      "commands": VENOM_COMMANDS},
+    {"profile": "lady", "name": "Lady V2", "channel": "whatsapp", "prefix": "#",
+     "description": "Base completa de grupos: menu de admin, dono e anime, anti-link e proteções, boas-vindas, brincadeiras, figurinhas e downloads.",
+     "commands": LADY_COMMANDS},
     {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram", "prefix": "/",
      "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
      "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban"]},
@@ -78,10 +82,12 @@ def infer_profile(profile, name="", source_name="", description="", commands=Non
     """Robô antigo/upload pode estar salvo como 'custom' mesmo sendo a base
     Akame/Venom; sem reconhecer, o worker responde o menu genérico e ignora
     o prefixo original (.menu da Akame não respondia)."""
-    if profile in ("akame", "venom", "telegram"):
+    if profile in ("akame", "venom", "lady", "telegram"):
         return profile
     haystack = " ".join(str(x or "") for x in (name, source_name, description)).lower()
     cmds = {str(c).lower() for c in (commands or [])}
+    if "lady" in haystack or {"menuanime", "tagall", "abrirgp", "fechagp"} & cmds:
+        return "lady"
     if "akame" in haystack or {"menudono", "menuadm", "antilinkgp"} & cmds:
         return "akame"
     if "venom" in haystack or {"linkgrupo", "revogarlink", "stickergif"} & cmds:
@@ -114,6 +120,8 @@ def config_of(c, account_id):
     prefix = data.get("prefix") or PROFILES.get(profile, {}).get("prefix", "!")
     if profile == "akame" and prefix == "!":
         prefix = "."  # prefixo original da Akame (settings.json); "!" era o padrão antigo do painel
+    if profile == "lady" and prefix == "!":
+        prefix = "#"  # prefixo original da Lady V2 (confing.json)
     try:
         settings = json.loads(data.get("settings") or "{}")
     except Exception:
@@ -240,7 +248,7 @@ def _public(c, row):
 
 
 class NewRobot(BaseModel):
-    profile: Literal["akame", "venom", "telegram"]
+    profile: Literal["akame", "venom", "lady", "telegram"]
     name: str = Field(default="", max_length=80)
     token: str = Field(default="", max_length=200)
 
@@ -538,7 +546,8 @@ def register(app, admin, worker):
                  ("interactions", "interações")) if toggles[key]]
         known = ["menu", "regras", "ping", "antilink", "boasvindas", "abrir",
                  "fechar", "ban", "marcar", "promover", "rebaixar", "link",
-                 "fechargrupo", "abrirgrupo", "todos", "hidetag", "sticker",
+                 "fechargrupo", "abrirgrupo", "todos", "hidetag", "sticker", "menuanime",
+                 "tagall", "abrirgp", "fechagp",
                  "figurinha", "bemvindo", "welcome", "antispam"]
         commands = [cmd for cmd in known
                     if re.search(r"(?<![a-z])" + cmd + r"(?![a-z])", text)]
@@ -550,9 +559,10 @@ def register(app, admin, worker):
         description = ("Identificado do arquivo: " + ", ".join(found) + "."
                        if found else "Robô de grupos identificado do arquivo.")
         known_profile = infer_profile("custom", bot_name, source, description, commands)
-        if known_profile in ("akame", "venom"):
+        if known_profile in ("akame", "venom", "lady"):
             description = PROFILES[known_profile]["description"]
             commands = PROFILES[known_profile]["commands"]
+            bot_name = PROFILES[known_profile]["name"]
         with db() as c:
             if c.execute("SELECT count(*) FROM service_accounts").fetchone()[0] >= 20:
                 raise HTTPException(409, "Limite de 20 contas neste servidor")

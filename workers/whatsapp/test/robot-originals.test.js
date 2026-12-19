@@ -223,3 +223,41 @@ test('Dependência WPPConnect fixada em versão com WA-JS corrigido (nunca 2.4.1
   assert.ok(major>2||(major===2&&(minor>4||(minor===4&&patch>=6))),
     'WPPConnect >= 2.4.6 (WA-JS >= 4.8.2, fallback getMaybeMeLidUser): '+version);
 });
+
+test('Lady V2 responde menus originais com prefixo # em balão único, sem +18',async()=>{
+  const h=harness({...base,profile:'lady',name:'Lady V2',prefix:'#'});
+  try{
+    await h.api.robotReceived(h.msg('#menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Lady V2/);
+    assert.match(h.sent[0].text,/#Menuadm/);
+    assert.doesNotMatch(h.sent[0].text,/gerarcpf|cassino|Shelby/i);
+    const admStart=h.sent.length;
+    await h.api.robotReceived(h.msg('#menuadm'));
+    assert.match(h.sent.slice(admStart).map(x=>x.text).join('\n'),/#antilink 1\/0/);
+    const animeStart=h.sent.length;
+    await h.api.robotReceived(h.msg('#menuanime'));
+    const anime=h.sent.slice(animeStart).map(x=>x.text).join('\n');
+    assert.match(anime,/#cosplay/);
+    assert.doesNotMatch(anime,/Hentai|ahegao|pussy/i);
+    await h.api.robotReceived(h.msg('#fechagp'));
+    assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',true]);
+    await h.api.robotReceived(h.msg('#abrirgp'));
+    assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',false]);
+    await h.api.robotReceived(h.msg('#antilink 0'));
+    assert.match(h.sent.at(-1).text,/desativado/);
+    await h.api.robotReceived(h.msg('#ban 5562000000002'));
+    assert.equal(h.calls.at(-1)[0],'remove');
+  }finally{h.cleanup();}
+});
+
+test('Lady antiga/custom: #menu responde o menu original dela, não o da Akame',async()=>{
+  const h=harness({...base,profile:'custom',name:'Lady V2',source_name:'ladyv2.zip',
+    prefix:'!',groups:['120363999999999999@g.us']});
+  try{
+    await h.api.robotReceived(h.msg('#menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent[0].text,/Lady V2/);
+    assert.doesNotMatch(h.sent[0].text,/Menudono.*Menuvip|Robô de grupos Shelby/);
+  }finally{h.cleanup();}
+});
