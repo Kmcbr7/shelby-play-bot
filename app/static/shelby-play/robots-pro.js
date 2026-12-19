@@ -218,6 +218,9 @@
       : `<label class="rb-field">Nome do robô
            <input id="rb-cfg-name" maxlength="80" value="${esc(r.name)}">
            <small>Como ele se apresenta no grupo.</small></label>
+         <label class="rb-field">Nome do dono
+           <input id="rb-cfg-owner-name" maxlength="80" value="${esc(r.config.owner_name || '')}" placeholder="Ex.: Káryston">
+           <small>Aparece nos menus do robô como dono dele.</small></label>
          <label class="rb-field">Prefixo dos comandos
            <input id="rb-cfg-prefix" maxlength="3" value="${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : r.config.profile === 'lady' ? '#' : '!'))}">
            <small>O sinal antes de cada comando, ex.: ${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : r.config.profile === 'lady' ? '#' : '!'))}menu · ${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : r.config.profile === 'lady' ? '#' : '!'))}ban. Trocou aqui, muda no grupo na hora.</small></label>
@@ -239,7 +242,7 @@
     return `<div class="rb-mi ${open.config ? 'open' : ''}" id="rb-sec-config">
       <button type="button" class="rb-mi-h" data-rb="toggle" data-section="config" aria-expanded="${open.config}">
         <span class="rb-mi-ic">${ICONS.list}</span>
-        <span class="rb-mi-t"><b>Configurar robô</b><span>Nome, prefixo, número do dono e número do bot</span></span>
+        <span class="rb-mi-t"><b>Configurar robô</b><span>Nome do robô, nome do dono, prefixo e números</span></span>
         <span class="rb-chev">${ICONS.chev}</span></button>
       ${open.config ? `<div class="rb-mi-b">${body}</div>` : ''}
     </div>`;
@@ -590,7 +593,7 @@
         if (!r) return;
         const result = await api('/api/robots/' + r.id + '/config', 'PUT', {
           name: $('#rb-cfg-name').value, prefix: $('#rb-cfg-prefix').value,
-          owner_number: $('#rb-cfg-owner').value, bot_number: $('#rb-cfg-bot').value,
+          owner_name: $('#rb-cfg-owner-name').value, owner_number: $('#rb-cfg-owner').value, bot_number: $('#rb-cfg-bot').value,
         });
         r.name = result.name; r.config = result.config;
         render();
