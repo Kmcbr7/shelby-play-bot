@@ -339,7 +339,7 @@ def register(app,admin,worker):
  def contacts(account_id:int):
   with db() as c:
    acc=account(c,account_id)
-   if acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing')
+   if acc['purpose'] not in ('marketing','both'):raise HTTPException(409,'Escolha uma conexão de Marketing')
    return authorized_contacts(c,acc)
  @ui.post('/campaigns/{cid}/audience')
  def preview(cid:int,b:Schedule):
@@ -347,7 +347,7 @@ def register(app,admin,worker):
    r=c.execute('SELECT * FROM marketing_campaigns WHERE id=?',(cid,)).fetchone()
    if not r:raise HTTPException(404)
    acc=account(c,b.account_id)
-   if acc['channel']!=r['channel'] or acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
+   if acc['channel']!=r['channel'] or acc['purpose'] not in ('marketing','both'):raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
    limits=mode_limits(acc)
    found=recipients(c,r,acc,b.target,b.groups,b.contacts,strict=False)
    return {'eligible':len(found['targets']),'people':found['people'],'groups':found['groups'],'problems':found['problems'],'mode':limits['mode'],'limits':limits,'group_protections':{'interval_min':limits['group_interval_min'],'interval_default':limits['group_interval_default'],'daily_limit':limits['group_daily_limit'],'cooldown_hours':GROUP_COOLDOWN//3600},'people_interval_min':limits['people_interval_min'],'people_interval_default':limits['people_interval_default'],'pause_every_default':min(PAUSE_EVERY_DEFAULT,limits['pause_every_max']),'pause_minutes_default':max(PAUSE_MINUTES_DEFAULT,limits['pause_minutes_min']),'people_cooldown_hours':PEOPLE_COOLDOWN//3600,'repeat_min_days':REPEAT_MIN_DAYS,'channel':acc['channel']}
@@ -360,7 +360,7 @@ def register(app,admin,worker):
    c.execute('BEGIN IMMEDIATE');r=c.execute('SELECT * FROM marketing_campaigns WHERE id=?',(cid,)).fetchone()
    if not r or r['status']!='draft':raise HTTPException(409,'Apenas rascunhos podem iniciar um novo envio')
    acc=account(c,b.account_id)
-   if acc['channel']!=r['channel'] or acc['purpose']=='attendance':raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
+   if acc['channel']!=r['channel'] or acc['purpose'] not in ('marketing','both'):raise HTTPException(409,'Escolha uma conexão de Marketing compatível')
    if not acc['enabled'] or not acc['marketing']:raise HTTPException(409,'Ative Marketing nesta conta em Bots e serviços')
    found=recipients(c,r,acc,b.target,b.groups,b.contacts);targets=found['targets']
    if not targets:raise HTTPException(409,'Nenhum destinatário autorizado nesta conexão')
