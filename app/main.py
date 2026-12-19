@@ -209,6 +209,8 @@ register_maintenance(app, require_admin)
 register_marketing(app, require_admin)
 from .instances import register as register_instances
 register_instances(app,require_admin,require_worker)
+from .robots import register as register_robots
+register_robots(app,require_admin,require_worker)
 from .campaign_delivery import register as register_delivery
 register_delivery(app,require_admin,require_worker)
 
