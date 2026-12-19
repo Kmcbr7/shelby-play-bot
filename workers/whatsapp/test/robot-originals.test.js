@@ -8,7 +8,7 @@ function harness(robot){
     :n==='@wppconnect-team/wppconnect'?{}:n==='dotenv'?{config:()=>{}}
     :n==='./robot-originals'?require('../robot-originals'):require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9'},on:()=>{}},__dirname:path.join(__dirname,'..'),
-    console,AbortSignal,Date,setInterval:()=>{},setTimeout,clearTimeout,
+    console,AbortSignal,Date,Buffer,setInterval:()=>{},setTimeout,clearTimeout,
     fetch:async(url,options)=>({ok:true,json:async()=>({ok:true,config:{}})})};
   vm.runInNewContext(source,sandbox);
   const client={
@@ -29,7 +29,7 @@ function harness(robot){
   const msg=(body,extra={})=>({from:'120363000000000001@g.us',author:'5562000000001@c.us',
     body,type:'chat',isGroupMsg:true,id:{_serialized:'m'+Math.random()},
     sender:{pushname:'Dono',id:{_serialized:'5562000000001@c.us'}},...extra});
-  return {api:sandbox.module.exports,sent,calls,unread,msg,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
+  return {api:sandbox.module.exports,sent,calls,unread,msg,client,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
 }
 const base={groups:['120363000000000001@g.us'],state:'running',antilink:true,welcome:true,
   antispam:false,interactions:true,owner_number:'5562000000001',settings:{}};
@@ -46,8 +46,9 @@ test('Akame responde o menu original com prefixo . (e ! continua valendo)',async
     await h.api.robotReceived(h.msg('!menu'));
     assert.ok(h.sent.length>firstParts); // !menu também responde (não é a resposta anterior)
     assert.match(h.sent.slice(firstParts).map(x=>x.text).join('\n'),/\.Menudono/);
+    const admStart=h.sent.length;
     await h.api.robotReceived(h.msg('.menuadm'));
-    assert.match(h.sent.at(-1).text,/Antiimg/);
+    assert.match(h.sent.slice(admStart).map(x=>x.text).join('\n'),/Antiimg/);
     await h.api.robotReceived(h.msg('.grupo fechar'));
     assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',true]);
     await h.api.robotReceived(h.msg('.ban 5562000000002'));
@@ -61,11 +62,12 @@ test('Venom responde o menu original sem travas e comandos originais',async()=>{
   const h=harness({...base,profile:'venom',name:'Venom base',prefix:'!'});
   try{
     await h.api.robotReceived(h.msg('!menu'));
-    assert.match(h.sent.at(-1).text,/Venom Base V4/);
-    assert.match(h.sent.at(-1).text,/Menu Grupos/);
-    assert.doesNotMatch(h.sent.at(-1).text,/Travas|trava1|Shelby/);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Venom Base V4/);
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Menu Grupos/);
+    assert.doesNotMatch(h.sent.map(x=>x.text).join('\n'),/Travas|trava1|Shelby/);
+    const venomParts=h.sent.length;
     await h.api.robotReceived(h.msg('#menu'));
-    assert.match(h.sent.at(-1).text,/Venom Base V4/);
+    assert.match(h.sent.slice(venomParts).map(x=>x.text).join('\n'),/Venom Base V4/);
     await h.api.robotReceived(h.msg('!grupo abrir'));
     assert.deepEqual(h.calls.at(-1),['announcement','120363000000000001@g.us',false]);
     await h.api.robotReceived(h.msg('!calcular 2 + 2'));
@@ -116,7 +118,8 @@ test('Comando duplicado (evento + escuta dupla) responde uma vez só',async()=>{
     await h.api.robotReceived(m);
     assert.equal(h.sent.length,partsOnce);
     // menu longo vai em partes, nenhuma acima do limite seguro
-    assert.ok(h.sent.every(x=>x.text.length<=3200));
+    assert.ok(h.sent.every(x=>x.text.length<=1100));
+    assert.ok(h.sent.every(x=>Buffer.byteLength(x.text,'utf8')<=2400));
     assert.ok(h.sent.length>1);
   }finally{h.cleanup();}
 });
@@ -141,5 +144,45 @@ test('Varredura de não lidas responde comando cujo evento não chegou',async()=
     const before=h.sent.length;
     await h.api.robotUnreadScan();
     assert.equal(h.sent.length,before);
+  }finally{h.cleanup();}
+});
+
+test('WhatsApp recusa parte grande: menu original vai em partes menores',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    // Reproduz a produção: robô online/admin, comando recebido, mas o
+    // WhatsApp Web recusava cada parte de ~6 KB do menu original.
+    h.client.sendText=async(peer,text,opts)=>{
+      if(Buffer.byteLength(text,'utf8')>2400)throw Error('message too long');
+      h.sent.push({peer,text,opts});
+    };
+    h.client.page={evaluate:async()=>{throw Error('WPP recusou');}};
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.ok(h.sent.length>=5,'menu dividido em várias partes: '+h.sent.length);
+    assert.ok(h.sent.every(x=>Buffer.byteLength(x.text,'utf8')<=2400));
+    const joined=h.sent.map(x=>x.text).join('\n');
+    assert.match(joined,/Menudono/);
+    assert.match(joined,/Menucoins|Brincadeiras/);
+  }finally{h.cleanup();}
+});
+
+test('Parte recusada é dividida e reenviada; fallback WPP também tenta',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    let wppTried=false;
+    h.client.sendText=async(peer,text,opts)=>{
+      if(text.length>500)throw Error('sendText recusou parte');
+      h.sent.push({peer,text,opts});
+    };
+    h.client.page={evaluate:async(fn,peer,text)=>{
+      wppTried=true;
+      if(text.length>500)throw Error('WPP recusou parte');
+      h.sent.push({peer,text,opts:undefined});
+    }};
+    await h.api.robotReceived(h.msg('.menuadm'));
+    assert.ok(wppTried,'fallback WPP.chat foi tentado');
+    assert.ok(h.sent.length>=3);
+    assert.ok(h.sent.every(x=>x.text.length<=500));
+    assert.match(h.sent.map(x=>x.text).join('\n'),/Antiimg/);
   }finally{h.cleanup();}
 });

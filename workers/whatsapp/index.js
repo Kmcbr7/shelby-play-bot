@@ -147,28 +147,81 @@ async function refreshRobotConfig(force=false){
   }catch(e){console.warn('Robô: falha ao recarregar configuração ('+(e&&e.message||e)+'); mantendo a última conhecida.');}
   return robot;
 }
+// Menu original da Akame é denso em Unicode: parte de 3.200 caracteres
+// passa de 6 KB e o WhatsApp Web recusa (mensagem curta ia, menu não).
+// Partes pequenas por caracteres E bytes, sem quebrar caractere composto.
+let robotLastSendOk=true;
+function robotChunkCut(rest,limit,byteLimit){
+  let cut=Math.min(limit,rest.length);
+  while(cut>0&&Buffer.byteLength(rest.slice(0,cut),'utf8')>byteLimit)cut=Math.floor(cut*0.85);
+  const nl=rest.lastIndexOf('\n',cut);
+  if(nl>cut*0.45)cut=nl;
+  // Nunca partir um par substituto (emoji/símbolo) no meio.
+  if(cut>0&&cut<rest.length){const c=rest.charCodeAt(cut-1);if(c>=0xD800&&c<=0xDBFF)cut--;}
+  return Math.max(cut,1);
+}
 function robotChunks(text){
-  const limit=3200,chunks=[];let rest=String(text||'');
-  while(rest.length>limit){
-    let cut=rest.lastIndexOf('\n',limit);
-    if(cut<limit*0.5)cut=limit;
+  const limit=1100,byteLimit=2400,chunks=[];let rest=String(text||'');
+  while(rest.length>limit||Buffer.byteLength(rest,'utf8')>byteLimit){
+    const cut=robotChunkCut(rest,limit,byteLimit);
     chunks.push(rest.slice(0,cut));rest=rest.slice(cut).replace(/^\n+/,'');
   }
   if(rest)chunks.push(rest);
   return chunks.length?chunks:[''];
 }
+function robotSendError(e){
+  // Motivo real no terminal, sem conteúdo, telefone ou ID de grupo.
+  return String((e&&e.message)||e||'erro desconhecido')
+    .replace(/[\w.+-]+@[\w.-]+/g,'[id]').replace(/\d{7,}/g,'[número]')
+    .replace(/\s+/g,' ').slice(0,140);
+}
+async function robotSendOnce(peer,chunk,opts){
+  let lastError=null;
+  const attempts=[
+    ()=>client.sendText(peer,chunk,opts),
+    ()=>client.sendText(peer,chunk),
+    async()=>{
+      if(!client.page)throw lastError||Error('WhatsApp Web indisponível');
+      await client.page.evaluate(async(chatId,body)=>{
+        if(!window.WPP||!window.WPP.chat||typeof window.WPP.chat.sendTextMessage!=='function')
+          throw Error('WPP.chat.sendTextMessage indisponível');
+        await window.WPP.chat.sendTextMessage(chatId,body);
+      },peer,chunk);
+    },
+  ];
+  for(let i=0;i<attempts.length;i++){
+    try{await withTimeout(attempts[i](),15000,'enviar');return true;}
+    catch(e){lastError=e;if(i<attempts.length-1)await sleep(250*(i+1));}
+  }
+  throw lastError||Error('envio recusado');
+}
+async function robotSendChunk(peer,chunk,opts,depth=0){
+  try{await robotSendOnce(peer,chunk,opts);return true;}
+  catch(e){
+    // Se o WhatsApp recusar a parte (tamanho/formato), divide e tenta de
+    // novo em pedaços menores em vez de perder o menu inteiro.
+    if(chunk.length>240&&depth<4){
+      const cut=robotChunkCut(chunk,Math.ceil(chunk.length/2),1200);
+      const first=chunk.slice(0,cut),rest=chunk.slice(cut).replace(/^\n+/,'');
+      console.warn('Robô: parte recusada ('+robotSendError(e)+'); dividindo e tentando de novo.');
+      const a=await robotSendChunk(peer,first,opts,depth+1);
+      await sleep(250);
+      const b=rest?await robotSendChunk(peer,rest,undefined,depth+1):true;
+      return a&&b;
+    }
+    console.warn('Robô: falha ao enviar resposta no grupo: '+robotSendError(e));
+    robotLog('error','Falha ao enviar a resposta no grupo: '+robotSendError(e));
+    return false;
+  }
+}
 async function robotSay(peer,text,mentions){
   const chunks=robotChunks(text);let ok=true;
   for(let i=0;i<chunks.length;i++){
-    const chunk=chunks[i],opts=i===0&&mentions&&mentions.length?{mentionedList:mentions}:undefined;
-    try{await withTimeout(client.sendText(peer,chunk,opts),20000,'enviar');}
-    catch(e1){
-      try{
-        if(!client.page)throw e1;
-        await withTimeout(client.page.evaluate(async(chatId,body)=>{await window.WPP.chat.sendTextMessage(chatId,body);},peer,chunk),20000,'enviar');
-      }catch(e2){ok=false;console.warn('Robô: falha ao enviar resposta no grupo.');robotLog('error','Falha ao enviar a resposta no grupo. Confira se o robô é admin e está online.');}
-    }
+    const opts=i===0&&mentions&&mentions.length?{mentionedList:mentions}:undefined;
+    if(!await robotSendChunk(peer,chunks[i],opts))ok=false;
+    if(i<chunks.length-1)await sleep(250);
   }
+  robotLastSendOk=ok;
   return ok;
 }
 async function robotDelete(peer,messageId){
@@ -554,7 +607,7 @@ async function robotReceived(message){
     // é só marcar o grupo no painel pra ele proteger.
     if(parsed&&['menu','menudono','menuadm','menuvip','efeitosimg','logos','brincadeiras','alteradores','ping'].includes(parsed.cmd)){
       robotLog('cmd','Comando recebido em grupo não marcado: '+(robotPrefix()||'')+parsed.cmd+' (menu responde; proteção só nos marcados).');
-      if(await robotCommand(message,peer,sender,parsed))robotLog('ok','Menu original respondido em grupo não marcado.');
+      robotLastSendOk=true;if(await robotCommand(message,peer,sender,parsed)&&robotLastSendOk)robotLog('ok','Menu original respondido em grupo não marcado.');
     }else if(parsed)robotLog('warn','Comando '+parsed.cmd+' ignorado: grupo não marcado como protegido no painel.');
     return;
   }
@@ -577,7 +630,7 @@ async function robotReceived(message){
       return;
     }
   }
-  if(parsed){const label=(robotPrefix()||'')+parsed.cmd;console.log('Robô: comando '+parsed.cmd+' recebido (perfil '+robotProfile()+').');robotLog('cmd','Comando recebido no grupo: '+label);if(await robotCommand(message,peer,sender,parsed)){robotLog('ok','Comando respondido: '+label);return;}console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');robotLog('warn','Comando sem resposta: '+label+' (não existe nesta base ou depende de API externa).');}
+  if(parsed){const label=(robotPrefix()||'')+parsed.cmd;console.log('Robô: comando '+parsed.cmd+' recebido (perfil '+robotProfile()+').');robotLog('cmd','Comando recebido no grupo: '+label);robotLastSendOk=true;if(await robotCommand(message,peer,sender,parsed)){if(robotLastSendOk)robotLog('ok','Comando respondido: '+label);else robotLog('error','Comando NÃO entregue no grupo: '+label);return;}console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');robotLog('warn','Comando sem resposta: '+label+' (não existe nesta base ou depende de API externa).');}
   const admins=await robotAdmins(peer);
   const exempt=owner||admins.includes(sender);
   if(exempt)return;
