@@ -184,3 +184,64 @@
 .rb-log:before{grid-column:1;margin:0;justify-self:start}
 .rb-log span{grid-column:2}.rb-log p{grid-column:3;min-width:0}
 @media(max-width:820px){.rb-log{grid-template-columns:10px 60px minmax(0,1fr);gap:6px}.rb-log:before{margin:0}}
+
+/* v11 — celular organizado: sem trilho lateral cortando o conteúdo.
+   O menu de opções vira grade em cima e o conteúdo usa a largura toda. */
+.rb-wrap{width:100%;max-width:100%}
+.rb-grid{grid-template-columns:minmax(0,1fr)}
+.rb-grid>div{min-width:0}
+.rb-btns,.rb-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rb-btn,.rb-ctl{min-width:0}
+@media(min-width:1024px){.rb-grid{grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr)}}
+@media(max-width:820px){
+ .rb-wrap{overflow-x:clip}
+ .rb-hero{min-height:0;border-radius:22px}
+ .rb-hero-in{padding:20px 18px;max-width:100%}
+ .rb-hero h2{font-size:30px}
+ .rb-hero p{font-size:14px}
+ .rb-layout{flex-direction:column;gap:12px;width:100%}
+ .rb-side{position:static;width:100%;flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:10px;border-radius:20px}
+ .rb-side-logo,.rb-side h4,.rb-side-tag,.rb-side-foot{display:none}
+ .rb-side-item{min-width:0;min-height:66px;flex-direction:column;gap:5px;justify-content:center;padding:9px 2px;text-align:center;border-radius:13px}
+ .rb-side-lbl{font-size:10px;line-height:1.25;overflow-wrap:break-word}
+ .rb-main{width:100%;min-width:0}
+ .rb-grid{gap:14px;width:100%}
+ .rb-card{padding:18px 15px;border-radius:21px}
+ .rb-kicker{letter-spacing:.17em}
+ .rb-card h3{font-size:19px;line-height:1.25}
+ .rb-sub{font-size:13.5px;overflow-wrap:break-word}
+ .rb-btn{gap:7px;padding:15px 6px;font-size:14.5px;border-radius:15px}
+ .rb-btn svg{width:19px;height:19px;flex:none}
+ .rb-stage{padding:16px 12px}
+ .rb-stage img.qr{width:min(210px,100%);height:auto}
+ .rb-pair{font-size:29px;letter-spacing:.09em}
+ .rb-note{padding:13px;font-size:13px}
+ .rb-mini-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+ .rb-mini{min-width:0;padding:10px 4px;font-size:12.5px}
+ .rb-menu{border-radius:21px}
+ .rb-mi-h{gap:10px;padding:15px 12px}
+ .rb-mi-ic{flex-basis:40px;height:40px}
+ .rb-mi-t b{font-size:15.5px}
+ .rb-mi-t span{font-size:12.5px}
+ .rb-chev{flex-basis:30px;height:30px}
+ .rb-mi-b{padding:2px 10px 16px}
+ .rb-bot{gap:10px;padding:12px 10px}
+ .rb-avatar{flex-basis:48px;width:48px;height:48px}
+ .rb-mono{flex-basis:48px;height:48px}
+ .rb-info b{font-size:15px}
+ .rb-ds{font-size:12.5px}
+ .rb-pick{flex-basis:21px;height:21px}
+ .rb-add{padding:14px 8px;font-size:14px;text-align:center}
+ .rb-search,.rb-field input{min-width:0;font-size:16px}
+ .rb-grp{gap:10px}
+ .rb-shield{font-size:10px}
+ .rb-row{gap:10px}
+ .rb-ctl{padding:15px 4px;font-size:14px;gap:7px}
+ .rb-steps>span{flex:1;min-width:0}
+ .rb-cmd{max-width:100%;overflow-wrap:anywhere}
+ .rb-terminal-top{flex-wrap:wrap;gap:6px;padding:10px 12px}
+ .rb-terminal-top span:last-child{margin-left:0}
+ .rb-terminal-body{padding:11px 10px;font-size:11.5px;max-height:300px}
+ .rb-log{grid-template-columns:8px 52px minmax(0,1fr);gap:6px}
+ .rb-log p{overflow-wrap:anywhere}
+}

@@ -469,7 +469,7 @@
         if (activeNav === 'groups' && groups === null) await loadGroups();
         render();
         const target = document.getElementById('rb-sec-' + activeNav);
-        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start', inline: 'nearest' });
       } else if (action === 'toggle') {
         open[button.dataset.section] = !open[button.dataset.section];
         if (button.dataset.section === 'groups' && open.groups && groups === null) await loadGroups();
