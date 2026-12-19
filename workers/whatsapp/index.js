@@ -30,70 +30,351 @@ const MEDIA_TYPES={image:'image',sticker:'sticker',audio:'audio',ptt:'audio',vid
 // Nunca enviar o corpo base64 da mídia como texto: só a legenda (se houver) e o tipo.
 function messageText(message){const media=MEDIA_TYPES[message.type]||(message.isMedia?'document':'');if(media){const caption=typeof message.caption==='string'?message.caption:'';return {text:caption.slice(0,4000),media};}return {text:typeof message.body==='string'?message.body.slice(0,4000):'',media:''};}
 
+// ===== Robôs de grupos: menus e comandos ORIGINAIS de cada base =====
+// Akame Bot V10 (prefixo original ".") e Venom Base V4 (prefixos "!", "#").
+// O código das bases não é executado; os comandos legítimos foram portados
+// para o worker. Sem travas/exploits, sem menu +18, sem consultas pessoais.
+const {AKAME_MENUS,VENOM_MENU}=require('./robot-originals');
 const LINK_RE=/(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/|bit\.ly\/|tinyurl\.com\/)/i;
 function robotGroup(peer){return Boolean(robot&&Array.isArray(robot.groups)&&robot.groups.includes(peer));}
-async function robotSay(peer,text){try{await client.sendText(peer,text);}catch{}}
+async function robotSay(peer,text,mentions){try{if(mentions&&mentions.length&&client.sendText)await client.sendText(peer,text,{mentionedList:mentions});else await client.sendText(peer,text);}catch{try{await client.sendText(peer,text);}catch{}}}
 async function robotDelete(peer,messageId){
   try{await client.deleteMessage(peer,messageId);return true;}catch{}
   try{return await client.page.evaluate(async(chatId,msgId)=>{try{await window.WPP.chat.deleteMessage(chatId,msgId,true);return true;}catch{return false;}},peer,messageId);}catch{return false;}
 }
-async function robotAdmins(peer){
-  try{const members=await client.getGroupMembers(peer);return (members||[]).filter(m=>m.isAdmin||m.isSuperAdmin).map(m=>typeof m.id==='string'?m.id:m.id?._serialized||'').filter(Boolean);}catch{return [];}
-}
+async function robotMembers(peer){try{return await client.getGroupMembers(peer)||[];}catch{return [];}}
+function memberId(m){return typeof m==='string'?m:m.id?._serialized||m.id||'';}
+async function robotAdmins(peer){return (await robotMembers(peer)).filter(m=>m.isAdmin||m.isSuperAdmin).map(memberId).filter(Boolean);}
 async function robotSave(patch){
-  try{const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);if(r.config)robot={...robot,...r.config};}catch{}
+  if(patch.settings)robot.settings={...(robot.settings||{}),...patch.settings};
+  try{const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);if(r.config)robot={...robot,...r.config,groups:robot.groups};}catch{}
 }
-function robotPrefix(){return (robot&&robot.prefix)||'!';}
-function robotMenu(){const x=robotPrefix();return '🤖 *Robô de grupos Shelby*\n\n'+x+'menu — este menu\n'+x+'regras — regras do grupo\n'+x+'ping — testar o robô\n\n*Só admin ou dono:*\n'+x+'antilink on/off — bloquear links\n'+x+'boasvindas on/off — boas-vindas\n'+x+'abrir — liberar mensagens\n'+x+'fechar — só admin fala\n'+x+'ban — remover (responda a mensagem da pessoa)\n'+x+'marcar — marcar todos';}
-const ROBOT_MENU='🤖 *Robô de grupos Shelby*\n\n!menu — este menu\n!regras — regras do grupo\n!ping — testar o robô\n\n*Só admin:*\n!antilink on/off — bloquear links\n!boasvindas on/off — boas-vindas\n!abrir — liberar mensagens\n!fechar — só admin fala\n!ban — remover (responda a mensagem da pessoa)\n!marcar — marcar todos';
-async function robotCommand(message,peer,sender,text){
-  const parts=text.trim().split(/\s+/),raw=(parts[0]||'').toLowerCase(),arg=(parts[1]||'').toLowerCase();
-  const cmd='!'+raw.slice(robotPrefix().length);
-  if(cmd==='!ping'){await robotSay(peer,'🏓 Pong! Robô online e protegendo este grupo.');return true;}
-  if(cmd==='!menu'){await robotSay(peer,robotMenu());return true;}
-  if(cmd==='!regras'){await robotSay(peer,'📜 *Regras do grupo*\n\n1. Sem links de divulgação\n2. Sem spam ou flood\n3. Respeito com todos\n\nQuem descumprir pode ser removido.');return true;}
-  if(!['!antilink','!boasvindas','!abrir','!fechar','!ban','!marcar'].includes(cmd))return false;
+function robotProfile(){return (robot&&robot.profile)||'custom';}
+function robotPrefix(){return (robot&&robot.prefix)||(robotProfile()==='akame'?'.':'!');}
+function robotPrefixes(){
+  const original=robotProfile()==='akame'?['.']:robotProfile()==='venom'?['!','#']:[];
+  return [...new Set([robotPrefix(),...original])].sort((a,b)=>b.length-a.length);
+}
+function normCmd(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
+function parseRobotCommand(text){
+  const clean=String(text||'').trim();
+  for(const prefix of robotPrefixes()){
+    if(prefix&&clean.startsWith(prefix)){
+      const rest=clean.slice(prefix.length).trim();
+      const parts=rest.split(/\s+/);
+      return {prefix,cmd:normCmd(parts[0]),arg:(parts[1]||'').toLowerCase(),args:parts.slice(1),text:parts.slice(1).join(' ')};
+    }
+  }
+  return null;
+}
+function isRobotOwner(sender){return Boolean(robot&&robot.owner_number)&&String(sender).replace(/\D/g,'')===String(robot.owner_number).replace(/\D/g,'');}
+function robotTarget(message,argText){
+  const quoted=message.quotedMsgObj||message.quotedMsg||{};
+  const mentioned=message.mentionedJidList?.[0]||message.mentionedJid?.[0];
+  if(mentioned)return typeof mentioned==='string'?mentioned:mentioned._serialized||'';
+  const q=quoted.author||quoted.sender?.id?._serialized||quoted.participant||'';
+  if(q)return q;
+  const digits=String(argText||'').replace(/\D/g,'');
+  return digits.length>=10?digits+'@c.us':'';
+}
+async function callGroup(names,args){
+  for(const name of names){if(typeof client[name]==='function'){try{return await client[name](...args);}catch{}}}
+  if(client.page){for(const name of names){try{const r=await client.page.evaluate(async(n,a)=>{const f=window.WPP?.group?.[n];if(!f)return null;return await f(...a);},name,args);if(r!==null&&r!==undefined)return r;}catch{}}}
+  return null;
+}
+function fillMenu(tpl,vars){return tpl.replace(/\{(\w+)\}/g,(m,k)=>vars[k]??m);}
+function akameMenu(key){return fillMenu(AKAME_MENUS[key]||AKAME_MENUS.menu,{prefix:robotPrefix()});}
+function venomMenu(message){
+  const now=new Date();
+  const fmt=(o)=>new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',...o}).format(now);
+  return fillMenu(VENOM_MENU,{prefix:robotPrefix(),botname:robot.name||'Venom base',
+    user:message.sender?.pushname||message.notifyName||'Sem Nome',
+    hora:fmt({hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}),
+    data:fmt({day:'2-digit',month:'2-digit',year:'2-digit'})});
+}
+function safeCalc(expr){
+  const clean=String(expr||'').replace(/×/g,'*').replace(/÷/g,'/').replace(/x/gi,'*').replace(/,/g,'.');
+  if(!/^[0-9+\-*/().\s%]+$/.test(clean)||!/\d/.test(clean))return null;
+  try{const v=Function('"use strict";return('+clean+')')();return typeof v==='number'&&isFinite(v)?v:null;}catch{return null;}
+}
+async function robotSticker(message,peer){
+  const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||message.quotedStanzaID||'';
+  let media=message.isMedia?message:null;
+  if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
+  if(!media||!media.isMedia)return false;
+  try{
+    const bytes=await client.decryptFile(media);
+    const b64=Buffer.from(bytes).toString('base64');
+    const mime=media.mimetype||'image/jpeg';
+    if(String(media.type)==='video'||mime.startsWith('video/')){
+      if(typeof client.sendVideoAsSticker==='function'){await client.sendVideoAsSticker(peer,'data:'+mime+';base64,'+b64);return true;}
+      return false;
+    }
+    if(typeof client.sendImageAsSticker==='function'){await client.sendImageAsSticker(peer,'data:'+mime+';base64,'+b64);return true;}
+  }catch{}
+  return false;
+}
+async function robotToImg(message,peer){
+  const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||message.quotedStanzaID||'';
+  let media=quotedId?await client.getMessageById(quotedId).catch(()=>null):null;
+  if(!media||!media.isMedia)return false;
+  try{const bytes=await client.decryptFile(media);
+    await client.sendImage(peer,'data:image/webp;base64,'+Buffer.from(bytes).toString('base64'),'toimg.png','');
+    return true;}catch{return false;}
+}
+const AKAME_ANTI={antiimg:'image',antivideo:'video',antiaudio:'audio',antisticker:'sticker',
+  antiloc:'location',anticontato:'contact',antidoc:'document',anticatalogo:'product',
+  antinotas:'audio',antifake:'',antiddd:'',antipalavra:'',antipalavrao:'',limitecaracteres:'',
+  simih:'',autosticker:'',autorepo:'',leveling:'',odelete:'',x9:'',so_adm:'',bemvindo2:'',
+  multiprefixo:'',antilinkgp:'linkgp',antilinkhard:'linkhard',antilinkeasy:'linkeasy'};
+async function robotCommand(message,peer,sender,parsed){
+  const {cmd,arg,text}=parsed,prefix=robotPrefix(),profile=robotProfile();
+  const owner=isRobotOwner(sender);
   const admins=await robotAdmins(peer);
-  const isOwner=Boolean(robot.owner_number)&&String(sender).replace(/\D/g,'')===String(robot.owner_number).replace(/\D/g,'');
-  if(!isOwner&&admins.length&&!admins.includes(sender)){await robotSay(peer,'⛔ Esse comando é só para administradores do grupo.');return true;}
-  if(cmd==='!antilink'||cmd==='!boasvindas'){
-    const key=cmd==='!antilink'?'antilink':'welcome';
-    if(!['on','off'].includes(arg)){await robotSay(peer,'Use '+cmd+' on ou '+cmd+' off');return true;}
-    await robotSave({[key]:arg==='on'});
-    await robotSay(peer,(cmd==='!antilink'?'🛡️ Anti-link ':'👋 Boas-vindas ')+(arg==='on'?'ligado ✅':'desligado'));
+  const isAdmin=owner||admins.includes(sender);
+  const settings=robot.settings||{};
+  const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
+  const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
+  // Venom privado: só o dono usa comandos.
+  if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico')return true;
+  // ----- Menus originais -----
+  if(profile==='akame'){
+    const menus={menu:'menu',menudono:'menudono',menuadm:'menuadm',menuvip:'menuvip',
+      efeitosimg:'efeitosimg',logos:'logos',brincadeiras:'brincadeiras',alteradores:'alteradores'};
+    if(menus[cmd]){await robotSay(peer,akameMenu(menus[cmd]));return true;}
+  }
+  if(profile==='venom'&&cmd==='menu'){await robotSay(peer,venomMenu(message));return true;}
+  if(profile!=='akame'&&profile!=='venom'){
+    if(cmd==='menu'){await robotSay(peer,'🤖 *'+(robot.name||'Robô de grupos')+'*\n\n'+prefix+'menu — este menu\n'+prefix+'ping — testar o robô\n'+prefix+'ban — remover (responda a mensagem)\n'+prefix+'marcar — marcar todos');return true;}
+  }
+  if(cmd==='ping'){await robotSay(peer,profile==='akame'?'🏓 Pong!':'🏓 Pong! Robô online.');return true;}
+  if(cmd==='calcular'){
+    if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
+    const result=safeCalc(text);
+    await robotSay(peer,result===null?'Error':'```「 Calculadora 」```\n\n*•> Expressão :* '+text+'\n*•> Resultado :* '+result);
     return true;
   }
-  if(cmd==='!abrir'||cmd==='!fechar'){
-    const close=cmd==='!fechar';let done=false;
+  if(['sticker','s','stickergif','sgif','figurinha','fsticker'].includes(cmd)){
+    if(!await robotSticker(message,peer))
+      await robotSay(peer,'Marque uma imagem ou vídeo com o comando  '+prefix+cmd+'\nEnvie fotos/Videos com a legenda '+prefix+cmd);
+    return true;
+  }
+  if(cmd==='toimg'||cmd==='toimage'){
+    if(!await robotToImg(message,peer))await robotSay(peer,'Marque uma figurinha com o comando '+prefix+cmd);
+    return true;
+  }
+  // ----- Grupo: ban/add/promover/rebaixar (nomes originais das duas bases) -----
+  if(['ban','kick','add','promover','rebaixar','rabaixar'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    const target=robotTarget(message,text);
+    if(!target){await robotSay(peer,'Marque ou responda a pessoa, ou digite o número. Ex.: '+prefix+cmd+' 5562999998888');return true;}
+    const action=cmd==='add'?'add':cmd==='promover'?'promote':(cmd==='rebaixar'||cmd==='rabaixar')?'demote':'remove';
+    let done=false;
+    try{
+      if(action==='add')await client.addParticipant(peer,target);
+      else if(action==='remove')await client.removeParticipant(peer,target);
+      else if(action==='promote')await callGroup(['promoteParticipant','promoteParticipants'],[peer,target]);
+      else await callGroup(['demoteParticipant','demoteParticipants'],[peer,target]);
+      done=true;
+    }catch{}
+    await robotSay(peer,done?'✅ Pronto!':'Não consegui. Confira se o robô é administrador do grupo.');
+    return true;
+  }
+  if(cmd==='grupo'||cmd==='group'){
+    if(!isAdmin)return denyAdmin();
+    const close=['fechar','close','0'].includes(arg),open=['abrir','open','1'].includes(arg);
+    if(!close&&!open){await robotSay(peer,'\n Configuração do grupo\n \nComo fechar: '+prefix+'grupo fechar \n\nComo abrir: '+prefix+'grupo abrir\n');return true;}
+    let done=false;
     try{await client.setGroupProperty(peer,'announcement',close);done=true;}catch{}
     if(!done){try{done=await client.page.evaluate(async(chatId,value)=>{try{await window.WPP.group.setGroupProperty(chatId,'announcement',value);return true;}catch{return false;}},peer,close);}catch{}}
-    await robotSay(peer,done?(close?'🔒 Grupo fechado. Só administradores falam.':'🔓 Grupo aberto para todos.'):'Não consegui mudar agora. Confira se o robô é administrador do grupo.');
+    await robotSay(peer,done?(close?(profile==='venom'?'Grupo fechado cok sucesso':'🔒 Grupo fechado. Só administradores falam.'):(profile==='venom'?'Grupo aberto com sucesso':'🔓 Grupo aberto para todos.')):'Não consegui mudar agora. Confira se o robô é administrador do grupo.');
     return true;
   }
-  if(cmd==='!ban'){
+  if(['marcar','marcartodos','hidetag','totag','mencionar'].includes(cmd)){
+    if(profile==='venom'&&!owner)return denyOwner();
+    if(profile==='akame'&&cmd!=='mencionar'&&!isAdmin)return denyAdmin();
+    const members=await robotMembers(peer),ids=members.map(memberId).filter(Boolean);
+    if(cmd==='hidetag'||cmd==='totag'||cmd==='mencionar'){await robotSay(peer,text||'📣',ids);return true;}
+    const body=profile==='venom'
+      ?'══✪〘 *👥* 〙✪══\n ➲ *Aviso : '+(text||'')+'*\n\n'+ids.map(id=>'@'+id.split('@')[0]).join('\n')
+      :'📣 '+(text||'Atenção, pessoal!')+'\n\n'+ids.map(id=>'@'+id.split('@')[0]).join('\n');
+    await robotSay(peer,body,ids);return true;
+  }
+  if(['linkgp','linkgrupo','linkgroup','linkdogrupo'].includes(cmd)){
+    const link=await callGroup(['getGroupInviteLink','getInviteLink','groupInviteCode'],[peer]);
+    const code=typeof link==='string'?link.replace('https://chat.whatsapp.com/',''):'';
+    await robotSay(peer,code?'Link do grupo :\n\nhttps://chat.whatsapp.com/'+code:'Não consegui pegar o link. Confira se o robô é administrador.');
+    return true;
+  }
+  if(['revlinkgp','revogarlink','resentarlink'].includes(cmd)){
+    if(profile==='venom'&&!owner)return denyOwner();
+    if(!isAdmin)return denyAdmin();
+    await callGroup(['revokeGroupInviteLink','resetGroupInviteLink','revokeInviteLink'],[peer]);
+    await robotSay(peer,'🔗 Link do grupo revogado.');return true;
+  }
+  if(cmd==='nomegp'||cmd==='setnomegp'){
+    if(!isAdmin)return denyAdmin();
+    if(!text){await robotSay(peer,'*Digite o novo nome ao lado do comando*');return true;}
+    await callGroup(['setGroupTitle','setGroupName','groupUpdateSubject'],[peer,text]);
+    await robotSay(peer,'✅ Nome do grupo atualizado.');return true;
+  }
+  if(['descgp','descricao','setdesc','setdescricao'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    if(!text){await robotSay(peer,'*Digite a nova descrição ao lado do comando*');return true;}
+    await callGroup(['setGroupDescription','groupUpdateDescription'],[peer,text]);
+    await robotSay(peer,'✅ Descrição do grupo atualizada.');return true;
+  }
+  if(cmd==='grupoinfo'||cmd==='status'||cmd==='dados'||cmd==='atividade'||cmd==='atividades'){
+    const members=await robotMembers(peer);
+    await robotSay(peer,'👥 *Informações do grupo*\n\nMembros: '+members.length+'\nAdministradores: '+admins.length+'\nRobô: '+(robot.name||profile)+'\nPrefixo: '+prefix);
+    return true;
+  }
+  // ----- Anti-link / boas-vindas nos nomes originais -----
+  if(cmd==='antilink'){
+    if(profile==='venom'&&!owner)return denyOwner();
+    if(!isAdmin)return denyAdmin();
+    if(!['on','off'].includes(arg)){await robotSay(peer,' Configuração de antilink\n\nComo ativar: '+prefix+'antilink on\n\nComo desativar: '+prefix+'antilink off');return true;}
+    if(arg==='on'&&robot.antilink){await robotSay(peer,'Ja esta ativado!!!');return true;}
+    if(arg==='off'&&!robot.antilink){await robotSay(peer,'Ja esta desativado!!!');return true;}
+    await robotSave({antilink:arg==='on'});
+    await robotSay(peer,arg==='on'?'Antilink ativado com sucesso✔️':'Anti link desativado com sucesso⭕');
+    return true;
+  }
+  if(profile==='akame'&&(AKAME_ANTI[cmd]!==undefined||cmd==='bemvindo'||cmd==='bemvindo2')){
+    if(!isAdmin)return denyAdmin();
+    const on=['1','on','ativar'].includes(arg),off=['0','off','desativar'].includes(arg);
+    if(!on&&!off){await robotSay(peer,'Use '+prefix+cmd+' 1 para ativar ou '+prefix+cmd+' 0 para desativar.');return true;}
+    if(cmd==='bemvindo')await robotSave({welcome:on});
+    else await robotSave({settings:{[cmd]:on}});
+    await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+' neste bot.');
+    return true;
+  }
+  if(cmd==='antipalavrao'||cmd==='antiracismo'||cmd==='antipalavra'){
+    if(profile==='venom'&&!owner)return denyOwner();
+    if(!isAdmin)return denyAdmin();
+    const on=arg==='on'||arg==='1',off=arg==='off'||arg==='0';
+    if(!on&&!off){await robotSay(peer,'Use '+prefix+cmd+' on ou '+prefix+cmd+' off');return true;}
+    await robotSave({settings:{antipalavrao:on}});
+    await robotSay(peer,cmd+(on?' ativado com sucesso ✔️':' desativado com sucesso ⭕'));
+    return true;
+  }
+  if(cmd==='mute'||cmd==='desmute'||cmd==='mutelist'){
+    if(!isAdmin)return denyAdmin();
+    const key='mute_'+peer.replace(/\D/g,'').slice(0,30);
+    const muted=String(settings[key]||'').split(',').filter(Boolean);
+    if(cmd==='mutelist'){await robotSay(peer,muted.length?'🔇 Mutados:\n'+muted.map(n=>'@'+n).join('\n'):'Ninguém mutado neste grupo.',muted.map(n=>n+'@c.us'));return true;}
+    const target=robotTarget(message,text),num=target.replace(/\D/g,'');
+    if(!num){await robotSay(peer,'Marque a pessoa. Ex.: '+prefix+cmd+' @pessoa');return true;}
+    const next=cmd==='mute'?[...new Set([...muted,num])]:muted.filter(n=>n!==num);
+    await robotSave({settings:{[key]:next.join(',')}});
+    await robotSay(peer,cmd==='mute'?'🔇 @'+num+' mutado.':'🔊 @'+num+' desmutado.',[target]);
+    return true;
+  }
+  // ----- Dono (nomes originais) -----
+  if(['bloquear','desbloquear','blockuser','unblockuser'].includes(cmd)){
+    if(!owner)return denyOwner();
+    const target=robotTarget(message,text);
+    if(!target){await robotSay(peer,'Digite o número. Ex.: '+prefix+cmd+' 5562999998888');return true;}
+    const block=cmd.startsWith('bloquear')||cmd==='blockuser';
+    await callGroup(block?['blockContact']:['unblockContact'],[target]);
+    await robotSay(peer,block?'🚫 Número bloqueado.':'✅ Número desbloqueado.');
+    return true;
+  }
+  if(cmd==='privado'||cmd==='publico'){
+    if(!owner)return denyOwner();
+    await robotSave({settings:{public:cmd==='publico'}});
+    await robotSay(peer,cmd==='publico'?'*Modo público ativaro todos podem usar o bot!*':'*Modo privado ativado somente meu criador pode usar meus comando!*');
+    return true;
+  }
+  if(cmd==='deletar'||cmd==='delete'){
+    if(!owner)return denyOwner();
     const quoted=message.quotedMsgObj||message.quotedMsg||{};
-    const target=quoted.author||quoted.sender?.id?._serialized||message.mentionedJidList?.[0]||'';
-    if(!target){await robotSay(peer,'Responda a mensagem da pessoa com '+robotPrefix()+'ban para remover.');return true;}
-    try{await client.removeParticipant(peer,target);await robotSay(peer,'🚫 Participante removido do grupo.');}
-    catch{await robotSay(peer,'Não consegui remover. Confira se o robô é administrador.');}
+    const id=typeof quoted.id==='string'?quoted.id:quoted.id?._serialized;
+    if(!id){await robotSay(peer,'Responda a mensagem que quer apagar.');return true;}
+    await robotDelete(peer,id);return true;
+  }
+  if(cmd==='entrar'){
+    if(!owner)return denyOwner();
+    const code=(text.match(/chat\.whatsapp\.com\/([A-Za-z0-9]+)/)||[])[1];
+    if(!code){await robotSay(peer,'Digite o comnado e o link ao lado');return true;}
+    await robotSay(peer,'Em breve estarei no grupo');
+    const joined=await callGroup(['joinGroup','acceptGroupInvite','groupAcceptInvite'],[code]);
+    await robotSay(peer,joined?'*Pronto ja devo está no grupo verifique✔️*':'Não consegui entrar nesse grupo.');
     return true;
   }
-  if(cmd==='!marcar'){
-    try{const members=await client.getGroupMembers(peer);const ids=(members||[]).map(m=>typeof m.id==='string'?m.id:m.id?._serialized||'').filter(Boolean);
-      await client.sendText(peer,'📣 Atenção, pessoal! '+ids.map(id=>'@'+id.split('@')[0]).join(' '),{mentionedList:ids});}
-    catch{await robotSay(peer,'📣 Atenção, pessoal!');}
+  if(cmd==='setprefix'){
+    if(!owner)return denyOwner();
+    const next=(arg||text||'').trim().slice(0,3);
+    if(!next||/[\s\w]/.test(next)){await robotSay(peer,'Ex.: '+prefix+'setprefix .');return true;}
+    await robotSave({prefix:next});
+    await robotSay(peer,'✅ Prefixo alterado para '+next);
     return true;
   }
-  return true;
+  if(cmd==='listagp'){
+    if(!owner)return denyOwner();
+    await robotSay(peer,'👥 Grupos protegidos: '+(robot.groups||[]).length);
+    return true;
+  }
+  if(cmd==='infodono'){
+    await robotSay(peer,'👑 Dono do bot: '+(robot.owner_number?'@'+String(robot.owner_number).replace(/\D/g,''):'não configurado no painel'),
+      robot.owner_number?[String(robot.owner_number).replace(/\D/g,'')+'@c.us']:null);
+    return true;
+  }
+  if(['bug','sugestao','avalie'].includes(cmd)){
+    await robotSay(peer,text?'✅ Recebido, obrigado!':'Escreva ao lado do comando. Ex.: '+prefix+cmd+' sua mensagem');
+    return true;
+  }
+  if(cmd==='perfil'){
+    await robotSay(peer,'👤 '+(message.sender?.pushname||message.notifyName||'Sem Nome')+'\nNúmero: @'+String(sender).replace(/\D/g,''),[sender]);
+    return true;
+  }
+  // ----- Brincadeiras locais da Akame (sem API externa) -----
+  if(profile==='akame'&&robot.interactions){
+    const percent=['gay','feio','corno','vesgo','bebado','gostoso','gostosa','sigma','beta','baiano','baiana','carioca','louco','louca','safada','safado','beijo','tapa','chute'];
+    if(percent.includes(cmd)){
+      const target=robotTarget(message,text)||sender;
+      await robotSay(peer,'🎲 @'+target.replace(/\D/g,'')+' está '+Math.floor(Math.random()*101)+'% '+cmd+' 😂',[target]);
+      return true;
+    }
+    if(cmd.startsWith('rank')){
+      const members=(await robotMembers(peer)).map(memberId).filter(Boolean)
+        .sort(()=>Math.random()-0.5).slice(0,5);
+      await robotSay(peer,'🏆 *'+cmd.toUpperCase()+'*\n\n'+members.map((id,i)=>(i+1)+'º @'+id.split('@')[0]+' — '+Math.floor(Math.random()*101)+'%').join('\n'),members);
+      return true;
+    }
+    if(cmd==='chance'||cmd==='quando'){
+      await robotSay(peer,'🎲 '+(text?text+' — ':'')+Math.floor(Math.random()*101)+'%');
+      return true;
+    }
+    if(cmd==='ppt'){
+      const options=['pedra','papel','tesoura'],mine=options[Math.floor(Math.random()*3)];
+      await robotSay(peer,'✊✋✌️ Eu escolhi *'+mine+'*'+(arg?' — você: '+arg:'')+'.');
+      return true;
+    }
+    if(cmd==='casal'){
+      const members=(await robotMembers(peer)).map(memberId).filter(Boolean).sort(()=>Math.random()-0.5);
+      if(members.length>=2)await robotSay(peer,'💘 Casal do grupo: @'+members[0].split('@')[0]+' + @'+members[1].split('@')[0],[members[0],members[1]]);
+      return true;
+    }
+  }
+  return false;
 }
 async function robotReceived(message){
   const peer=message.from;
   if(!robotGroup(peer)||message.fromMe)return;
-  if(robot.state&&robot.state!=='running')return; // pausado/parado pelo dono
+  if(robot.state&&robot.state!=='running')return;
   const sender=message.author||message.sender?.id?._serialized||'';
   const {text}=messageText(message);
   const clean=(text||'').trim();
-  // Anti-spam: flood do mesmo participante em poucos segundos.
+  const settings=robot.settings||{};
+  const owner=isRobotOwner(sender);
+  // Mutados (Akame .mute): apaga a mensagem.
+  const muted=String(settings['mute_'+peer.replace(/\D/g,'').slice(0,30)]||'').split(',').filter(Boolean);
+  if(muted.includes(String(sender).replace(/\D/g,''))&&!owner){
+    const id=typeof message.id==='string'?message.id:message.id?._serialized;
+    if(id)await robotDelete(peer,id);
+    return;
+  }
   if(robot.antispam&&sender){
     const now=Date.now(),key=peer+':'+sender;
     const hits=(robotFlood.get(key)||[]).filter(t=>now-t<10000);hits.push(now);robotFlood.set(key,hits);
@@ -104,15 +385,35 @@ async function robotReceived(message){
       return;
     }
   }
-  if(clean.startsWith(robotPrefix())){
-    if(await robotCommand(message,peer,sender,clean))return;
+  const parsed=parseRobotCommand(clean);
+  if(parsed&&await robotCommand(message,peer,sender,parsed))return;
+  const admins=await robotAdmins(peer);
+  const exempt=owner||admins.includes(sender);
+  if(exempt)return;
+  const id=typeof message.id==='string'?message.id:message.id?._serialized;
+  // Proteções anti-mídia da Akame (.antiimg 1 etc.)
+  if(robotProfile()==='akame'){
+    const type=String(message.type||'');
+    for(const [key,kind] of Object.entries(AKAME_ANTI)){
+      if(!settings[key]||!kind||kind.startsWith('link'))continue;
+      const hit=kind==='audio'?['audio','ptt'].includes(type):type===kind||String(message.mimetype||'').startsWith(kind+'/');
+      if(hit){if(id)await robotDelete(peer,id);return;}
+    }
   }
-  if(robot.antilink&&LINK_RE.test(clean)){
-    const admins=await robotAdmins(peer);
-    if(admins.includes(sender))return;
-    if(robot.owner_number&&String(sender).replace(/\D/g,'')===String(robot.owner_number).replace(/\D/g,''))return;
-    const id=typeof message.id==='string'?message.id:message.id?._serialized;
+  const groupLink=/chat\.whatsapp\.com\//i.test(clean);
+  const antilinkOn=robot.antilink||settings.antilinkgp||settings.antilinkhard||settings.antilinkeasy;
+  if(antilinkOn&&LINK_RE.test(clean)){
+    if(settings.antilinkgp&&!groupLink&&!robot.antilink&&!settings.antilinkhard&&!settings.antilinkeasy)return;
+    if(robotProfile()==='venom'){
+      // Original Venom: remove quem posta link sem autorização.
+      const deleted=id?await robotDelete(peer,id):false;
+      let removed=false;
+      try{await client.removeParticipant(peer,sender);removed=true;}catch{}
+      await robotSay(peer,'「 Link Detectado 」\n\n@'+String(sender).replace(/\D/g,'')+(removed?' Foi removido por posta links sem autorização!':' Links não são permitidos neste grupo.'),[sender]);
+      return;
+    }
     const deleted=id?await robotDelete(peer,id):false;
+    if(settings.antilinkhard){try{await client.removeParticipant(peer,sender);}catch{}}
     await robotSay(peer,deleted?'🛡️ Link removido. Neste grupo, links só de administradores.':'🛡️ Links não são permitidos neste grupo. Para apagar, o robô precisa ser administrador.');
   }
 }
@@ -126,7 +427,7 @@ async function robotParticipants(event){
     const who=event?.who||event?.participants||[];
     const names=(Array.isArray(who)?who:[who]).map(x=>typeof x==='string'?x:x?._serialized||x?.id?._serialized||'').filter(Boolean);
     if(!names.length)return;
-    await robotSay(peer,'👋 Seja bem-vindo(a) ao grupo, '+names.map(id=>'@'+id.split('@')[0]).join(', ')+'!\nLeia as regras com '+robotPrefix()+'regras e aproveite. 🤖');
+    await robotSay(peer,'👋 Seja bem-vindo(a) ao grupo, '+names.map(id=>'@'+id.split('@')[0]).join(', ')+'!\nVeja os comandos com '+robotPrefix()+'menu 🤖',names);
   }catch{}
 }
 

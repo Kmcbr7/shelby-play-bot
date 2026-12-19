@@ -4,8 +4,9 @@ Cada robô é uma conta própria (service_accounts com purpose='robots'),
 com sessão e número separados do atendimento e do Marketing: cada um
 no seu quadrado. O painel configura; os workers aplicam nos grupos
 marcados (anti-link, boas-vindas, anti-spam e comandos no grupo).
-Nenhum código das bases antigas (Akame/Venom) é executado: só as
-funções legítimas de gestão de grupos foram recriadas no padrão Shelby.
+Menus e comandos são os ORIGINAIS de cada base (Akame Bot V10 /
+Venom Base V4), portados sem executar o código das bases e sem as
+travas (exploits), sem menu +18 e sem consultas de dados pessoais.
 """
 import io
 import json
@@ -32,18 +33,21 @@ def upgrade(c):
             ("prefix", "TEXT DEFAULT '!'"), ("owner_number", "TEXT DEFAULT ''"),
             ("bot_number", "TEXT DEFAULT ''"), ("state", "TEXT DEFAULT 'running'"),
             ("description", "TEXT DEFAULT ''"), ("source_name", "TEXT DEFAULT ''"),
-            ("commands", "TEXT DEFAULT ''")]:
+            ("commands", "TEXT DEFAULT ''"),
+            ("settings", "TEXT DEFAULT '{}'")]:
         if name not in cols:
             c.execute(f"ALTER TABLE robot_configs ADD COLUMN {name} {definition}")
 
+AKAME_COMMANDS = ['Menudono', 'Menuadm', 'Menuvip', 'Efeitosimg', 'Logos', 'Brincadeiras', 'Menucoins', 'Bug', 'Sugestao', 'Avalie', 'Ping', 'Atividade', 'Rankativo', 'Checkativo', 'Ranklevel', 'Consultar_vip', 'Dados', 'Infobemvindo', 'Idiomas', 'Infodono', 'Infoaluguel', 'Infocmdvip', 'Infovip', 'Play', 'Playvid', 'Playdoc', 'Playmix', 'Shazam', 'Audiomeme', 'Spotify', 'Tiktok', 'Tiktokaudio', 'Instagram', 'Instaaudio', 'Threads', 'Kwai', 'Multidl', 'Soundcloud', 'Mediafire', 'Googledrive', 'Pinterestmp4', 'Gerarlink', 'Pensador', 'Nasa', 'Clima', 'Book', 'Movie', 'Imdb', 'Imdbinfo', 'Animetv', 'Serie', 'Lyrics', 'Lyrics2', 'Playstore', 'Aptoide', 'Happymod', 'Uptodown', 'Receita', 'Signo', 'Amazon', 'Googlesrc', 'Memedroid', 'iFunnyvideo', 'Wikipedia', 'Pinterest', 'Gimage', 'Ytplaylist', 'Ytsearch', 'Scep', 'Promocell', 'Igsh', 'Gemini', 'Bard', 'Summerize', 'Totext', 'Gpt', 'Gpt-3.5', 'Imagine', 'Redacao', 'Getnoticias', 'Esportenews', 'Gamenews', 'Brasileirao', 'Bbb24news', 'Ttp', 'Fsticker', 'Sticker', 'Toimg', 'Stmetadata', 'Attp', 'Roubar', 'Take', 'Rgtake', 'Qc', 'Figuweb', 'Rntake', 'Gtts', 'Tagme', 'Emoji', 'Emojimix', 'Tabela', 'Conselhobiblico', 'Cantadas', 'Conselhos', 'Simi', 'Perfil', 'Calcular', 'Morechat', 'Obesidade', 'Contardias', 'Fazernick', 'Ptvmsg', 'Traduzir', 'Listaddd', 'Listaddi', 'Tinyurl', 'Cuttly', 'Bitly', 'Dinextenso', 'Validarcnpj', 'Validarcpf', 'Qrcode', 'Antiimg', 'Antivideo', 'Antiaudio', 'Antisticker', 'Antiloc', 'Anticontato', 'Antiddd', 'Antidoc', 'Antilinkgp', 'Antilinkhard', 'Antilinkeasy', 'Antifake', 'Antinotas', 'Antipalavra', 'Anticatalogo', 'Antipalavrao', 'Limitecaracteres', 'Bemvindo', 'Bemvindo2', 'Simih', 'Autosticker', 'Autorepo', 'Leveling', 'Odelete', 'x9', 'So_adm', 'Limitecomandos', 'Ephemeral', 'Multiprefixo', 'Tempocmd', 'Antiddd-list', 'Add_ddd', 'Del_ddd', 'Legenda_imagem', 'Legenda_video', 'Legenda_estrangeiro', 'Legendabv', 'Legendasaiu', 'Legendabv2', 'Legendasaiu2', 'Autorizar', 'Listanegra', 'Tirardalista', 'ListanegraG', 'TirardalistaG', 'Add_prefixo', 'Tirar_prefixo', 'Banghost', 'Mutelist', 'Mute', 'Desmute', 'Add', 'Reviver', 'Kick', 'Ban', 'Promover', 'Rebaixar', 'Rmphotogp', 'Descgp', 'Nomegp', 'Totag', 'Grupo', 'Status', 'Limpar', 'Atividades', 'Linkgp', 'Revlinkgp', 'Grupoinfo', 'Blockcmdgp', 'Unblockcmdgp', 'Listbcmdgp', 'Hidetag', 'Marcar', 'Marcar2', 'Setprefix', 'Fotomenu', 'Fundobemvindo', 'Fundosaiu', 'Fundolevel', 'Servip', 'Listagp', 'Antipalavrão', 'Antiligar', 'Fazertm', 'Rgtm', 'Tirardatm', 'Listatm', 'Visualizarmsg', 'Verificado-global', 'Audio-menu', 'Addpalavra', 'Delpalavra', 'Ausente', 'Ativo', 'Modoaluguel', 'Addrent', 'Tirarrent', 'Delrent', 'Cortesia24', 'Listrent', 'Lastrent', 'Codelistrent', 'Gerarcoderent', 'Delcoderent', 'Gerarcodecort', 'Delvip', 'Addvip', 'Cmdviplist', 'Viplist', 'Addcmdvip', 'Delcmdvip', 'Wprivacyph', 'Wprivacygp', 'Blockcmdg', 'Unblockcmdg', 'Listbcmdglobal', 'Blockuser', 'Unblockuser', 'Bangp', 'Unbangp', 'Addlevel', 'Tirarlevel', 'Addxp', 'Tirarxp', 'Blocklevellist', 'Blocklevel', 'Unblocklevel', 'Rmlevel', 'Pubgv', 'Natalmsg', 'Anonovo', 'Trigrev', 'Googlesg', 'Grafite', 'Pubg', 'Ffbanner', 'Mascoteavatar', 'Gameplay', 'Brilhante', 'Blur', 'Goldt', 'Vietnam', 'Tela', 'Seta', 'Angelwing', 'Hackneon', 'Fpsmascote', 'Equipemascote', 'Txtquadrinhos', 'Frozen', '3dsilver', 'Starballons', 'Goldtext', 'Ffavatar', 'Mascotegame', 'Wingeffect', 'Angelglx', 'Blackpink', 'Gizquadro', 'Logogame', 'Girlmascote', 'Smoke', 'Fire', 'Romantic', 'Narutologo', 'Lovemsg', 'Lovemsg2', 'Lovemsg3', 'Papel', 'Coffecup', 'Coffecup2', 'Florwooden', 'Madeira', 'Lobometal', 'Neon2', 'Cup', 'Txtborboleta', 'Harryp', 'Metalgold', 'Cemiterio', 'Shadow', 'Shadow-sky', 'Flaming', 'Efeitoneon', 'Metallic', 'Naruto', 'Under-grass', 'Harry-potter', 'Picture-of-love', 'Flower-typography', 'Carved-wood', 'Butterfly', 'Night-sky', 'Illuminated-metallic', 'Sweet-candy', 'Videolento', 'Videorapido', 'Videocontrario', 'Audiolento', 'Audiorapido', 'Grave', 'Grave2', 'Esquilo', 'Estourar', 'Bass', 'Bass2', 'Vozmenino', 'Jogodavelha', 'Vab', 'Eununca', 'Ppt', 'Gay', 'Feio', 'Corno', 'Vesgo', 'Bebado', 'Gostoso', 'Gostosa', 'Sigma', 'Beta', 'Baiano', 'Baiana', 'Carioca', 'Louco', 'Louca', 'Safada', 'Safado', 'Macaco', 'Macaca', 'Puta', 'Beijo', 'Matar', 'Tapa', 'Chute', 'Dogolpe', 'Nazista', 'Chance', 'Surubao', 'Casal', 'Quando', 'Mencionar', 'Death', 'Rankgay', 'Rankgado', 'Rankcorno', 'Rankgostoso', 'Rankgostosa', 'Ranknazista', 'Rankotakus', 'Rankpau', 'Ranksigma', 'Rankbeta', 'Rankbaiano', 'Rankbaiana', 'Rankcarioca', 'Ranksafado', 'Ranksafada', 'Ranklouco', 'Ranklouca', 'Rankmacaco', 'Rankmacaca', 'Rankputa', 'Comunismo', 'Bolsonaro', 'Bnw', 'Beautiful', 'Affect', 'Del', 'Circle', 'Dither', 'Facepalm', 'Invert', 'Lgbt', 'Magik', 'Rotate', 'Rip', 'Jail', 'Trash', 'Pixelate', 'Sepia', 'Wanted', 'Wasted', 'Enhance', 'Tozombie', 'Toanime', 'Togta']
+VENOM_COMMANDS = ['menu', 'sticker', 'stickergif', 'calcular', 'toimg', 'tomp4', 'imagem', 'enquete', 'gif', 'gif-legenda', 'video', 'documento', 'figurinha', 'audio-mp3', 'nota-devoz', 'localização', 'imagem-legenda', 'video-legenda', 'fotobot', 'bloquear', 'desbloquear', 'enviar-loc', 'fazer-loc', 'clonarperfil', 'deletar', 'visuunica', 'privado', 'público', 'ban', 'add', 'promover', 'rebaixar', 'linkgrupo', 'revogarlink', 'marcar', 'hidetag', 'grupo', 'nomegp', 'descrição', 'fotogrupo', 'antilink', 'antipalavrao', 'entrar']
 CATALOG = [
-    {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp",
+    {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp", "prefix": ".",
      "description": "Base completa: menu de admin e dono, anti-link e proteções, boas-vindas, brincadeiras, logos, downloads, pesquisas e IA.",
-     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
-    {"profile": "venom", "name": "Venom Base V4", "channel": "whatsapp",
+     "commands": AKAME_COMMANDS},
+    {"profile": "venom", "name": "Venom Base V4", "channel": "whatsapp", "prefix": "!",
      "description": "Base simples e rápida: figurinhas e mídia, comandos de grupo (ban, promover, marcar, abrir/fechar) e menu do dono.",
-     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
-    {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram",
+     "commands": VENOM_COMMANDS},
+    {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram", "prefix": "/",
      "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
      "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban"]},
 ]
@@ -55,18 +59,25 @@ PAIR_TTL = 160
 def config_of(c, account_id):
     row = c.execute("SELECT * FROM robot_configs WHERE account_id=?", (account_id,)).fetchone()
     if not row:
-        return {"profile": "akame", "prefix": "!", "owner_number": "", "bot_number": "",
-                "state": "running", "description": "", "source_name": "",
+        return {"profile": "akame", "prefix": ".", "owner_number": "", "bot_number": "",
+                "state": "running", "description": "", "source_name": "", "settings": {},
                 "commands": PROFILES["akame"]["commands"],
                 **{key: True for key in TOGGLES}}
     data = dict(row)
+    prefix = data.get("prefix") or PROFILES.get(data["profile"], {}).get("prefix", "!")
+    if data["profile"] == "akame" and prefix == "!":
+        prefix = "."  # prefixo original da Akame (settings.json); "!" era o padrão antigo do painel
+    try:
+        settings = json.loads(data.get("settings") or "{}")
+    except Exception:
+        settings = {}
     return {"profile": data["profile"],
-            "prefix": data.get("prefix") or "!",
+            "prefix": prefix,
             "owner_number": data.get("owner_number") or "",
             "bot_number": data.get("bot_number") or "",
             "state": data.get("state") or "running",
             "description": data.get("description") or "",
-            "source_name": data.get("source_name") or "",
+            "source_name": data.get("source_name") or "", "settings": settings,
             "commands": (json.loads(data["commands"]) if data.get("commands")
                          else PROFILES.get(data["profile"], {}).get("commands", [])),
             **{key: bool(data[key]) for key in TOGGLES}}
@@ -79,7 +90,9 @@ def protected_peers(c, account_id):
 
 def worker_robot(c, account_id):
     """Configuração que o worker recebe: interruptores + grupos protegidos."""
-    return {**config_of(c, account_id), "groups": protected_peers(c, account_id)}
+    row = c.execute("SELECT name FROM service_accounts WHERE id=?", (account_id,)).fetchone()
+    return {**config_of(c, account_id), "name": row[0] if row else "",
+            "groups": protected_peers(c, account_id)}
 
 
 def _robot(c, account_id):
@@ -181,7 +194,7 @@ def register(app, admin, worker):
                 (name, channel, encrypt(token) if token else "")).lastrowid
             c.execute(
                 "INSERT INTO robot_configs(account_id,profile,prefix,updated) VALUES(?,?,?,?)",
-                (account_id, body.profile, "/" if channel == "telegram" else "!", time.time()))
+                (account_id, body.profile, item.get("prefix", "!"), time.time()))
             audit(c, str(session["admin_id"]), "robot_created", account_id)
             return _public(c, _robot(c, account_id))
 
@@ -434,12 +447,21 @@ def register(app, admin, worker):
             for key in TOGGLES:
                 if key in body:
                     current[key] = bool(body[key])
+            if isinstance(body.get("prefix"), str) and re.fullmatch(r"[^\s\w]{1,3}", body["prefix"].strip()):
+                current["prefix"] = body["prefix"].strip()
+            if isinstance(body.get("settings"), dict):
+                merged = dict(current.get("settings") or {})
+                for key, value in list(body["settings"].items())[:80]:
+                    if re.fullmatch(r"[a-z0-9_]{1,40}", str(key)):
+                        merged[key] = value if isinstance(value, (bool, int, str)) else bool(value)
+                current["settings"] = merged
             c.execute(
-                "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,updated) VALUES(?,?,?,?,?,?,?) "
+                "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,settings,prefix,updated) VALUES(?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
-                "antispam=excluded.antispam,interactions=excluded.interactions,updated=excluded.updated",
+                "antispam=excluded.antispam,interactions=excluded.interactions,settings=excluded.settings,prefix=excluded.prefix,updated=excluded.updated",
                 (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
-                 int(current["antispam"]), int(current["interactions"]), time.time()))
+                 int(current["antispam"]), int(current["interactions"]),
+                 json.dumps(current.get("settings") or {}), current["prefix"], time.time()))
             return {"ok": True, "config": current}
 
     app.include_router(ui)

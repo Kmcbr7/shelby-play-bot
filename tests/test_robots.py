@@ -25,9 +25,9 @@ def test_robot_area_catalog_create_and_isolation():
         assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'telegram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
-        assert created['name'] == 'Akame' and created['channel'] == 'whatsapp'
+        assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
         assert created['config']['profile'] == 'akame'
-        assert created['config']['antilink'] is True and created['config']['prefix'] == '!'
+        assert created['config']['antilink'] is True and created['config']['prefix'] == '.'  # prefixo original da Akame
         # Cada um no seu quadrado: robô não aparece nas contas de atendimento/Marketing.
         assert client.get('/api/accounts').json() == []
         with db() as c:
@@ -127,7 +127,7 @@ def test_robot_master_config_name_prefix_numbers():
         worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
         robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         rid = robot['id']
-        assert robot['config']['prefix'] == '!' and robot['config']['state'] == 'running'
+        assert robot['config']['prefix'] == '.' and robot['config']['state'] == 'running'
         saved = client.put(f'/api/robots/{rid}/config', headers=h, json={
             'name': 'Shelby Guard', 'prefix': '.',
             'owner_number': '+55 62 99999-8888', 'bot_number': '5562988887777'}).json()
@@ -225,3 +225,30 @@ def test_robot_connect_click_never_ignored_and_restarts_dead_worker():
         assert epoch >= 1  # supervisor vai respawnar o worker morto
         commands = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
         assert commands[0]['action'] == 'connect'
+
+
+def test_robot_original_menus_commands_and_settings():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        data = client.get('/api/robots').json()
+        catalog = {c['profile']: c for c in data['catalog']}
+        # Comandos originais de cada base, sem travas e sem menu +18.
+        assert 'Menudono' in catalog['akame']['commands']
+        assert 'Menuadm' in catalog['akame']['commands']
+        assert 'Antilinkgp' in catalog['akame']['commands']
+        assert not any('trava' in c.lower() for c in catalog['venom']['commands'])
+        assert 'linkgrupo' in catalog['venom']['commands']
+        assert catalog['akame']['prefix'] == '.' and catalog['venom']['prefix'] == '!'
+        akame = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        venom = client.post('/api/robots', headers=h, json={'profile': 'venom'}).json()
+        assert akame['config']['prefix'] == '.' and venom['config']['prefix'] == '!'
+        # .antiimg 1 / .setprefix no grupo salvam e o painel reflete.
+        client.post(f"/internal/accounts/{akame['id']}/robot-config", headers=worker,
+                    json={'settings': {'antiimg': True}, 'prefix': '#'})
+        listed = {r['id']: r for r in client.get('/api/robots').json()['robots']}
+        assert listed[akame['id']]['config']['settings']['antiimg'] is True
+        assert listed[akame['id']]['config']['prefix'] == '#'
+        config = client.get(f"/internal/accounts/{akame['id']}/config", headers=worker).json()
+        assert config['robot']['profile'] == 'akame'
+        assert config['robot']['name'] == 'Akame Bot V10'
