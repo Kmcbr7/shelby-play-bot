@@ -35,7 +35,7 @@ def upgrade(c):
     cols = {r["name"] for r in c.execute("PRAGMA table_info(robot_configs)")}
     for name, definition in [
             ("prefix", "TEXT DEFAULT '!'"), ("owner_name", "TEXT DEFAULT ''"),
-            ("owner_number", "TEXT DEFAULT ''"),
+            ("owner_number", "TEXT DEFAULT ''"), ("authorized_admins", "TEXT DEFAULT '[]'"),
             ("bot_number", "TEXT DEFAULT ''"), ("state", "TEXT DEFAULT 'running'"),
             ("description", "TEXT DEFAULT ''"), ("source_name", "TEXT DEFAULT ''"),
             ("commands", "TEXT DEFAULT ''"),
@@ -113,7 +113,7 @@ def config_of(c, account_id):
         if profile not in PROFILES:
             profile = "akame"
         return {"profile": profile, "prefix": PROFILES[profile]["prefix"],
-                "owner_name": "", "owner_number": "", "bot_number": "",
+                "owner_name": "", "owner_number": "", "bot_number": "", "authorized_admins": [],
                 "state": "running", "description": PROFILES[profile]["description"],
                 "source_name": "", "settings": {},
                 "commands": PROFILES[profile]["commands"],
@@ -138,8 +138,13 @@ def config_of(c, account_id):
     commands = stored_commands
     if profile in PROFILES and (data.get("profile") != profile or not commands):
         commands = PROFILES[profile]["commands"]
+    try:
+        authorized = json.loads(data.get("authorized_admins") or "[]")
+    except Exception:
+        authorized = []
     return {"profile": profile,
             "prefix": prefix,
+            "authorized_admins": authorized if isinstance(authorized, list) else [],
             "owner_name": data.get("owner_name") or "",
             "owner_number": data.get("owner_number") or "",
             "bot_number": data.get("bot_number") or "",
@@ -279,6 +284,7 @@ class RobotConfig(BaseModel):
     owner_name: str | None = Field(default=None, max_length=80)
     owner_number: str | None = Field(default=None, max_length=20)
     bot_number: str | None = Field(default=None, max_length=20)
+    authorized_admins: list[dict] | None = Field(default=None, max_length=20)
     zapgram: dict | None = None
 
 
@@ -313,6 +319,24 @@ def clean_zapgram(c, raw):
         "header": str(raw.get("header") or "")[:500],
         "footer": str(raw.get("footer") or "")[:500],
     }
+
+
+def clean_authorized_admins(raw):
+    """Admins autorizados pelo master (cliente do aluguel): nome + número.
+    Sem senha e sem login: o número é a identidade no grupo. Remover a
+    linha no painel revoga o acesso na hora."""
+    out, seen = [], set()
+    for item in raw or []:
+        if not isinstance(item, dict):
+            raise HTTPException(422, "Admin autorizado inválido. Use nome e número com DDI e DDD.")
+        digits = re.sub(r"\D", "", str(item.get("number") or ""))
+        if not re.fullmatch(r"[1-9]\d{9,14}", digits):
+            raise HTTPException(422, "Digite o número do admin autorizado com DDI e DDD. Ex.: 5562999998888")
+        if digits in seen:
+            continue
+        seen.add(digits)
+        out.append({"name": str(item.get("name") or "").strip()[:80], "number": digits})
+    return out[:20]
 
 
 def register(app, admin, worker):
@@ -456,6 +480,8 @@ def register(app, admin, worker):
                     if digits and not re.fullmatch(r"[1-9]\d{9,14}", digits):
                         raise HTTPException(422, f"Digite o {label} com DDI e DDD. Ex.: 5562999998888")
                     current[field] = digits
+            if body.authorized_admins is not None:
+                current["authorized_admins"] = clean_authorized_admins(body.authorized_admins)
             if body.owner_name is not None:
                 current["owner_name"] = body.owner_name.strip()
             if body.zapgram is not None:
@@ -471,14 +497,15 @@ def register(app, admin, worker):
                 c.execute("UPDATE service_accounts SET name=? WHERE id=?", (name, account_id))
             c.execute(
                 "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,"
-                "prefix,owner_name,owner_number,bot_number,state,description,source_name,settings,updated) "
-                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "prefix,owner_name,owner_number,bot_number,authorized_admins,state,description,source_name,settings,updated) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) "
                 "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
                 "antispam=excluded.antispam,interactions=excluded.interactions,prefix=excluded.prefix,"
-                "owner_name=excluded.owner_name,owner_number=excluded.owner_number,bot_number=excluded.bot_number,settings=excluded.settings,updated=excluded.updated",
+                "owner_name=excluded.owner_name,owner_number=excluded.owner_number,bot_number=excluded.bot_number,authorized_admins=excluded.authorized_admins,settings=excluded.settings,updated=excluded.updated",
                 (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
                  int(current["antispam"]), int(current["interactions"]), current["prefix"],
-                 current["owner_name"], current["owner_number"], current["bot_number"], current["state"],
+                 current["owner_name"], current["owner_number"], current["bot_number"],
+                 json.dumps(current.get("authorized_admins") or []), current["state"],
                  current["description"], current["source_name"],
                  json.dumps(current.get("settings") or {}), time.time()))
             log_robot(c, account_id, "Configuração salva pelo dono (nome/prefixo/interruptores). Já vale no grupo.", "ok")

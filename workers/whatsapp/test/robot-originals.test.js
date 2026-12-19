@@ -414,3 +414,18 @@ test('Menu dono Venom/Akame: fotobot e comandos legítimos respondem',async()=>{
     assert.match(h2.sent.at(-1).text,/5562000000002/);
   }finally{h2.cleanup();}
 });
+
+test('Admin autorizado (aluguel) usa comandos sem ser admin do grupo',async()=>{
+  const robot={...base,profile:'uzumaki',name:'Uzumaki V2',prefix:'!',antilink:false,
+    authorized_admins:[{name:'Cliente',number:'5562000000007'}]};
+  const h=harness(robot,{members:[{id:{_serialized:'5562000000001@c.us'},isAdmin:true}]});
+  try{
+    const as=(num,name)=>({author:num+'@c.us',sender:{pushname:name,id:{_serialized:num+'@c.us'}}});
+    await h.api.robotReceived(h.msg('!antilink 1',as('5562000000007','Cliente')));
+    assert.match(h.sent.at(-1).text,/ativado/);
+    await h.api.robotReceived(h.msg('!antipv 1',as('5562000000007','Cliente')));
+    assert.match(h.sent.at(-1).text,/Antipv ativado/);
+    await h.api.robotReceived(h.msg('!antilink 1',as('5562000000008','Membro')));
+    assert.match(h.sent.at(-1).text,/só para administradores/);
+  }finally{h.cleanup();}
+});

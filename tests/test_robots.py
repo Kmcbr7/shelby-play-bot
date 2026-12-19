@@ -149,6 +149,20 @@ def test_robot_master_config_name_prefix_numbers():
                           json={'prefix': 'abc'}).status_code == 422
         assert client.put(f'/api/robots/{rid}/config', headers=h,
                           json={'owner_number': '123'}).status_code == 422
+        # Admin autorizado (cliente do aluguel): nome + número, sem senha.
+        saved = client.put(f'/api/robots/{rid}/config', headers=h, json={
+            'authorized_admins': [{'name': 'Cliente', 'number': '+55 62 97777-6666'},
+                                  {'name': 'Cliente', 'number': '5562977776666'}]}).json()
+        assert saved['config']['authorized_admins'] == [
+            {'name': 'Cliente', 'number': '5562977776666'}]
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['authorized_admins'][0]['number'] == '5562977776666'
+        assert client.put(f'/api/robots/{rid}/config', headers=h, json={
+            'authorized_admins': [{'name': 'X', 'number': '123'}]}).status_code == 422
+        # Remover a lista revoga.
+        saved = client.put(f'/api/robots/{rid}/config', headers=h,
+                           json={'authorized_admins': []}).json()
+        assert saved['config']['authorized_admins'] == []
 
 
 def test_robot_pause_resume_stop_restart():

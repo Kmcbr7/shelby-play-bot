@@ -352,13 +352,13 @@ function messageIdentityIds(message,sender){
 }
 async function robotSenderIdentity(message,sender){
   const identity={ids:messageIdentityIds(message,sender),owner:false,resolved:false};
-  identity.owner=identity.ids.some(id=>isRobotOwner(id));
+  identity.owner=identity.ids.some(id=>isRobotPrivileged(id));
   return identity;
 }
 async function resolveRobotIdentity(identity){
   if(identity.resolved)return identity;
   identity.ids=await resolveIdentityIds(identity.ids);
-  identity.owner=identity.ids.some(id=>isRobotOwner(id));
+  identity.owner=identity.ids.some(id=>isRobotPrivileged(id));
   identity.resolved=true;
   return identity;
 }
@@ -368,7 +368,7 @@ async function robotIsAdmin(peer,identity){
   if(identity.ids.some(id=>adminIds.includes(id)))return true;
   const [mine,theirs]=await Promise.all([resolveIdentityIds(identity.ids),resolveIdentityIds(adminIds)]);
   identity.ids=mine;identity.resolved=true;
-  identity.owner=mine.some(id=>isRobotOwner(id));
+  identity.owner=mine.some(id=>isRobotPrivileged(id));
   if(mine.some(id=>theirs.includes(id)))return true;
   return mine.some(id=>theirs.some(other=>samePhone(id,other)));
 }
@@ -436,6 +436,11 @@ function samePhone(a,b){
   return false;
 }
 function isRobotOwner(sender){return Boolean(robot&&robot.owner_number)&&samePhone(sender,robot.owner_number);}
+function isAuthorizedAdmin(sender){return Boolean(robot&&Array.isArray(robot.authorized_admins))&&robot.authorized_admins.some(a=>a&&a.number&&samePhone(sender,a.number));}
+// Dono master OU admin autorizado no painel (cliente do aluguel): usa os
+// comandos de admin/dono no grupo dele, sem senha e sem precisar ser admin
+// do grupo. identity.owner guarda esse privilégio.
+function isRobotPrivileged(sender){return isRobotOwner(sender)||isAuthorizedAdmin(sender);}
 function robotTarget(message,argText){
   const quoted=message.quotedMsgObj||message.quotedMsg||{};
   const mentioned=message.mentionedJidList?.[0]||message.mentionedJid?.[0];
