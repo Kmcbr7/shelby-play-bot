@@ -160,7 +160,7 @@ def register(app,require_admin):
         now=time.time();day=datetime.fromtimestamp(now,ZoneInfo('America/Sao_Paulo')).replace(hour=0,minute=0,second=0,microsecond=0).timestamp();week=now-7*86400
         with db() as c:
             accounts=[]
-            for a in c.execute('SELECT * FROM service_accounts WHERE purpose!="attendance" ORDER BY id').fetchall():
+            for a in c.execute('SELECT * FROM service_accounts WHERE purpose IN ("marketing","both") ORDER BY id').fetchall():
                 a=dict(a)
                 q=lambda sql,*args:c.execute(sql,args).fetchone()[0]
                 sent_today=q("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ('sending','sent','failed','uncertain')",a['id'],day)
