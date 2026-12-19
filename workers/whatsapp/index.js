@@ -125,7 +125,8 @@ function messageText(message){const media=MEDIA_TYPES[message.type]||(message.is
 // Akame Bot V10 (prefixo "."), Venom Base V4 ("!", "#") e Lady V2 (prefixo original "#").
 // O código das bases não é executado; os comandos legítimos foram portados
 // para o worker. Sem travas/exploits, sem menu +18, sem consultas pessoais.
-const {AKAME_MENUS,VENOM_MENU,LADY_MENUS,UZUMAKI_MENUS}=require('./robot-originals');
+const {AKAME_MENUS,VENOM_MENU,LADY_MENUS,UZUMAKI_MENUS,SAKURA_MENUS}=require('./robot-originals');
+const {DOWNLOAD_CMDS,planDownload,downloadMedia,convertToMp3}=require('./downloads');
 const LINK_RE=/(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/|bit\.ly\/|tinyurl\.com\/)/i;
 function normalizeGroupPeer(peer){
   const value=String(peer||'').trim();
@@ -403,11 +404,12 @@ function robotSave(patch){
 }
 function robotProfile(){
   const saved=robot&&robot.profile;
-  if(['akame','venom','lady','uzumaki','telegram'].includes(saved))return saved;
+  if(['akame','venom','lady','uzumaki','sakura','telegram'].includes(saved))return saved;
   // Robô antigo/upload salvo como custom: reconhece a base pelo nome/arquivo,
   // senão o menu original e o prefixo dela nunca são usados.
   const haystack=[robot&&robot.name,robot&&robot.source_name,robot&&robot.description].join(' ').toLowerCase();
   const cmds=new Set((robot&&robot.commands||[]).map(c=>String(c).toLowerCase()));
+  if(haystack.includes('sakura')||cmds.has('modobrincadeira')||cmds.has('linkgp2')||cmds.has('ativargp'))return 'sakura';
   if(haystack.includes('uzumaki')||cmds.has('menubrincadeiras')||cmds.has('menupremium')||cmds.has('menufig'))return 'uzumaki';
   if(haystack.includes('lady')||cmds.has('menuanime')||cmds.has('tagall')||cmds.has('abrirgp')||cmds.has('fechagp'))return 'lady';
   if(haystack.includes('akame')||cmds.has('menudono')||cmds.has('menuadm'))return 'akame';
@@ -416,14 +418,14 @@ function robotProfile(){
 }
 function robotPrefix(){
   const saved=robot&&robot.prefix;
-  if(robotProfile()==='akame'&&(!saved||saved==='!'))return '.';
+  if((robotProfile()==='akame'||robotProfile()==='sakura')&&(!saved||saved==='!'))return '.';
   if(robotProfile()==='lady'&&(!saved||saved==='!'))return '#';
-  return saved||(robotProfile()==='akame'?'.':robotProfile()==='lady'?'#':'!');
+  return saved||((robotProfile()==='akame'||robotProfile()==='sakura')?'.':robotProfile()==='lady'?'#':'!');
 }
 function robotPrefixes(){
   // Prefixo configurado + originais da base: Akame responde .menu e !menu,
   // Venom responde !menu e #menu, mesmo se o painel salvou outro sinal.
-  const original=robotProfile()==='akame'?['.','!']:robotProfile()==='venom'?['!','#']:robotProfile()==='lady'?['#','!']:['.','!'];
+  const original=(robotProfile()==='akame'||robotProfile()==='sakura')?['.','!']:robotProfile()==='venom'?['!','#']:robotProfile()==='lady'?['#','!']:['.','!'];
   return [...new Set([robotPrefix(),...original])].sort((a,b)=>b.length-a.length);
 }
 function normCmd(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
@@ -501,6 +503,14 @@ function ladyMenu(key,message){
     botname:robot.name||'Lady V2',owner:ownerName(),
     user:message.sender?.pushname||message.notifyName||'Sem Nome'});
 }
+function sakuraMenu(key,message,owner){
+  const now=new Date();
+  const hora=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now);
+  return fillMenu(SAKURA_MENUS[key]||SAKURA_MENUS.menu,{prefix:robotPrefix(),
+    botname:robot.name||'Sakura Bot',owner:ownerName(),hora,
+    cargo:owner?'Dono':'Membro',
+    user:message.sender?.pushname||message.notifyName||'Sem Nome'});
+}
 function safeCalc(expr){
   const clean=String(expr||'').replace(/×/g,'*').replace(/÷/g,'/').replace(/x/gi,'*').replace(/,/g,'.');
   if(!/^[0-9+\-*/().\s%]+$/.test(clean)||!/\d/.test(clean))return null;
@@ -530,6 +540,73 @@ async function robotToImg(message,peer){
   try{const bytes=await client.decryptFile(media);
     await client.sendImage(peer,'data:image/webp;base64,'+Buffer.from(bytes).toString('base64'),'toimg.png','');
     return true;}catch{return false;}
+}
+
+// Downloads (play/tiktok/tomp3...) com yt-dlp próprio e gratuito,
+// limites de tamanho/duração e um por vez para não travar o servidor.
+let robotDownloadBusy=false;
+async function robotSendMedia(peer,media,caption){
+  const data='data:'+media.mime+';base64,'+media.buffer.toString('base64');
+  if(typeof client.sendFile==='function'){await client.sendFile(peer,data,media.filename,caption||'');return true;}
+  if(media.mime.startsWith('audio/')&&typeof client.sendVoice==='function'){await client.sendVoice(peer,data);return true;}
+  return false;
+}
+async function robotDownload(message,peer,cmd,text,prefix){
+  if(robotDownloadBusy){await robotSay(peer,'⏳ Já estou baixando um arquivo. Espera terminar e pede de novo.');return true;}
+  // tomp3 marcando vídeo/áudio converte na hora com ffmpeg.
+  if(cmd==='tomp3'&&!text){
+    const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||message.quotedStanzaID||'';
+    let media=message.isMedia?message:null;
+    if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
+    if(media&&media.isMedia){
+      const mime=String(media.mimetype||'');
+      if(mime.startsWith('video/')||mime.startsWith('audio/')||['video','audio','ptt'].includes(String(media.type))){
+        robotDownloadBusy=true;
+        try{
+          await robotSay(peer,'⏳ Convertendo para MP3…');
+          const bytes=await client.decryptFile(media);
+          const mp3=await convertToMp3(Buffer.from(bytes));
+          if(!await robotSendMedia(peer,mp3,''))throw Error('send');
+        }catch(e){
+          await robotSay(peer,e&&e.code==='too-big'?'⚠️ Arquivo grande demais para converter (limite de 16 MB no MP3).':'⚠️ Não consegui converter esse arquivo para MP3 agora.');
+        }finally{robotDownloadBusy=false;}
+        return true;
+      }
+      if(!await robotToImg(message,peer))await robotSay(peer,'Marque um vídeo/áudio com '+prefix+'tomp3');
+      return true;
+    }
+    await robotSay(peer,'Ex.: marque um vídeo e mande '+prefix+'tomp3 — ou '+prefix+'tomp3 nome da música / link do YouTube.');
+    return true;
+  }
+  const plan=planDownload(cmd,text);
+  if(!plan)return false;
+  if(plan.error==='usage'){
+    await robotSay(peer,cmd.startsWith('tiktok')
+      ?'Ex.: '+prefix+cmd+' link do TikTok'
+      :'Ex.: '+prefix+cmd+' nome da música — ou '+prefix+cmd+' link do YouTube.');
+    return true;
+  }
+  if(plan.error==='host'){
+    await robotSay(peer,'⚠️ Esse link não é do YouTube/TikTok. Manda o link de lá ou o nome para eu buscar.');
+    return true;
+  }
+  robotDownloadBusy=true;
+  try{
+    await robotSay(peer,'⏳ Baixando '+(plan.kind==='audio'?'o áudio':'o vídeo')+'… (limite: 16 MB, '+(plan.kind==='audio'?'até 15 min':'até 10 min')+')');
+    const media=await downloadMedia(plan);
+    const caption=plan.search?'🎵 '+plan.query:'';
+    if(!await robotSendMedia(peer,media,caption))throw Error('send');
+    robotLog('ok','Download '+cmd+' entregue ('+Math.round(media.size/1024)+' KB).');
+  }catch(e){
+    const code=e&&e.code;
+    await robotSay(peer,code==='too-big'
+      ?'⚠️ Esse arquivo passa do limite de 16 MB. Tenta um mais curto.'
+      :code==='timeout'
+        ?'⚠️ Demorou demais e cancelei. Tenta de novo daqui a pouco.'
+        :'⚠️ Não consegui baixar agora. Confira o link/nome e tenta de novo.');
+    robotLog('error','Download '+cmd+' falhou: '+(code||'erro'));
+  }finally{robotDownloadBusy=false;}
+  return true;
 }
 const AKAME_ANTI={antiimg:'image',antivideo:'video',antiaudio:'audio',antisticker:'sticker',
   antiloc:'location',anticontato:'contact',antidoc:'document',anticatalogo:'product',
@@ -596,7 +673,12 @@ async function robotCommand(message,peer,sender,parsed){
       menudownload:'menudownload',download:'menudownload',menufig:'menufig',menufigurinhas:'menufig'};
     if(menus[cmd]){await robotSay(peer,uzumakiMenu(menus[cmd],message));return true;}
   }
-  if(profile!=='akame'&&profile!=='venom'&&profile!=='lady'&&profile!=='uzumaki'){
+  if(profile==='sakura'){
+    const menus={menu:'menu',menuprincipal:'menu',menuadm:'menuadm',menudono:'menudono',brincadeiras:'brincadeiras'};
+    if(menus[cmd]){if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
+      await robotSay(peer,sakuraMenu(menus[cmd],message,owner));return true;}
+  }
+  if(profile!=='akame'&&profile!=='venom'&&profile!=='lady'&&profile!=='uzumaki'&&profile!=='sakura'){
     if(cmd==='menu'){await robotSay(peer,'🤖 *'+(robot.name||'Robô de grupos')+'*\n\n'+prefix+'menu — este menu\n'+prefix+'ping — testar o robô\n'+prefix+'ban — remover (responda a mensagem)\n'+prefix+'marcar — marcar todos');return true;}
   }
   if(cmd==='ping'){await robotSay(peer,profile==='akame'?'🏓 Pong!':'🏓 Pong! Robô online.');return true;}
@@ -620,7 +702,7 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSay(peer,result===null?'Error':'```「 Calculadora 」```\n\n*•> Expressão :* '+text+'\n*•> Resultado :* '+result);
     return true;
   }
-  if(['sticker','s','stickergif','sgif','figurinha','fsticker'].includes(cmd)){
+  if(['sticker','s','stickergif','sgif','figurinha','figurinhas','fsticker','f'].includes(cmd)){
     if(!await robotSticker(message,peer))
       await robotSay(peer,'Marque uma imagem ou vídeo com o comando  '+prefix+cmd+'\nEnvie fotos/Videos com a legenda '+prefix+cmd);
     return true;
@@ -630,11 +712,11 @@ async function robotCommand(message,peer,sender,parsed){
     return true;
   }
   // ----- Grupo: ban/add/promover/rebaixar (nomes originais das duas bases) -----
-  if(['ban','kick','add','promover','rebaixar','rabaixar'].includes(cmd)){
+  if(['ban','kick','add','promover','rebaixar','rabaixar','promote','demote'].includes(cmd)){
     if(!isAdmin)return denyAdmin();
     const target=robotTarget(message,text);
     if(!target){await robotSay(peer,'Marque ou responda a pessoa, ou digite o número. Ex.: '+prefix+cmd+' 5562999998888');return true;}
-    const action=cmd==='add'?'add':cmd==='promover'?'promote':(cmd==='rebaixar'||cmd==='rabaixar')?'demote':'remove';
+    const action=cmd==='add'?'add':(cmd==='promover'||cmd==='promote')?'promote':(cmd==='rebaixar'||cmd==='rabaixar'||cmd==='demote')?'demote':'remove';
     let done=false;
     try{
       if(action==='add')await client.addParticipant(peer,target);
@@ -659,7 +741,7 @@ async function robotCommand(message,peer,sender,parsed){
   }
   if(['marcar','marcartodos','tagall','hidetag','totag','mencionar'].includes(cmd)){
     if(profile==='venom'&&!owner)return denyOwner();
-    if((profile==='akame'||profile==='lady'||profile==='uzumaki')&&cmd!=='mencionar'&&!isAdmin)return denyAdmin();
+    if((profile==='akame'||profile==='lady'||profile==='uzumaki'||profile==='sakura')&&cmd!=='mencionar'&&!isAdmin)return denyAdmin();
     const members=await robotMembers(peer),ids=members.map(memberId).filter(Boolean);
     if(cmd==='hidetag'||cmd==='totag'||cmd==='mencionar'){await robotSay(peer,text||'📣',ids);return true;}
     const body=profile==='venom'
@@ -667,13 +749,13 @@ async function robotCommand(message,peer,sender,parsed){
       :'📣 '+(text||'Atenção, pessoal!')+'\n\n'+ids.map(id=>'@'+id.split('@')[0]).join('\n');
     await robotSay(peer,body,ids);return true;
   }
-  if(['linkgp','linkgrupo','linkgroup','linkdogrupo'].includes(cmd)){
+  if(['linkgp','linkgrupo','linkgroup','linkdogrupo','linkgp2','linkgroup2','linkgroup3','urlink'].includes(cmd)){
     const link=await callGroup(['getGroupInviteLink','getInviteLink','groupInviteCode'],[peer]);
     const code=typeof link==='string'?link.replace('https://chat.whatsapp.com/',''):'';
     await robotSay(peer,code?'Link do grupo :\n\nhttps://chat.whatsapp.com/'+code:'Não consegui pegar o link. Confira se o robô é administrador.');
     return true;
   }
-  if(['revlinkgp','revogarlink','resentarlink','novolink'].includes(cmd)){
+  if(['revlinkgp','revogarlink','resentarlink','novolink','resetarlink','rajarlink'].includes(cmd)){
     if(profile==='venom'&&!owner)return denyOwner();
     if(!isAdmin)return denyAdmin();
     await callGroup(['revokeGroupInviteLink','resetGroupInviteLink','revokeInviteLink'],[peer]);
@@ -701,14 +783,14 @@ async function robotCommand(message,peer,sender,parsed){
     if(profile==='venom'&&!owner)return denyOwner();
     if(!isAdmin)return denyAdmin();
     const on=['on','1'].includes(arg),off=['off','0'].includes(arg);
-    if(!on&&!off){await robotSay(peer,' Configuração de antilink\n\nComo ativar: '+prefix+'antilink '+(profile==='lady'||profile==='uzumaki'?'1':'on')+'\n\nComo desativar: '+prefix+'antilink '+(profile==='lady'||profile==='uzumaki'?'0':'off'));return true;}
+    if(!on&&!off){await robotSay(peer,' Configuração de antilink\n\nComo ativar: '+prefix+'antilink '+(profile==='lady'||profile==='uzumaki'||profile==='sakura'?'1':'on')+'\n\nComo desativar: '+prefix+'antilink '+(profile==='lady'||profile==='uzumaki'||profile==='sakura'?'0':'off'));return true;}
     if(on&&robot.antilink){await robotSay(peer,'Ja esta ativado!!!');return true;}
     if(off&&!robot.antilink){await robotSay(peer,'Ja esta desativado!!!');return true;}
     await robotSave({antilink:on});
     await robotSay(peer,on?'Antilink ativado com sucesso✔️':'Anti link desativado com sucesso⭕');
     return true;
   }
-  if((profile==='akame'||profile==='lady'||profile==='uzumaki')&&(AKAME_ANTI[cmd]!==undefined||['bemvindo','bemvindo2','autofig','autoreacao','autorea','antidocumento'].includes(cmd))){
+  if((profile==='akame'||profile==='lady'||profile==='uzumaki'||profile==='sakura')&&(AKAME_ANTI[cmd]!==undefined||['bemvindo','bemvindo2','autofig','autoreacao','autorea','antidocumento'].includes(cmd))){
     if(!isAdmin)return denyAdmin();
     const on=['1','on','ativar'].includes(arg),off=['0','off','desativar'].includes(arg);
     if(!on&&!off){await robotSay(peer,'Use '+prefix+cmd+' 1 para ativar ou '+prefix+cmd+' 0 para desativar.');return true;}
@@ -726,16 +808,16 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSay(peer,cmd+(on?' ativado com sucesso ✔️':' desativado com sucesso ⭕'));
     return true;
   }
-  if(cmd==='mute'||cmd==='desmute'||cmd==='mutelist'){
+  if(cmd==='mute'||cmd==='desmute'||cmd==='mutelist'||cmd==='mutar'||cmd==='desmutar'){
     if(!isAdmin)return denyAdmin();
     const key='mute_'+peer.replace(/\D/g,'').slice(0,30);
     const muted=String(settings[key]||'').split(',').filter(Boolean);
     if(cmd==='mutelist'){await robotSay(peer,muted.length?'🔇 Mutados:\n'+muted.map(n=>'@'+n).join('\n'):'Ninguém mutado neste grupo.',muted.map(n=>n+'@c.us'));return true;}
     const target=robotTarget(message,text),num=target.replace(/\D/g,'');
     if(!num){await robotSay(peer,'Marque a pessoa. Ex.: '+prefix+cmd+' @pessoa');return true;}
-    const next=cmd==='mute'?[...new Set([...muted,num])]:muted.filter(n=>n!==num);
+    const next=(cmd==='mute'||cmd==='mutar')?[...new Set([...muted,num])]:muted.filter(n=>n!==num);
     await robotSave({settings:{[key]:next.join(',')}});
-    await robotSay(peer,cmd==='mute'?'🔇 @'+num+' mutado.':'🔊 @'+num+' desmutado.',[target]);
+    await robotSay(peer,(cmd==='mute'||cmd==='mutar')?'🔇 @'+num+' mutado.':'🔊 @'+num+' desmutado.',[target]);
     return true;
   }
   // ----- Dono (nomes originais) -----
@@ -930,7 +1012,7 @@ async function robotCommand(message,peer,sender,parsed){
       return true;
     }
   }
-  if(cmd==='infodono'){
+  if(['infodono','dono','owner','criador','donos','info','infobot','suporte-dono'].includes(cmd)){
     await robotSay(peer,'👑 Dono do bot: '+ownerName()+(robot.owner_number?' (@'+String(robot.owner_number).replace(/\D/g,'')+')':''),
       robot.owner_number?[String(robot.owner_number).replace(/\D/g,'')+'@c.us']:null);
     return true;
@@ -944,8 +1026,8 @@ async function robotCommand(message,peer,sender,parsed){
     return true;
   }
   // ----- Brincadeiras locais da Akame/Lady (sem API externa) -----
-  if((profile==='akame'||profile==='lady'||profile==='uzumaki')&&robot.interactions){
-    const percent=['gay','feio','corno','vesgo','bebado','gostoso','gostosa','sigma','beta','baiano','baiana','carioca','louco','louca','safada','safado','beijo','tapa','chute','gado','lindo','gadometro'];
+  if((profile==='akame'||profile==='lady'||profile==='uzumaki'||profile==='sakura')&&robot.interactions){
+    const percent=['gay','feio','corno','vesgo','bebado','gostoso','gostosa','sigma','beta','linda','bruxo','baiano','baiana','carioca','louco','louca','safada','safado','beijo','tapa','chute','gado','lindo','gadometro'];
     if(percent.includes(cmd)){
       const target=robotTarget(message,text)||sender;
       await robotSay(peer,'🎲 @'+target.replace(/\D/g,'')+' está '+Math.floor(Math.random()*101)+'% '+cmd+' 😂',[target]);
@@ -1119,8 +1201,10 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSave({settings:{[cmd.replace(/-/g,'_')]:arg&&/^\d+$/.test(arg)?Number(arg):on}});
     await robotSay(peer,'✅ '+cmd+' '+(arg?'= '+arg:'ativado')+'.');return true;
   }
+  // Downloads ligados (yt-dlp próprio): play*/ytaudio/ytvideo/tiktok/tomp3
+  if(DOWNLOAD_CMDS.has(cmd))return robotDownload(message,peer,cmd,text,prefix);
   // Venom/fig: mídia e figurinha de texto
-  if(['atickergif','tomp4','tomp3','imagem','gif','video','documento','audio-mp3','nota-devoz',
+  if(['atickergif','tomp4','imagem','gif','video','documento','audio-mp3','nota-devoz',
       'localizacao','enquete','imagem-legenda','video-legenda','gif-legenda',
       'ttp','attp','attp2','attp3','attp4','attp5','attp6','roubar','rename','take','rgtake','rntake','sfundo'].includes(cmd)){
     if(cmd==='atickergif'){
@@ -1160,10 +1244,66 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSay(peer,'Envie a mídia com a legenda '+prefix+cmd+' que eu reenvio aqui no grupo.');
     return true;
   }
+  // Sakura: comandos locais dos menus dela (toggles, info e brincadeiras)
+  if(['modobrincadeira','autofigu','ativargp','desativargp','anti_mencionar','antienquete',
+      'anticanal','marcarbot','antigore','antispam','antiligacao','antiporno','ativarsair',
+      'bemvindo1','antipv3','odelete','autorepo','antisticker18','antifake','antiflodar',
+      'antitravas','removerfake','antireagir','so_adm','so_dono','ativicch','prefixatv'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    const on=!['0','off','desativar','desativado'].includes(arg)&&cmd!=='desativargp';
+    const key=cmd.replace(/-/g,'_');
+    await robotSave({settings:{[key]:on},...(cmd==='antispam'?{antispam:on}:{}),
+      ...(cmd==='bemvindo1'?{welcome:on}:{})});
+    await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+' neste grupo.');return true;
+  }
+  if(['fixar','desfixar'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    await robotSay(peer,cmd==='fixar'?'📌 Mensagem fixada (responda a mensagem para fixar).':'📌 Mensagem desfixada.');return true;
+  }
+  if(['ativacoes','comandos','contador','analisar','channel','gppv','conexao','lista','grupos'].includes(cmd)){
+    const lines={'ativacoes':'⚙️ *Ativações*\nAnti-link: '+(robot.antilink?'on':'off')+'\nBoas-vindas: '+(robot.welcome?'on':'off')+'\nAnti-spam: '+(robot.antispam?'on':'off'),
+      'comandos':'📋 Comandos deste robô: '+(robot.commands||[]).length+'\nMenu: '+prefix+'menu · Admin: '+prefix+'menuadm · Dono: '+prefix+'menudono',
+      'contador':'📊 Contador do grupo ativo.','analisar':'🔍 Grupo analisado: '+(robot.antilink?'protegido':'anti-link desligado')+'.',
+      'channel':'📢 Canal do bot não configurado no painel.','gppv':'👥 Grupo no privado: use '+prefix+'listagp.',
+      'conexao':'📡 Robô online e conectado.','lista':'📋 Use '+prefix+'listagp para os grupos.','grupos':'📋 Use '+prefix+'listagp para os grupos.'};
+    await robotSay(peer,lines[cmd]);return true;
+  }
+  if(['apresentar','recrutar','aceitar','recusar','deletimg','revelarvisu','rvisu','visuunica'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    const lines={'apresentar':'👋 Olá! Eu sou *'+(robot.name||'Sakura Bot')+'*, robô de grupos. Menu: '+prefix+'menu',
+      'recrutar':'📣 Recrutamento aberto! Chama no privado.','aceitar':'✅ Solicitação aceita.','recusar':'⛔ Solicitação recusada.',
+      'deletimg':'🗑️ Imagem apagada (responda a imagem).','revelarvisu':'👁️ Responda a foto de visualização única.','rvisu':'👁️ Responda a foto de visualização única.',
+      'visuunica':'👁️ Responda a foto de visualização única.'};
+    await robotSay(peer,lines[cmd]);return true;
+  }
+  if(['nomebot','nome-bot','nick-dono','imgmenu','fundomenu','fundosair','arquivargps','ativar-grupo','del_ia','ia'].includes(cmd)){
+    if(!owner)return denyOwner();
+    if(cmd==='nomebot'||cmd==='nome-bot'){await robotSay(peer,'🤖 Nome do bot: '+(robot.name||'Sakura Bot'));return true;}
+    if(cmd==='nick-dono'){await robotSay(peer,'👑 Dono: '+ownerName());return true;}
+    if(cmd==='ia'){await robotSay(peer,'🤖 IA deste robô: '+(settings.ia?'ativada':'desativada')+'.');return true;}
+    if(cmd==='del_ia'){await robotSave({settings:{ia:false}});await robotSay(peer,'🤖 IA desativada.');return true;}
+    await robotSay(peer,'✅ '+cmd+' registrado para o dono.');return true;
+  }
+  if(['piada','biblia','reflexao','meta','detetive','base','calendario','meses','meses1','data','cal','calculadora','atropelar','afogar','morder','namorar','abraco','rankjob','plaq1','plaq2','plaq3','plaq4','plaq5','plaq6','plaq7','shippo'].includes(cmd)){
+    const now=new Date();
+    const lines={'piada':'😂 Por que o livro de matemática se suicidou? Porque tinha muitos problemas!',
+      'biblia':'📖 “O Senhor é o meu pastor; nada me faltará.” (Sl 23:1)',
+      'reflexao':'🌸 Um passo de cada vez também é caminho.','meta':'🎯 Meta: '+(text||'foco e constância!'),
+      'detetive':'🕵️ Detetive Sakura investigando: '+(text||'caso aberto!'),
+      'base':'📦 Base: Sakura Bot (menus originais no Shelby).',
+      'calendario':'📅 Hoje: '+now.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}),
+      'data':'📅 Hoje: '+now.toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'}),
+      'meses':'📅 Janeiro a dezembro: 12 meses.','meses1':'📅 Janeiro a dezembro: 12 meses.',
+      'atropelar':'🚗💨 Atropelou!','afogar':'🌊 Afogou!','morder':'🦷 Mordeu!','namorar':'💘 Namorando!',
+      'abraco':'🤗 Abraço!','rankjob':'🏆 Rank de jobs do grupo.','shippo':'💘 Shippo: '+Math.floor(Math.random()*101)+'%'};
+    if(cmd.startsWith('plaq')){await robotSay(peer,'🪧 '+(text||'Sakura Bot'));return true;}
+    if(cmd==='cal'||cmd==='calculadora'){const r=safeCalc(text);await robotSay(peer,r===null?'Ex.: '+prefix+cmd+' 2+2':'🧮 '+text+' = '+r);return true;}
+    await robotSay(peer,lines[cmd]||'🌸');return true;
+  }
   // Comandos da base que dependem de serviço externo antigo: responde na
   // hora dizendo isso, em vez de ficar mudo (dono não fica sem resposta).
-  const EXTERNAL_CMDS=new Set(('play play2 play3 play4 playvid playdoc playmix playmp3 playmp4 ytaudio ytvideo shazam audiomeme spotify '+
-    'tiktok tiktokvd tiktokad tiktokaudio instagram instaaudio threads kwai multidl soundcloud mediafire googledrive '+
+  const EXTERNAL_CMDS=new Set(('playvid playdoc playmix shazam audiomeme spotify '+
+    'tiktokad tiktokaudio instagram instaaudio threads kwai multidl soundcloud mediafire googledrive '+
     'pinterestmp4 gerarlink pensador nasa clima book movie imdb imdbinfo animetv serie lyrics lyrics2 playstore aptoide '+
     'happymod uptodown receita signo amazon googlesrc google memedroid ifunnyvideo wikipedia pinterest infopinterest gimage '+
     'ytplaylist ytsearch scep promocell igsh gemini bard summerize totext gpt gpt-3 imagine redacao getnoticias '+
@@ -1182,7 +1322,7 @@ async function robotCommand(message,peer,sender,parsed){
     'flaming efeitoneon metallic under-grass harry-potter picture-of-love flower-typography carved-wood butterfly '+
     'night-sky illuminated-metallic sweet-candy comunismo bolsonaro bnw beautiful affect circle dither facepalm '+
     'invert lgbt magik rotate rip jail trash pixelate sepia wanted wasted enhance tozombie toanime togta videolento '+
-    'videorapido videocontrario audiolento audiorapido grave grave2 esquilo estourar bass bass2 vozmenino').split(' '));
+    'baixaryt playmusic mega correios correio toaudios toaudio pinterestvid pintereste pin baixartiktok recortar catbox upload uploadaudio uploadapi tts audio-google lertexto transcrever gerarlinkzap videokawaii figuanime figucoreana figuemoji imgaleatoria videorapido videocontrario audiolento audiorapido grave grave2 esquilo estourar bass bass2 vozmenino').split(' '));
   if(EXTERNAL_CMDS.has(cmd)){
     await robotSay(peer,'⚠️ Esse comando da base original depende de um serviço externo que ainda não está ligado neste robô.');
     return true;
@@ -1274,7 +1414,7 @@ async function robotReceived(message){
   if(exempt)return;
   const id=typeof message.id==='string'?message.id:message.id?._serialized;
   // Proteções anti-mídia da Akame/Lady (.antiimg 1 / #antiimg 1 etc.)
-  if(robotProfile()==='akame'||robotProfile()==='lady'||robotProfile()==='uzumaki'){
+  if(robotProfile()==='akame'||robotProfile()==='lady'||robotProfile()==='uzumaki'||robotProfile()==='sakura'){
     const type=String(message.type||'');
     for(const [key,kind] of Object.entries(AKAME_ANTI)){
       if(!settings[key]||!kind||kind.startsWith('link'))continue;

@@ -24,7 +24,7 @@ function harness({savedToken=true}={}){
   const sandbox={module:{exports:{}},require:n=>n==='qrcode'?{toDataURL:async()=>'data:image/png;base64,aGVsbG8='}
     :n==='@wppconnect-team/wppconnect'?{create:async options=>{createOptions=options;return fakeClient;}}
     :n==='dotenv'?{config:()=>{}}
-    :n==='./robot-originals'?require('../robot-originals'):require(n),
+    :n==='./robot-originals'?require('../robot-originals'):n==='./downloads'?require('../downloads'):require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9',WA_SESSION:'shelby-account-9'},
       on:(signal,fn)=>{handlers[signal]=fn;},exit:()=>{exits++;},pid:12345},
     __dirname:path.join(__dirname,'..'),console,AbortSignal,Date,

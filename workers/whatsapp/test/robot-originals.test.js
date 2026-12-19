@@ -1,12 +1,18 @@
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
 function harness(robot,opts={}){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[];
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[],files=[];
   const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8')
     .replace(/setInterval\(control,\d+\);setInterval\(poll,2000\);control\(\);/,'')
     +'\nmodule.exports={robotReceived,robotUnreadScan,received,setup:(c,r)=>{client=c;robot=r;enabled=true;status="connected";}};';
   const sandbox={module:{exports:{}},require:n=>n==='qrcode'?{toDataURL:async()=>''}
     :n==='@wppconnect-team/wppconnect'?{}:n==='dotenv'?{config:()=>{}}
-    :n==='./robot-originals'?require('../robot-originals'):require(n),
+    :n==='./robot-originals'?require('../robot-originals')
+    :n==='./downloads'?{...require('../downloads'),
+      downloadMedia:async plan=>({buffer:Buffer.from('midia-'+plan.kind),size:11,
+        filename:plan.kind==='audio'?'audio.mp3':'video.mp4',
+        mime:plan.kind==='audio'?'audio/mpeg':'video/mp4'}),
+      convertToMp3:async()=>({buffer:Buffer.from('mp3'),size:3,filename:'audio.mp3',mime:'audio/mpeg'})}
+    :require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9'},on:()=>{}},__dirname:path.join(__dirname,'..'),
     console,AbortSignal,Date,Buffer,setInterval:()=>{},setTimeout,clearTimeout,
     fetch:async(url,options)=>({ok:true,json:async()=>({ok:true,config:{}})})};
@@ -25,12 +31,15 @@ function harness(robot,opts={}){
     getGroupInviteLink:async()=>'https://chat.whatsapp.com/ABC123',
     getAllUnreadMessages:async()=>unread,
     sendSeen:async(peer)=>{calls.push(['seen',peer]);},
+    sendFile:async(peer,data,filename,caption)=>{files.push({peer,data,filename,caption});},
+    getMessageById:async id=>opts.quoted||null,
+    decryptFile:async()=>Buffer.from('video-bytes'),
   };
   sandbox.module.exports.setup(client,robot);
   const msg=(body,extra={})=>({from:'120363000000000001@g.us',author:'5562000000001@c.us',
     body,type:'chat',isGroupMsg:true,id:{_serialized:'m'+Math.random()},
     sender:{pushname:'Dono',id:{_serialized:'5562000000001@c.us'}},...extra});
-  return {api:sandbox.module.exports,sent,calls,unread,msg,client,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
+  return {api:sandbox.module.exports,sent,calls,unread,files,msg,client,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
 }
 const base={groups:['120363000000000001@g.us'],state:'running',antilink:true,welcome:true,
   antispam:false,interactions:true,owner_number:'5562000000001',settings:{}};
@@ -454,7 +463,89 @@ test('Velocidade: dono não consulta membros e lista de membros tem cache',async
     assert.match(h.sent.at(-1).text,/Adicionado/);
     await h.api.robotReceived(h.msg('!listanegra'));
     assert.match(h.sent.at(-1).text,/5562000000002/);
-    await h.api.robotReceived(h.msg('!play alguma musica')); // externo: responde, não fica mudo
+    await h.api.robotReceived(h.msg('!play alguma musica')); // download ligado
+    assert.match(h.sent.at(-1).text,/Baixando o áudio/);
+    assert.equal(h.files.at(-1).filename,'audio.mp3');
+  }finally{h.cleanup();}
+});
+
+test('Downloads: plano, limites e comandos play/tiktok/tomp3 ligados',async()=>{
+  const dl=require('../downloads');
+  assert.equal(dl.planDownload('play2','https://youtu.be/caBnnAcSqqA').kind,'audio');
+  assert.equal(dl.planDownload('play','nome da musica').search,true);
+  assert.equal(dl.planDownload('ytvideo','nome do video').kind,'video');
+  assert.equal(dl.planDownload('tiktok','https://vm.tiktok.com/abc/').kind,'video');
+  assert.equal(dl.planDownload('tiktok','sem link').error,'usage');
+  assert.equal(dl.planDownload('playmp3','https://exemplo.com/x.mp3').error,'host');
+  const args=dl.ytDlpArgs(dl.planDownload('play','musica'),'/tmp/media.%(ext)s');
+  assert.ok(args.includes('--max-filesize')&&args.includes(String(dl.MAX_BYTES)));
+  assert.ok(args.some(a=>/duration <= 900/.test(a)));
+  assert.ok(args.includes('--audio-format')&&args.includes('mp3'));
+  const vargs=dl.ytDlpArgs(dl.planDownload('tiktokvd','https://www.tiktok.com/@a/video/1'),'/tmp/media.%(ext)s');
+  assert.ok(vargs.some(a=>/duration <= 600/.test(a)));
+  // downloadMedia com processo falso que cria o arquivo de saída
+  const {EventEmitter}=require('node:events');
+  const fakeSpawn=(command,cmdArgs)=>{
+    const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();
+    const template=cmdArgs[cmdArgs.indexOf('-o')+1];
+    fs.writeFileSync(template.replace('%(ext)s','mp3'),Buffer.alloc(2048,1));
+    setImmediate(()=>child.emit('close',0));
+    return child;
+  };
+  const media=await dl.downloadMedia(dl.planDownload('play','musica'),{spawnImpl:fakeSpawn});
+  assert.equal(media.filename,'audio.mp3');assert.equal(media.size,2048);
+  // No grupo: play2 com link entrega áudio; tiktok sem link mostra exemplo;
+  // tomp3 marcando vídeo converte e entrega MP3.
+  const quoted={isMedia:true,type:'video',mimetype:'video/mp4'};
+  const h=harness({...base,profile:'uzumaki',name:'Uzumaki V2',prefix:'!'},{quoted});
+  try{
+    await h.api.robotReceived(h.msg('!play2 https://youtu.be/caBnnAcSqqA'));
+    assert.match(h.sent.at(-1).text,/Baixando o áudio/);
+    assert.equal(h.files.at(-1).filename,'audio.mp3');
+    assert.match(h.files.at(-1).data,/^data:audio\/mpeg;base64,/);
+    await h.api.robotReceived(h.msg('!tiktokvd https://vm.tiktok.com/abc/'));
+    assert.equal(h.files.at(-1).filename,'video.mp4');
+    await h.api.robotReceived(h.msg('!tiktok'));
+    assert.match(h.sent.at(-1).text,/link do TikTok/);
+    await h.api.robotReceived(h.msg('!tomp3',{quotedMsgObj:{id:{_serialized:'q1'}}}));
+    assert.match(h.sent.at(-1).text,/Convertendo para MP3/);
+    assert.equal(h.files.at(-1).filename,'audio.mp3');
+  }finally{h.cleanup();}
+});
+
+test('Sakura Bot responde menus originais com prefixo . em balão único e rápido',async()=>{
+  const h=harness({...base,profile:'sakura',name:'Sakura Bot',prefix:'.',owner_name:'Dono Teste'});
+  try{
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Sakura Bot/);
+    assert.match(h.sent[0].text,/\.menuadm/);
+    assert.doesNotMatch(h.sent[0].text,/vidporno|seradm|Shelby/i);
+    await h.api.robotReceived(h.msg('.menuadm'));
+    assert.match(h.sent.at(-1).text,/\.antilink/);
+    await h.api.robotReceived(h.msg('.brincadeiras'));
+    assert.match(h.sent.at(-1).text,/atropelar/);
+    assert.doesNotMatch(h.sent.at(-1).text,/mamar|gozar/i);
+    await h.api.robotReceived(h.msg('.antilink 1'));
+    assert.match(h.sent.at(-1).text,/ativado/);
+    await h.api.robotReceived(h.msg('.kick 5562000000002'));
+    assert.equal(h.calls.at(-1)[0],'remove');
+    await h.api.robotReceived(h.msg('.mutar 5562000000002'));
+    assert.match(h.sent.at(-1).text,/mutado/);
+    await h.api.robotReceived(h.msg('.piada'));
+    assert.match(h.sent.at(-1).text,/matemática/);
+    await h.api.robotReceived(h.msg('.baixaryt teste'));
     assert.match(h.sent.at(-1).text,/serviço externo/);
+  }finally{h.cleanup();}
+});
+
+test('Sakura antiga/custom: .menu responde o menu original dela',async()=>{
+  const h=harness({...base,profile:'custom',name:'Sakura Bot',source_name:'SAKURA-BOT.zip',
+    prefix:'!',groups:['120363999999999999@g.us']});
+  try{
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent[0].text,/Sakura Bot/);
+    assert.doesNotMatch(h.sent[0].text,/Menuvip|Robô de grupos Shelby/);
   }finally{h.cleanup();}
 });
