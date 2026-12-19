@@ -483,3 +483,52 @@ def test_sakura_catalog_create_and_upload_recognition():
         assert uploaded['name'] == 'Sakura Bot'
         assert uploaded['config']['profile'] == 'sakura'
         assert uploaded['config']['prefix'] == '.'
+
+
+def test_robot_switch_profile_keeps_whatsapp_session_and_groups():
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'uzumaki'}).json()
+        rid = robot['id']
+        # Número conectado e grupo marcado, como no uso real do dono.
+        client.post(f'/internal/accounts/{rid}/heartbeat', headers=worker, json={
+            'status': 'connected', 'identity': '5562999998888@c.us', 'detail': ''})
+        client.post(f'/internal/accounts/{rid}/groups', headers=worker, json={
+            'full': True, 'items': [
+                {'peer': '120363000000000001@g.us', 'name': 'SHELBY - ATUALIZAÇÕES', 'available': True}]})
+        client.put(f'/api/robots/{rid}/groups', headers=h,
+                   json={'peers': ['120363000000000001@g.us']})
+        client.put(f'/api/robots/{rid}/config', headers=h, json={
+            'owner_name': 'Káryston', 'owner_number': '5562999998888',
+            'authorized_admins': [{'name': 'Cliente', 'number': '5562988887777'}]})
+        # Trocar para a Sakura no mesmo número: sem desconectar.
+        switched = client.post(f'/api/robots/{rid}/switch', headers=h,
+                               json={'profile': 'sakura'}).json()
+        assert switched['id'] == rid and switched['name'] == 'Sakura Bot'
+        assert switched['status'] == 'connected'
+        assert switched['identity'] == '5562999998888@c.us'
+        assert switched['groups_protected'] == 1
+        assert switched['config']['profile'] == 'sakura'
+        assert switched['config']['prefix'] == '.'  # prefixo original da Sakura
+        assert switched['config']['owner_name'] == 'Káryston'
+        assert switched['config']['authorized_admins'][0]['number'] == '5562988887777'
+        assert 'modobrincadeira' in switched['config']['commands']
+        # O worker relê a configuração e já responde como Sakura, mesmos grupos.
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['profile'] == 'sakura'
+        assert config['robot']['groups'] == ['120363000000000001@g.us']
+        # Nenhuma conta nova foi criada e nenhum comando de conexão saiu.
+        assert len(client.get('/api/robots').json()['robots']) == 1
+        with db() as c:
+            assert c.execute(
+                "SELECT count(*) FROM account_commands WHERE account_id=? "
+                "AND action IN ('connect','pair','disconnect','reset')",
+                (rid,)).fetchone()[0] == 0
+        # ZapGram (Telegram) não entra na troca; robô de Telegram também não troca.
+        assert client.post(f'/api/robots/{rid}/switch', headers=h,
+                           json={'profile': 'zapgram'}).status_code == 422
+        zap = client.post('/api/robots', headers=h, json={
+            'profile': 'zapgram', 'token': '123456789:AAEexemploDeTokenParaTeste1234567890'}).json()
+        assert client.post(f"/api/robots/{zap['id']}/switch", headers=h,
+                           json={'profile': 'sakura'}).status_code == 409

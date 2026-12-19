@@ -274,6 +274,11 @@ class NewRobot(BaseModel):
     token: str = Field(default="", max_length=200)
 
 
+class SwitchRobot(BaseModel):
+    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura"]
+    name: str = Field(default="", max_length=80)
+
+
 class RobotAction(BaseModel):
     action: Literal["connect", "pair", "refresh", "disconnect", "reset", "groups",
                     "restart", "pause", "resume", "stop"]
@@ -384,6 +389,37 @@ def register(app, admin, worker):
                 (account_id, body.profile, item.get("prefix", "!"), time.time()))
             log_robot(c, account_id, f"Robô {name} criado na área master. Aguardando conectar.", "ok")
             audit(c, str(session["admin_id"]), "robot_created", account_id)
+            return _public(c, _robot(c, account_id))
+
+    @ui.post("/{account_id}/switch")
+    def switch(account_id: int, body: SwitchRobot, session=Depends(admin)):
+        """Trocar o robô sem desconectar: a sessão do WhatsApp mora na conta
+        (account_id), não no perfil. Trocar só o perfil/prefixo/comandos
+        mantém o mesmo número conectado, os grupos marcados, dono, admins
+        autorizados e interruptores — o worker relê a configuração em
+        poucos segundos e já responde com os menus do robô novo, sem QR
+        nem código de novo."""
+        item = PROFILES[body.profile]
+        with db() as c:
+            row = _robot(c, account_id)
+            if row["channel"] != "whatsapp":
+                raise HTTPException(409, "Trocar sem desconectar é só entre robôs de WhatsApp, no mesmo número.")
+            current = config_of(c, account_id)
+            if current["profile"] == body.profile:
+                return _public(c, row)
+            name = body.name.strip() or item["name"]
+            c.execute("UPDATE service_accounts SET name=? WHERE id=?", (name, account_id))
+            c.execute(
+                "INSERT INTO robot_configs(account_id,profile,prefix,description,commands,source_name,updated) "
+                "VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(account_id) DO UPDATE SET profile=excluded.profile,prefix=excluded.prefix,"
+                "description=excluded.description,commands=excluded.commands,source_name='',updated=excluded.updated",
+                (account_id, body.profile, item.get("prefix", "!"), item["description"],
+                 json.dumps(item["commands"]), "", time.time()))
+            log_robot(c, account_id,
+                      f"Dono trocou o robô para {item['name']} no mesmo número, sem desconectar. "
+                      f"Menu no grupo: {item.get('prefix', '!')}menu", "ok")
+            audit(c, str(session["admin_id"]), "robot_switch", f"{account_id}:{body.profile}")
             return _public(c, _robot(c, account_id))
 
     @ui.post("/{account_id}/action")
