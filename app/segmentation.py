@@ -34,6 +34,7 @@ TAG_LABELS = {
     'interesse:servico:desenvolvimento': 'Interesse: Desenvolvimento',
     'interesse:servico:web-design': 'Interesse: Web Design',
     'interesse:servico:automacoes': 'Interesse: Bots e automações',
+    'interesse:servico:robos-grupos': 'Interesse: Robôs para grupos',
     'interesse:servico:manutencao-pc': 'Interesse: Manutenção de PC',
     'interesse:servico:outro': 'Interesse: Outro serviço',
     'aceita-ofertas:whatsapp': 'Aceita ofertas · WhatsApp',

@@ -16,7 +16,7 @@ def test_madrugada_sem_mudar_menu():
     assert greeting_parts(4) == ('🌌', 'Boa madrugada')
     assert [a for a, _ in HOME] == ['products', 'services', 'client_area', 'support']
     assert [a for a, _ in PRODUCTS] == ['apps', 'modified_apps', 'ready_flows', 'courses_ebooks', 'ai_prompts', 'scripts', 'faq:products', 'home']
-    assert [a for a, _ in SERVICES] == ['tv_services', 'programming', 'development', 'web_design', 'automation', 'pc_maintenance', 'other_service', 'faq:services', 'home']
+    assert [a for a, _ in SERVICES] == ['tv_services', 'programming', 'development', 'web_design', 'automation', 'group_robots', 'pc_maintenance', 'other_service', 'faq:services', 'home']
 
 
 def test_conhecimento_usa_menu_real_e_dados_do_cliente():

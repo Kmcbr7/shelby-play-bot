@@ -34,16 +34,17 @@ def faq(ctx): return [f'faq:{ctx}', FAQ_LABEL]
 # para manter a segmentação de teste, planos, renovação, apps e suporte.
 HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
 PRODUCTS = [['apps','📺 App TV'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
-SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
+SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['group_robots','🛡️ Robôs para grupos · mensal'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
 TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],faq('tv_services'),BACK]
 PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],faq('programming'),['services','↩️ Serviços'],BACK]
 DEVELOPMENT = [['svc_development:system','⚙️ Sistemas e plataformas'],['svc_development:mobile','📱 Aplicativos mobile'],['svc_development:backend','🧠 Back-end e APIs'],['svc_development:frontend','🖥️ Front-end e painéis'],['svc_development:integration','🔗 Integrações de sistemas'],['svc_development:custom','🧩 Desenvolvimento personalizado'],faq('development'),['services','↩️ Serviços'],BACK]
 WEB_DESIGN = [['svc_web_design:landing','🚀 Landing pages'],['svc_web_design:website','🌐 Sites institucionais'],['svc_web_design:store','🛍️ Lojas virtuais'],['svc_web_design:visual','🎨 Identidade visual'],['svc_web_design:responsive','📱 Design responsivo'],['svc_web_design:custom','🧩 Projeto personalizado'],faq('web_design'),['services','↩️ Serviços'],BACK]
 AUTOMATION = [['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],faq('automation'),['services','↩️ Serviços'],BACK]
+GROUP_ROBOTS = [['svc_group_robots:monthly','📅 Plano mensal para grupos'],['svc_group_robots:protection','🛡️ Proteção anti-link e anti-spam'],['svc_group_robots:welcome','👋 Boas-vindas e interações'],['svc_group_robots:forwarding','🔄 Encaminhamento entre canais'],['svc_group_robots:custom','🧩 Configuração sob medida'],faq('group_robots'),['services','↩️ Serviços'],BACK]
 PC_MAINTENANCE = [['svc_pc_maintenance:diagnosis','🔎 Diagnóstico e orçamento'],['svc_pc_maintenance:format','💾 Formatação e instalação'],['svc_pc_maintenance:optimization','⚡ Otimização do computador'],['svc_pc_maintenance:network','🌐 Rede e conectividade'],['svc_pc_maintenance:security','🛡️ Segurança e limpeza'],['svc_pc_maintenance:remote','🖥️ Suporte remoto'],faq('pc_maintenance'),['services','↩️ Serviços'],BACK]
 OTHER_SERVICE = [['svc_other_service:consulting','💡 Consultoria'],['svc_other_service:setup','⚙️ Configuração'],['svc_other_service:technical','🛠️ Suporte técnico'],['svc_other_service:project','📋 Projeto sob medida'],['svc_other_service:partnership','🤝 Parcerias'],['svc_other_service:custom','🧩 Outro serviço'],faq('other_service'),['services','↩️ Serviços'],BACK]
-SERVICE_MENUS = {'programming': PROGRAMMING, 'development': DEVELOPMENT, 'web_design': WEB_DESIGN, 'automation': AUTOMATION, 'pc_maintenance': PC_MAINTENANCE, 'other_service': OTHER_SERVICE}
-SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'pc_maintenance':'🖥️ Manutenção de PC', 'other_service':'🧩 Outro serviço'}
+SERVICE_MENUS = {'programming': PROGRAMMING, 'development': DEVELOPMENT, 'web_design': WEB_DESIGN, 'automation': AUTOMATION, 'group_robots': GROUP_ROBOTS, 'pc_maintenance': PC_MAINTENANCE, 'other_service': OTHER_SERVICE}
+SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'group_robots':'🛡️ Robôs para grupos · mensal', 'pc_maintenance':'🖥️ Manutenção de PC', 'other_service':'🧩 Outro serviço'}
 SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in menu if key.startswith('svc_')}
 
 # ❓ Tirar dúvidas: item final de cada submenu. Ao tocar, a IA abre já sabendo
@@ -54,7 +55,7 @@ FAQ_CONTEXTS = {
  'courses_ebooks':('Cursos e eBooks','cursos_ebooks'),'ai_prompts':('Prompts para IA','prompts'),
  'scripts':('Scripts','scripts'),'services':('Serviços','geral'),
  'programming':('Programação','programacao'),'development':('Desenvolvimento','desenvolvimento'),
- 'web_design':('Web Design','web_design'),'automation':('Bots e automações','bots_automacoes'),
+ 'web_design':('Web Design','web_design'),'automation':('Bots e automações','bots_automacoes'),'group_robots':('Robôs para grupos · mensal','robos_grupos'),
  'pc_maintenance':('Manutenção de PC','manutencao'),'other_service':('Outro serviço','outro_servico'),
  'tv_services':('Serviços TV','tv'),'plans':('Planos','tv'),'trial':('Teste gratuito TV Live','tv'),
  'geral':('Shelby Systems','geral'),
@@ -84,6 +85,11 @@ SERVICE_DETAILS = {
     'svc_automation:ai':'IA para responder, classificar, orientar e encaminhar atendimentos.',
     'svc_automation:workflow':'Automação de rotinas e comunicação entre ferramentas.',
     'svc_automation:custom':'Automação planejada para o seu processo específico.',
+    'svc_group_robots:monthly':'Robô de grupos por assinatura mensal, configurado para o seu grupo ou canal, com comandos de administração e proteções. Valor mensal a definir conforme o canal e a quantidade de grupos.',
+    'svc_group_robots:protection':'Proteção do grupo contra links, spam e conteúdos indesejados, com regras ajustadas ao seu grupo. Valor mensal a definir conforme o canal e a quantidade de grupos.',
+    'svc_group_robots:welcome':'Mensagem de boas-vindas, interações e comandos para os membros do grupo. Valor mensal a definir conforme o canal e a quantidade de grupos.',
+    'svc_group_robots:forwarding':'Encaminhamento automático de mensagens de um grupo ou canal de origem para destinos no Telegram e no WhatsApp. Valor mensal a definir conforme origem e destinos.',
+    'svc_group_robots:custom':'Configuração do robô de grupos conforme a necessidade do seu grupo ou canal. Valor mensal a definir após a análise do pedido.',
     'svc_pc_maintenance:diagnosis':'Avaliação do problema e orientação do serviço necessário.',
     'svc_pc_maintenance:format':'Formatação, instalação e configuração do sistema.',
     'svc_pc_maintenance:optimization':'Melhoria de desempenho, inicialização e organização do computador.',
@@ -593,7 +599,7 @@ def handle(c,event):
         if action not in ('support:human','ai_ok'):
             for key in ('ai_history','ai_rounds','ai_category','ai_attempts','human_requested','insist','support_path','faq_context','faq_tutorial_category'):
                 state.pop(key,None)
-    if action in ['home','products','services','tv_services','plans','renew','apps','support','about','client_area','client_shortcut','programming','development','web_design','automation','pc_maintenance','other_service','modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts'] or action.startswith('ca_'):
+    if action in ['home','products','services','tv_services','plans','renew','apps','support','about','client_area','client_shortcut','programming','development','web_design','automation','group_robots','pc_maintenance','other_service','modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts'] or action.startswith('ca_'):
         state.pop('await',None)
         state.pop('pending',None)
     awaiting=state.get('await')
@@ -675,12 +681,12 @@ def handle(c,event):
         'modified_apps':'interesse:produto:apps-modificados','ready_flows':'interesse:produto:fluxos-prontos',
         'courses_ebooks':'interesse:produto:cursos-ebooks','ai_prompts':'interesse:produto:prompts-ia','scripts':'interesse:produto:scripts',
         'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento',
-        'web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes',
+        'web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos',
         'pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}
         _interest=_interests.get(action)
         if not _interest and action.startswith('svc_'):
             _cat=action.split(':',1)[0].replace('svc_','')
-            _interest={'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento','web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}.get(_cat)
+            _interest={'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento','web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos','pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}.get(_cat)
         if _interest:record_interest(c,customer['id'],_interest)
     if action=='home':
         welcome_key='welcome:'+channel+':'+peer
@@ -706,7 +712,7 @@ def handle(c,event):
     elif action in ['modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts']:
         labels={'modified_apps':'🛠️ Apps modificados','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
         send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[faq(action),['products','↩️ Produtos'],BACK])
-    elif action in ['programming','development','web_design','automation','pc_maintenance','other_service']:
+    elif action in ['programming','development','web_design','automation','group_robots','pc_maintenance','other_service']:
         send(f'{SERVICE_LABELS[action]}\n\nEscolha o tipo de serviço que você procura:',SERVICE_MENUS[action],key='services')
     elif action in SERVICE_ITEMS:
         label=SERVICE_ITEMS[action]
@@ -715,7 +721,10 @@ def handle(c,event):
         # Escolher no listmenu não chama a IA. Ela só entra se a pessoa tocar em
         # Suporte e descrever a necessidade por texto.
         state['category']=f'Solicitação de serviço · {SERVICE_LABELS[category]}'
-        send(f'{label}\n\n{detail}\n\nPara solicitar ou tirar dúvidas, toque em ❓ Tirar dúvidas e conte o que você precisa, o prazo e a faixa de investimento, se já souber.',[faq(action),['services','↩️ Serviços'],BACK])
+        if category=='group_robots':
+            send(f'{label}\n\n{detail}\n\nPara pedir o orçamento, toque em ❓ Tirar dúvidas e envie o formulário:\n1) Canal (WhatsApp ou Telegram)\n2) Quantidade de grupos ou canais\n3) O que o robô precisa fazer no seu grupo\n\nA equipe responde com o valor mensal e os próximos passos.',[faq(action),['services','↩️ Serviços'],BACK])
+        else:
+            send(f'{label}\n\n{detail}\n\nPara solicitar ou tirar dúvidas, toque em ❓ Tirar dúvidas e conte o que você precisa, o prazo e a faixa de investimento, se já souber.',[faq(action),['services','↩️ Serviços'],BACK])
     elif action=='master_home':
         if master:master_menu()
         else:send('🔒 Esta área é exclusiva para contatos Master cadastrados no painel.',[BACK])
