@@ -5,7 +5,7 @@ com sessão e número separados do atendimento e do Marketing: cada um
 no seu quadrado. O painel configura; os workers aplicam nos grupos
 marcados (anti-link, boas-vindas, anti-spam e comandos no grupo).
 Menus e comandos são os ORIGINAIS de cada base (Akame Bot V10 /
-Venom Base V4 / Lady V2 / Uzumaki V2), portados sem executar o código das bases e sem as
+Venom Base V4 / Lady V2 / Uzumaki V2 / Sakura Bot), portados sem executar o código das bases e sem as
 travas (exploits), sem menu +18 e sem consultas de dados pessoais.
 """
 import io
@@ -47,6 +47,7 @@ AKAME_COMMANDS = ['Menudono', 'Menuadm', 'Menuvip', 'Efeitosimg', 'Logos', 'Brin
 VENOM_COMMANDS = ['menu', 'sticker', 'stickergif', 'calcular', 'toimg', 'tomp4', 'imagem', 'enquete', 'gif', 'gif-legenda', 'video', 'documento', 'figurinha', 'audio-mp3', 'nota-devoz', 'localização', 'imagem-legenda', 'video-legenda', 'fotobot', 'bloquear', 'desbloquear', 'enviar-loc', 'fazer-loc', 'clonarperfil', 'deletar', 'visuunica', 'privado', 'público', 'ban', 'add', 'promover', 'rebaixar', 'linkgrupo', 'revogarlink', 'marcar', 'hidetag', 'grupo', 'nomegp', 'descrição', 'fotogrupo', 'antilink', 'antipalavrao', 'entrar']
 LADY_COMMANDS = ['menu', 'Menuadm', 'Menudono', 'Menuanime', 'wallpaper', 'tiktokvd', 'tiktokad', 'Play', 'Playvideo', 'anagrama', 'ppt', 'adivinhação', 'alugar', 'comprabt', 'convite', 'ping', 'metadinha', 'metadinha2', 'metadinha3', 'perfil', 'google', 'encurtalink', 'ddd', 'listabr', 'listafake', 'bug', 'avalie', 'novocmd', 'antilink', 'Bemvindo', 'antiaudio', 'antivideo', 'tagall', 'marcar', 'Antiimg', 'antisticker', 'autoreação', 'autofig', 'hidetag', 'descgp', 'nomegp', 'fotogp', 'limpar', 'delete', 'd', 'novolink', 'infogp', 'status', 'ban', 'sairgp', 'reviver', 'kick', 'add', 'linkgp', 'promover', 'rebaixar', 'dellistanegra', 'addlistanegra', 'addlista', 'dellista', 'listban', 'autoban', 'kickfake', 'banfake', 'configp', 'clima', 'premiumlist', 'fazernick', 'Gadometro', 'Chance', 'casal', 'shipo', 'alma-gemeas', 'gay', 'feio', 'vesgo', 'bebado', 'gado', 'gostoso', 'gostosa', 'rankgay', 'rankgado', 'rankcorno', 'sticker', 'roubar', 'rename', 'sfundo', 'clear', 'abrirgp', 'fechagp', 'addpremium', 'delpremium', 'bangp', 'unbangp', 'arquivargp', 'entrar', 'antipv', 'sermembro', 'listagp', 'serpremium', 'cosplay', 'waifu', 'waifu2', 'yotsuba', 'shinomiya', 'yumeko', 'tejina', 'chiho', 'shizuka', 'boruto', 'kagori', 'kaga', 'kotori', 'mikasa', 'akiyama', 'hinata', 'minato', 'naruto', 'nezuko', 'yuki', 'hestia', 'emilia', 'itachi', 'madara', 'sasuke', 'deidara', 'sakura', 'tsunade', 'wallpaper1', 'wallpaper2', 'wallpaper3', 'wallpaper4', 'wallpaper5', 'wallpaper6', 'wallpaper7', 'wallpaper8', 'wallpaper9', 'teste', 'Menu_Adm', 'Menu_Anime', 'Menu_Dono', 'menuwallpaper', 'play_video', 'ytmp4', 'play_audio', 'ytmp3', 'playvd', 'playaudio', 'elaina', 'meme', 'simih2', 'autoresponder', 'simi', 'emoji2', 'emoji-mix', 'emojimix', 'gerarlink', 'imgpralink', 'telegra.ph', 'videourl', 'videopralink', 'recentes', 'totag', 'cita', 'antilinkgp', 'menulogos', 'logos', 'infodono', 'dono', 'grupoinfo', 'infogrupo', 'gpinfo', 'regras', 'x4', '4x4', 'x6', '6x6', 'linkgroup', 'promote', 'grupo', 'redefinir', 'setfotogp', 'descriçãogp', 'fotobot', 'autofig-gp', 'autoreacao', 'autoreact', 'leave', 'mute', 'unmute', 'gp', 'msgdiretagp', 'antidocumento', 'antidoc', 'fstiker', 'fsticker', 'f', 's', 'stickergif', 'sgif', 'figu', 'st', 'stk', 'rankgostosos', 'rankgostoso', 'rankhetero', 'lindo', 'Menudownload', 'download', 'figfundo', 'figvideo', 'figusemfundo', 'emoji', 'gay1', 'getquoted', 'serprem', 'speed', 'recusar', 'join', 'leveling', 'level', 'report', 'ia', 'play4', 'audio', 'ytaudio', 'tiktok', 'tiktokaud', 'gpwhatsapp', 'gruposwhats', 'gruposwa', 'jokenpo', 'gtts', 'calcular', 'ranklevel', 'rl', 'rank', 'tempo', 'walpaperanime', 'deletar', 'apagar', 'del']
 UZUMAKI_COMMANDS = ['menu', 'Menuadm', 'Menudono', 'Menuanime', 'Menulogos', 'Menupremium', 'Menubrincadeiras', 'Menudownload', 'Menufig', 'Menulist', 'totag', 'cita', 'hidetag', 'antiimg', 'antilinkgp', 'antilink', 'arquivargp', 'logos', 'gpofc', 'infodono', 'dono', 'grupoinfo', 'infogrupo', 'infogp', 'gpinfo', 'regras', 'status', 'configp', 'configuração', 'ajuda', 'grupo', 'kickfake', 'banfake', 'bemvindo', 'autoban', 'listban', 'addlistanegra', 'addlista', 'dellistanegra', 'dellista', 'linkgp', 'linkgroup', 'promover', 'promote', 'rebaixar', 'reviver', 'add', 'sairgp', 'abrirgp', 'fechagp', 'novolink', 'redefinir', 'setfotogp', 'fotogp', 'nomegp', 'descgp', 'descriçãogp', 'fotobot', 'autofig-gp', 'autofig', 'autoreação', 'autoreacao', 'autoreact', 'antisticker', 'tagall', 'marcar', 'antivideo', 'antiaudio', 'antidocumento', 'antidoc', 'antipv', 'playmp3', 'ytmp3', 'play', 'ytsearch', 'ytmp00', 'ytmp4', 'playmp4', 'menuu', 's', 'stickergif', 'sgif', 'f', 'figu', 'st', 'stk', 'brincadeira', 'rankgay', 'rankcorno', 'rankhetero', 'vesgo', 'bebado', 'feio', 'lindo', 'linda', 'gostoso', 'gostosa', 'gado', 'gay', 'alma-gemeas', 'shipo', 'download', 'menufigurinhas', 'figfundo', 'figvideo', 'figusemfundo', 'sfundo', 'rename', 'roubar', 'emoji', 'chance', 'gadometro', 'gay1', 'Fazernick', 'getquoted', 'encurtalink', 'ddd', 'listagp', 'sermembro', 'addpremium', 'delpremium', 'listafake', 'listabr', 'serpremium', 'serprem', 'google', 'metadinha', 'metadinha2', 'metadinha3', 'speed', 'ping', 'convite', 'recusar', 'join', 'entrar', 'escudo', 'america', 'lava', 'demon', 'demongreen', 'metalfire', 'thunder', 'neongreen', 'neontxt', 'rainbow', 'ice', 'lapis', 'lápis', 'gameov', 'gameover', '3dstone', 'fiction', 'wall', 'break', 'blood', 'joker', 'jokerlogo', 'natal', 'asfalto', 'neon3d', 'neon', 'ossos', 'jeans', 'metalblue', 'carbon', 'pink', 'style', 'vidro', 'areia', 'neve', 'neon3', 'nuvem', 'horror', 'matrix', 'transformer', 'berry', 'luxury', 'colaq', 'thunderv2', 'demonfire', 'neondevil', 'cattxt', 'glitch2', 'grafity', 'steel', 'marvel', 'stone', 'space', 'halloween', 'tiktokvd', 'premiumlist', 'play2', 'play3', 'casal', 'leveling', 'anagrama', 'level', 'ttp', 'attp', 'attp6', 'attp5', 'attp4', 'attp3', 'attp2', 'perfil', 'cosplay', 'waifu', 'waifu2', 'yotsuba', 'shinomiya', 'yumeko', 'tejina', 'chiho', 'shizuka', 'boruto', 'kagori', 'kaga', 'kotori', 'mikasa', 'akiyama', 'hinata', 'minato', 'naruto', 'nezuko', 'yuki', 'hestia', 'emilia', 'itachi', 'madara', 'sasuke', 'deidara', 'sakura', 'tsunade', 'report', 'bug', 'novocmd', 'ban', 'kick', 'play4', 'audio', 'ytaudio', 'tiktok', 'tiktokaud', 'ppt', 'gpwhatsapp', 'gruposwhats', 'gruposwa', 'jokenpo', 'adivinhação', 'jogodavelha', 'resetarvelha', 'resetavelha', 'resetarv', 'resetav', 'rv', 'avalie', 'gtts', 'calcular', 'ranklevel', 'rl', 'rank', 'clima', 'tempo', 'alugar', 'comprabt', 'bangp', 'unbangp', 'limpar', 'clear', 'walpaperanime', 'deletar', 'apagar', 'delete', 'del', 'd', 'ytvideo', 'playaudio', 'rankgostosas', 'rankgostosa', 'rankotakus', 'rankgostosos', 'rankgostoso', 'tomp3', 'mediafire', 'pinterest']
+SAKURA_COMMANDS = ['dono', 'menudono', 'menuadm', 'brincadeiras', 'ping', 'info', 'owner', 'kick', 'promote', 'demote', 'linkgp2', 'urlink', 'ban', 'unban', 'mutar', 'desmutar', 'perfil', 'meta', 'toaudios', 'correios', 'piada', 'detetive', 'biblia', 'baixaryt', 'playmusic', 'mega', 'mediafire', 'base', 'figurinha', 'recortar', 'meses', 'toimg', 'status', 'pinterest', 'calcular', 'calendario', 'pinterestvid', 'modobrincadeira', 'autofigu', 'simi', 'ativargp', 'desativargp', 'fixar', 'anti_mencionar', 'antienquete', 'anticanal', 'marcarbot', 'antigore', 'antispam', 'antiligacao', 'antiporno', 'desfixar', 'fotogp', 'apresentar', 'antiimg', 'antilink', 'recrutar', 'so_adm', 'channel', 'gppv', 'ativacoes', 'delpalavra', 'avalia', 'aceitar', 'recusar', 'deletimg', 'revelarvisu', 'listapalavrão', 'addpalavra', 'antipalavrão', 'contador', 'analisar', 'ativarsair', 'bemvindo1', 'legendasaiu', 'comandos', 'bemvindo2', 'legendabv', 'nomegp', 'descgp', 'limpar', 'ademoji', 'antinotas', 'antidoc', 'antictt', 'antisticker', 'antiaudio', 'antiloc', 'anticatalog', 'antiemoji', 'marcar', 'linkgp', 'antipv3', 'encurtalink', 'uploadapi', 'odelete', 'autorepo', 'resetarlink', 'antivideo', 'audio-menu', 'criargp', 'atropelar', 'afogar', 'rankjob', 'chute', 'bruxo', 'plaq1', 'plaq2', 'plaq3', 'plaq5', 'plaq6', 'plaq7', 'vesgo', 'morder', 'shippo', 'lindo', 'linda', 'gostosa', 'gostoso', 'bebado', 'metadinha', 'namorar', 'abraço', 'rankgostosas', 'fundosair', 'grupo', 'antifake', 'fotomenu', 'fotobot', 'nomebot', 'conexao', 'arquivargps', 'lertexto', 'transcrever', 'del_ia', 'IA', 'Lista', 'listagp', 'bangp', 'unbangp', 'ativar-grupo', 'arquivargp', 'del', 'ativicch', 'prefixatv', 'sermembro', 'wprivacygp', 'rajarlink', 'setprefix', 'nick-dono', 'imgmenu', 'tts', 'audio', 'ia', 'antisticker18', 'donos', 'visuunica', 'ddd', 'dddi', 'perfil7', 'cases', 'plaq4', 'recado', 'catbox', 'figurinhas', 'menu', 'bug_list', 'download', 'gerarlink', 'instagram', 'pintereste', 'baixartiktok', 'toaudio', 'addsimi', 'linkgroup3', 'uploadaudio', 'grupos', 'removelimite', 'ytmp4', 'tomp3', 'upload', 'videokawaii', 'antipv', 'removerfake', 'antiflodar', 'antitravas', 'legenda_antifake', 'gerarlinkzap', 'criador', 'suporte-dono', 'linkgroup2', 'welcome', 'apr', 'prefixo', 'antipalavrao', 'antipalavra', 'reflexao', 'data', 'cal', 'verificado-global', 'verificado', 'play', 'playaudio', 'ytmp3', 'playmp3', 'gerarnick', 'antireagir', 'reg', 'registrarme', 'registrame', 'rg', 'anotar', 'apagarnotas', 'ticket', 'menuprincipal', 'chutar', 'tabela', 'wame', 'wa', 'shortlink', 'imgaleatoria', 'aluguel', 'preço', 'setchannel', 'convite', 'join', 'entrar', 'profissao', 'pin', 'clima', 'report', 'bug', 'novocmd', 'autorizar', 'audio-google', 'infobot', 'rvisu', 'open', 'ping2', 'so_dono', 'perfil2', 'figuanime', 'figucoreana', 'tagme', 'rgtake', 'nome-bot', 'fundomenu', 'figuemoji', 'fotoperfil', 'getquoted', 'catalogo', 'linkgroup', 'grupoinfo', 'correio', 'lista', 'sairgp', 'video', 'meses1', 'calculadora', 'fot', 'group']
 CATALOG = [
     {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp", "prefix": ".",
      "description": "Base completa: menu de admin e dono, anti-link e proteções, boas-vindas, brincadeiras, logos, downloads, pesquisas e IA.",
@@ -60,6 +61,9 @@ CATALOG = [
     {"profile": "uzumaki", "name": "Uzumaki V2", "channel": "whatsapp", "prefix": "!",
      "description": "Base completa de grupos: menu de admin, dono, premium, anime e logos, anti-link e proteções, boas-vindas, brincadeiras, figurinhas e downloads.",
      "commands": UZUMAKI_COMMANDS},
+    {"profile": "sakura", "name": "Sakura Bot", "channel": "whatsapp", "prefix": ".",
+     "description": "Base completa de grupos: menu principal, admin, dono e brincadeiras, anti-link e proteções, boas-vindas, antiflood, anti-ligação, figurinhas e downloads.",
+     "commands": SAKURA_COMMANDS},
     {"profile": "zapgram", "name": "ZapGram", "channel": "telegram", "prefix": "!",
      "description": "Encaminhador: pega as mensagens de um grupo/canal de origem no Telegram e envia para outros grupos do Telegram e do WhatsApp, com filtros, topo e rodapé.",
      "commands": ["menuEncaminhar", "encaminhar", "origem", "destinos", "ping"]},
@@ -87,12 +91,14 @@ def infer_profile(profile, name="", source_name="", description="", commands=Non
     """Robô antigo/upload pode estar salvo como 'custom' mesmo sendo a base
     Akame/Venom; sem reconhecer, o worker responde o menu genérico e ignora
     o prefixo original (.menu da Akame não respondia)."""
-    if profile in ("akame", "venom", "lady", "uzumaki", "zapgram", "telegram"):
+    if profile in ("akame", "venom", "lady", "uzumaki", "sakura", "zapgram", "telegram"):
         return profile
     haystack = " ".join(str(x or "") for x in (name, source_name, description)).lower()
     cmds = {str(c).lower() for c in (commands or [])}
     if "zapgram" in haystack or "menuencaminhar" in cmds:
         return "zapgram"
+    if "sakura" in haystack or {"modobrincadeira", "linkgp2", "ativargp"} & cmds:
+        return "sakura"
     if "uzumaki" in haystack or {"menubrincadeiras", "menupremium", "menufig"} & cmds:
         return "uzumaki"
     if "lady" in haystack or {"menuanime", "tagall", "abrirgp", "fechagp"} & cmds:
@@ -263,7 +269,7 @@ def _public(c, row):
 
 
 class NewRobot(BaseModel):
-    profile: Literal["akame", "venom", "lady", "uzumaki", "zapgram"]
+    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura", "zapgram"]
     name: str = Field(default="", max_length=80)
     token: str = Field(default="", max_length=200)
 
@@ -626,7 +632,7 @@ def register(app, admin, worker):
                  "fechargrupo", "abrirgrupo", "todos", "hidetag", "sticker", "menuanime",
                  "tagall", "abrirgp", "fechagp",
                  "figurinha", "bemvindo", "welcome", "antispam",
-                 "menubrincadeiras", "menupremium", "menufig", "menulogos"]
+                 "menubrincadeiras", "menupremium", "menufig", "menulogos", "modobrincadeira", "linkgp2", "ativargp"]
         commands = [cmd for cmd in known
                     if re.search(r"(?<![a-z])" + cmd + r"(?![a-z])", text)]
         if not commands:
@@ -637,7 +643,7 @@ def register(app, admin, worker):
         description = ("Identificado do arquivo: " + ", ".join(found) + "."
                        if found else "Robô de grupos identificado do arquivo.")
         known_profile = infer_profile("custom", bot_name, source, description, commands)
-        if known_profile in ("akame", "venom", "lady", "uzumaki"):
+        if known_profile in ("akame", "venom", "lady", "uzumaki", "sakura"):
             description = PROFILES[known_profile]["description"]
             commands = PROFILES[known_profile]["commands"]
             bot_name = PROFILES[known_profile]["name"]

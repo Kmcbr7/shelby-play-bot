@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'zapgram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'sakura', 'zapgram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -456,3 +456,30 @@ def test_zapgram_forwarder_config_and_whatsapp_queue():
         bad = client.put(f"/api/robots/{zap['id']}/config", headers=h,
                          json={'zapgram': {'whatsapp_account_id': zap['id']}})
         assert bad.status_code == 422
+
+
+def test_sakura_catalog_create_and_upload_recognition():
+    import io
+    import zipfile
+    with TestClient(app) as client:
+        h = admin(client)
+        catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
+        sak = catalog['sakura']
+        assert sak['name'] == 'Sakura Bot' and sak['channel'] == 'whatsapp'
+        assert sak['prefix'] == '.'  # prefixo original (arquivo/settings/setting.json)
+        assert 'modobrincadeira' in sak['commands'] and 'linkgp2' in sak['commands']
+        assert 'seradm' not in sak['commands'] and 'vidporno' not in sak['commands']
+        assert 'console' not in sak['commands']
+        created = client.post('/api/robots', headers=h, json={'profile': 'sakura'}).json()
+        assert created['name'] == 'Sakura Bot' and created['channel'] == 'whatsapp'
+        assert created['config']['profile'] == 'sakura' and created['config']['prefix'] == '.'
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as z:
+            z.writestr('SAKURA-BOT/arquivo/settings/setting.json', '{"prefix":".","nomeBot":"SAKURA BOT"}')
+            z.writestr('SAKURA-BOT/index.js', '// modobrincadeira linkgp2 ativargp antilink')
+        uploaded = client.post('/api/robots/upload', headers=h,
+                               files={'file': ('SAKURA-BOT.zip', buffer.getvalue(),
+                                               'application/zip')}).json()
+        assert uploaded['name'] == 'Sakura Bot'
+        assert uploaded['config']['profile'] == 'sakura'
+        assert uploaded['config']['prefix'] == '.'
