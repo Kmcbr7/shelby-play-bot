@@ -1,0 +1,432 @@
+"""Robôs de grupos (anti-link e gerenciador) — área do dono.
+
+Cada robô é uma conta própria (service_accounts com purpose='robots'),
+com sessão e número separados do atendimento e do Marketing: cada um
+no seu quadrado. O painel configura; os workers aplicam nos grupos
+marcados (anti-link, boas-vindas, anti-spam e comandos no grupo).
+Nenhum código das bases antigas (Akame/Venom) é executado: só as
+funções legítimas de gestão de grupos foram recriadas no padrão Shelby.
+"""
+import io
+import json
+import re
+import time
+import zipfile
+from typing import Literal
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
+
+from .db import audit, db
+from .security import decrypt, encrypt
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS robot_configs(account_id INTEGER PRIMARY KEY REFERENCES service_accounts(id),profile TEXT DEFAULT 'akame',antilink INTEGER DEFAULT 1,welcome INTEGER DEFAULT 1,antispam INTEGER DEFAULT 1,interactions INTEGER DEFAULT 1,updated REAL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS robot_groups(account_id INTEGER REFERENCES service_accounts(id),peer TEXT,protected INTEGER DEFAULT 0,updated REAL DEFAULT 0,PRIMARY KEY(account_id,peer));
+"""
+
+def upgrade(c):
+    """Colunas da área master v7 (configurar + subir arquivo + controles)."""
+    cols = {r["name"] for r in c.execute("PRAGMA table_info(robot_configs)")}
+    for name, definition in [
+            ("prefix", "TEXT DEFAULT '!'"), ("owner_number", "TEXT DEFAULT ''"),
+            ("bot_number", "TEXT DEFAULT ''"), ("state", "TEXT DEFAULT 'running'"),
+            ("description", "TEXT DEFAULT ''"), ("source_name", "TEXT DEFAULT ''"),
+            ("commands", "TEXT DEFAULT ''")]:
+        if name not in cols:
+            c.execute(f"ALTER TABLE robot_configs ADD COLUMN {name} {definition}")
+
+CATALOG = [
+    {"profile": "akame", "name": "Akame", "channel": "whatsapp",
+     "description": "Anti-link, boas-vindas e interações nos grupos.",
+     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
+    {"profile": "venom", "name": "Venom", "channel": "whatsapp",
+     "description": "Gerenciador completo de grupos, com comandos rápidos.",
+     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban", "marcar"]},
+    {"profile": "telegram", "name": "Robô do Telegram", "channel": "telegram",
+     "description": "Proteção de grupos e canais, anti-spam e boas-vindas.",
+     "commands": ["menu", "regras", "ping", "antilink on/off", "boasvindas on/off", "abrir", "fechar", "ban"]},
+]
+PROFILES = {item["profile"]: item for item in CATALOG}
+TOGGLES = ("antilink", "welcome", "antispam", "interactions")
+PAIR_TTL = 160
+
+
+def config_of(c, account_id):
+    row = c.execute("SELECT * FROM robot_configs WHERE account_id=?", (account_id,)).fetchone()
+    if not row:
+        return {"profile": "akame", "prefix": "!", "owner_number": "", "bot_number": "",
+                "state": "running", "description": "", "source_name": "",
+                "commands": PROFILES["akame"]["commands"],
+                **{key: True for key in TOGGLES}}
+    data = dict(row)
+    return {"profile": data["profile"],
+            "prefix": data.get("prefix") or "!",
+            "owner_number": data.get("owner_number") or "",
+            "bot_number": data.get("bot_number") or "",
+            "state": data.get("state") or "running",
+            "description": data.get("description") or "",
+            "source_name": data.get("source_name") or "",
+            "commands": (json.loads(data["commands"]) if data.get("commands")
+                         else PROFILES.get(data["profile"], {}).get("commands", [])),
+            **{key: bool(data[key]) for key in TOGGLES}}
+
+
+def protected_peers(c, account_id):
+    return [r[0] for r in c.execute(
+        "SELECT peer FROM robot_groups WHERE account_id=? AND protected=1", (account_id,))]
+
+
+def worker_robot(c, account_id):
+    """Configuração que o worker recebe: interruptores + grupos protegidos."""
+    return {**config_of(c, account_id), "groups": protected_peers(c, account_id)}
+
+
+def _robot(c, account_id):
+    row = c.execute(
+        "SELECT * FROM service_accounts WHERE id=? AND purpose='robots'", (account_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "Robô não encontrado")
+    return dict(row)
+
+
+def _public(c, row):
+    online = time.time() - (row.get("updated") or 0) < 90
+    cfg_state = config_of(c, row["id"])["state"]
+    status = cfg_state if cfg_state in ("paused", "stopped") else (row["status"] if online else "offline")
+    qr = row.get("qr") or ""
+    if not online or status != "qr_required" or time.time() - (row.get("qr_created") or 0) > 45:
+        qr = ""
+    pair = row.get("pair_code") or ""
+    if not online or status != "code_required" or time.time() - (row.get("pair_created") or 0) > PAIR_TTL:
+        pair = ""
+    groups = c.execute(
+        "SELECT count(*) total,coalesce(sum(protected),0) protected FROM robot_groups WHERE account_id=?",
+        (row["id"],)).fetchone()
+    known = c.execute(
+        "SELECT count(*) FROM marketing_groups WHERE account_id=? AND available=1",
+        (row["id"],)).fetchone()[0]
+    return {
+        "id": row["id"], "name": row["name"], "channel": row["channel"],
+        "status": status, "identity": row.get("identity") or "",
+        "detail": row.get("detail") or "", "worker_online": online,
+        "qr": qr, "qr_expires": (row.get("qr_created") or 0) + 45 if qr else 0,
+        "pair_code": pair,
+        "pair_expires": (row.get("pair_created") or 0) + PAIR_TTL if pair else 0,
+        "config": config_of(c, row["id"]),
+        "groups_known": known, "groups_protected": int(groups["protected"]),
+    }
+
+
+class NewRobot(BaseModel):
+    profile: Literal["akame", "venom", "telegram"]
+    name: str = Field(default="", max_length=80)
+    token: str = Field(default="", max_length=200)
+
+
+class RobotAction(BaseModel):
+    action: Literal["connect", "pair", "refresh", "disconnect", "reset", "groups",
+                    "restart", "pause", "resume", "stop"]
+    phone: str = Field(default="", max_length=20)
+
+
+class RobotConfig(BaseModel):
+    antilink: bool | None = None
+    welcome: bool | None = None
+    antispam: bool | None = None
+    interactions: bool | None = None
+    name: str | None = Field(default=None, max_length=80)
+    prefix: str | None = Field(default=None, max_length=3)
+    owner_number: str | None = Field(default=None, max_length=20)
+    bot_number: str | None = Field(default=None, max_length=20)
+
+
+class RobotGroups(BaseModel):
+    peers: list[str] = Field(default_factory=list, max_length=2000)
+
+
+def register(app, admin, worker):
+    ui = APIRouter(prefix="/api/robots", dependencies=[Depends(admin)])
+    internal = APIRouter(prefix="/internal/accounts", dependencies=[Depends(worker)])
+
+    @ui.get("")
+    def listing():
+        with db() as c:
+            rows = c.execute(
+                "SELECT * FROM service_accounts WHERE purpose='robots' ORDER BY id").fetchall()
+            return {"catalog": CATALOG, "robots": [_public(c, dict(r)) for r in rows]}
+
+    @ui.post("")
+    def create(body: NewRobot, session=Depends(admin)):
+        item = PROFILES[body.profile]
+        channel = item["channel"]
+        token = body.token.strip()
+        if channel == "telegram" and not re.fullmatch(r"\d{5,20}:[A-Za-z0-9_-]{20,150}", token):
+            raise HTTPException(422, "Token do BotFather inválido. Crie um bot só para os grupos e cole o token dele.")
+        with db() as c:
+            if c.execute("SELECT count(*) FROM service_accounts").fetchone()[0] >= 20:
+                raise HTTPException(409, "Limite de 20 contas neste servidor")
+            if channel == "telegram":
+                existing = [r[0] for r in c.execute(
+                    "SELECT token FROM service_accounts WHERE channel='telegram' AND token!=''")]
+                primary = c.execute(
+                    "SELECT value FROM settings WHERE key='telegram_token'").fetchone()
+                if primary and primary[0]:
+                    existing.append(primary[0])
+                if any(decrypt(saved) == token for saved in existing):
+                    raise HTTPException(409, "Este bot já está em uso. Crie um bot exclusivo para os grupos.")
+            name = body.name.strip() or item["name"]
+            account_id = c.execute(
+                "INSERT INTO service_accounts(name,channel,purpose,attendance,marketing,token) VALUES(?,?,'robots',0,0,?)",
+                (name, channel, encrypt(token) if token else "")).lastrowid
+            c.execute(
+                "INSERT INTO robot_configs(account_id,profile,prefix,updated) VALUES(?,?,?,?)",
+                (account_id, body.profile, "/" if channel == "telegram" else "!", time.time()))
+            audit(c, str(session["admin_id"]), "robot_created", account_id)
+            return _public(c, _robot(c, account_id))
+
+    @ui.post("/{account_id}/action")
+    def action(account_id: int, body: RobotAction, session=Depends(admin)):
+        with db() as c:
+            row = _robot(c, account_id)
+            if body.action == "pair":
+                if row["channel"] != "whatsapp":
+                    raise HTTPException(409, "Código de pareamento é só para WhatsApp")
+                phone = re.sub(r"\D", "", body.phone)
+                if not re.fullmatch(r"[1-9]\d{9,14}", phone):
+                    raise HTTPException(422, "Digite o número do robô com DDI e DDD. Ex.: 5562999998888")
+            else:
+                phone = ""
+            if body.action in ("disconnect", "reset", "stop"):
+                c.execute(
+                    "UPDATE service_accounts SET enabled=0,qr='',pair_code='' WHERE id=?", (account_id,))
+            elif body.action == "pause":
+                pass  # continua conectado, só para de agir nos grupos
+            elif body.action != "groups":
+                c.execute("UPDATE service_accounts SET enabled=1 WHERE id=?", (account_id,))
+            new_state = {"pause": "paused", "stop": "stopped", "disconnect": "stopped",
+                         "reset": "stopped", "resume": "running", "restart": "running",
+                         "connect": "running", "pair": "running"}.get(body.action)
+            if new_state:
+                c.execute(
+                    "INSERT INTO robot_configs(account_id,state,updated) VALUES(?,?,?) "
+                    "ON CONFLICT(account_id) DO UPDATE SET state=excluded.state,updated=excluded.updated",
+                    (account_id, new_state, time.time()))
+            if not c.execute(
+                    "SELECT 1 FROM account_commands WHERE account_id=? AND action=? AND status IN ('pending','processing') AND created>?",
+                    (account_id, body.action, time.time() - 120)).fetchone():
+                c.execute(
+                    "INSERT INTO account_commands(account_id,action,created,phone) VALUES(?,?,?,?)",
+                    (account_id, body.action, time.time(), phone))
+            audit(c, str(session["admin_id"]), "robot_" + body.action, account_id)
+            return {"ok": True}
+
+    @ui.put("/{account_id}/config")
+    def save_config(account_id: int, body: RobotConfig, session=Depends(admin)):
+        with db() as c:
+            row = _robot(c, account_id)
+            current = config_of(c, account_id)
+            for key in TOGGLES:
+                value = getattr(body, key)
+                if value is not None:
+                    current[key] = value
+            if body.prefix is not None:
+                prefix = body.prefix.strip()
+                if not re.fullmatch(r"[^\s\w]{1,3}", prefix):
+                    raise HTTPException(422, "Prefixo inválido. Use de 1 a 3 sinais, ex.: ! ou / ou .")
+                current["prefix"] = prefix
+            for field, label in (("owner_number", "número do dono"), ("bot_number", "número do robô")):
+                value = getattr(body, field)
+                if value is not None:
+                    digits = re.sub(r"\D", "", value)
+                    if digits and not re.fullmatch(r"[1-9]\d{9,14}", digits):
+                        raise HTTPException(422, f"Digite o {label} com DDI e DDD. Ex.: 5562999998888")
+                    current[field] = digits
+            if body.name is not None:
+                name = body.name.strip()
+                if not name:
+                    raise HTTPException(422, "Digite o nome do robô")
+                c.execute("UPDATE service_accounts SET name=? WHERE id=?", (name, account_id))
+            c.execute(
+                "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,"
+                "prefix,owner_number,bot_number,state,description,source_name,updated) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) "
+                "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
+                "antispam=excluded.antispam,interactions=excluded.interactions,prefix=excluded.prefix,"
+                "owner_number=excluded.owner_number,bot_number=excluded.bot_number,updated=excluded.updated",
+                (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
+                 int(current["antispam"]), int(current["interactions"]), current["prefix"],
+                 current["owner_number"], current["bot_number"], current["state"],
+                 current["description"], current["source_name"], time.time()))
+            audit(c, str(session["admin_id"]), "robot_config", account_id)
+            return {"ok": True, "name": body.name.strip() if body.name else row["name"],
+                    "config": config_of(c, account_id)}
+
+    @ui.get("/{account_id}/groups")
+    def groups(account_id: int):
+        with db() as c:
+            _robot(c, account_id)
+            protected = set(protected_peers(c, account_id))
+            rows = c.execute(
+                "SELECT peer,name,available,kind FROM marketing_groups WHERE account_id=? ORDER BY name",
+                (account_id,)).fetchall()
+            return [{"peer": r["peer"], "name": r["name"], "available": bool(r["available"]),
+                     "kind": r["kind"], "protected": r["peer"] in protected} for r in rows]
+
+    @ui.put("/{account_id}/groups")
+    def save_groups(account_id: int, body: RobotGroups, session=Depends(admin)):
+        with db() as c:
+            row = _robot(c, account_id)
+            known = {r[0] for r in c.execute(
+                "SELECT peer FROM marketing_groups WHERE account_id=?", (account_id,))}
+            chosen = [peer for peer in dict.fromkeys(body.peers) if peer in known]
+            c.execute("UPDATE robot_groups SET protected=0,updated=? WHERE account_id=?",
+                      (time.time(), account_id))
+            for peer in chosen:
+                c.execute(
+                    "INSERT INTO robot_groups(account_id,peer,protected,updated) VALUES(?,?,1,?) "
+                    "ON CONFLICT(account_id,peer) DO UPDATE SET protected=1,updated=excluded.updated",
+                    (account_id, peer, time.time()))
+            audit(c, str(session["admin_id"]), "robot_groups", f"{account_id}:{len(chosen)}")
+            return {"ok": True, "protected": len(chosen), "channel": row["channel"]}
+
+
+    @ui.post("/upload")
+    async def upload(file: UploadFile = File(...), token: str = Form(""),
+                     session=Depends(admin)):
+        """Área master: sobe o arquivo do robô, o sistema identifica canal e
+        funções e monta a configuração. O código enviado NUNCA é executado:
+        só a estrutura e palavras-chave são lidas, com limites rígidos."""
+        raw = await file.read(101 * 1024 * 1024)
+        if len(raw) > 100 * 1024 * 1024:
+            raise HTTPException(422, "Arquivo maior que 100 MB")
+        try:
+            archive = zipfile.ZipFile(io.BytesIO(raw))
+            infos = archive.infolist()
+        except zipfile.BadZipFile:
+            raise HTTPException(422, "Envie o robô em arquivo ZIP")
+        if len(infos) > 5000:
+            raise HTTPException(422, "ZIP com arquivos demais")
+        names = [i.filename for i in infos if not i.is_dir()]
+        text = " ".join(names).lower()
+        scanned = 0
+        bot_name = ""
+        for info in infos:
+            low = info.filename.lower()
+            if scanned > 2 * 1024 * 1024:
+                break
+            if info.file_size > 256 * 1024 or not low.endswith(
+                    (".js", ".json", ".py", ".txt", ".md")):
+                continue
+            if "node_modules/" in low:
+                continue
+            try:
+                chunk = archive.read(info)[:256 * 1024].decode("utf-8", "ignore")
+            except Exception:
+                continue
+            scanned += len(chunk)
+            text += " " + chunk.lower()
+            if low.endswith("package.json") and not bot_name:
+                try:
+                    bot_name = str(json.loads(chunk).get("name") or "")[:60]
+                except Exception:
+                    pass
+        telegram_marks = ("telegraf", "python-telegram-bot", "botfather", "aiogram",
+                          "telegram-bot", "node-telegram")
+        whatsapp_marks = ("baileys", "wppconnect", "whatsapp-web", "venom-bot",
+                          "whatsapp", "@g.us")
+        channel = ("telegram" if sum(m in text for m in telegram_marks)
+                   > sum(m in text for m in whatsapp_marks) else "whatsapp")
+        token = token.strip()
+        if channel == "telegram" and not re.fullmatch(r"\d{5,20}:[A-Za-z0-9_-]{20,150}", token):
+            raise HTTPException(422, "Identifiquei um robô de Telegram. Cole o token do "
+                                     "BotFather no campo abaixo do arquivo e envie de novo.")
+        toggles = {
+            "antilink": any(m in text for m in ("antilink", "anti-link", "anti_link")),
+            "welcome": any(m in text for m in ("boasvindas", "boas-vindas", "welcome", "bem-vindo")),
+            "antispam": any(m in text for m in ("antispam", "anti-spam", "anti_flood", "antiflood")),
+            "interactions": any(m in text for m in ("intera", "figurinha", "sticker", "menu")),
+        }
+        if not any(toggles.values()):
+            toggles = {key: True for key in TOGGLES}
+        source = (file.filename or "robo.zip")[:120]
+        if not bot_name:
+            stem = re.sub(r"\.(zip|rar|7z)$", "", source, flags=re.I)
+            bot_name = re.sub(r"[-_]+", " ", stem).strip().title()[:60] or "Robô novo"
+        found = [label for key, label in (("antilink", "bloquear links"),
+                 ("welcome", "boas-vindas"), ("antispam", "anti-spam"),
+                 ("interactions", "interações")) if toggles[key]]
+        known = ["menu", "regras", "ping", "antilink", "boasvindas", "abrir",
+                 "fechar", "ban", "marcar", "promover", "rebaixar", "link",
+                 "fechargrupo", "abrirgrupo", "todos", "hidetag", "sticker",
+                 "figurinha", "bemvindo", "welcome", "antispam"]
+        commands = [cmd for cmd in known
+                    if re.search(r"(?<![a-z])" + cmd + r"(?![a-z])", text)]
+        if not commands:
+            commands = ["menu", "regras", "ping", "antilink on/off",
+                        "boasvindas on/off", "abrir", "fechar", "ban"]
+            if channel != "telegram":
+                commands.append("marcar")
+        description = ("Identificado do arquivo: " + ", ".join(found) + "."
+                       if found else "Robô de grupos identificado do arquivo.")
+        with db() as c:
+            if c.execute("SELECT count(*) FROM service_accounts").fetchone()[0] >= 20:
+                raise HTTPException(409, "Limite de 20 contas neste servidor")
+            if channel == "telegram":
+                existing = [r[0] for r in c.execute(
+                    "SELECT token FROM service_accounts WHERE channel='telegram' AND token!=''")]
+                primary = c.execute(
+                    "SELECT value FROM settings WHERE key='telegram_token'").fetchone()
+                if primary and primary[0]:
+                    existing.append(primary[0])
+                if any(decrypt(saved) == token for saved in existing):
+                    raise HTTPException(409, "Este bot já está em uso. Crie um bot exclusivo para os grupos.")
+            account_id = c.execute(
+                "INSERT INTO service_accounts(name,channel,purpose,attendance,marketing,token) "
+                "VALUES(?,?,'robots',0,0,?)",
+                (bot_name, channel, encrypt(token) if token else "")).lastrowid
+            c.execute(
+                "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,"
+                "interactions,prefix,description,source_name,commands,updated) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+                (account_id, "custom", int(toggles["antilink"]), int(toggles["welcome"]),
+                 int(toggles["antispam"]), int(toggles["interactions"]),
+                 "/" if channel == "telegram" else "!", description, source,
+                 json.dumps(commands), time.time()))
+            audit(c, str(session["admin_id"]), "robot_upload", account_id)
+            return _public(c, _robot(c, account_id))
+
+    @ui.post("/{account_id}/groups/lookup")
+    def lookup(account_id: int, body: dict, session=Depends(admin)):
+        peer = str(body.get("peer", "")).strip()
+        if not re.fullmatch(r"-\d{5,20}", peer):
+            raise HTTPException(422, "Informe o ID do grupo. Ex.: -1001234567890")
+        with db() as c:
+            row = _robot(c, account_id)
+            if row["channel"] != "telegram":
+                raise HTTPException(409, "No WhatsApp a lista de grupos aparece sozinha depois de conectar")
+            c.execute(
+                "INSERT INTO account_commands(account_id,action,created) VALUES(?,?,?)",
+                (account_id, "group:" + peer, time.time()))
+            audit(c, str(session["admin_id"]), "robot_group_lookup", account_id)
+            return {"ok": True}
+
+    @internal.post("/{account_id}/robot-config")
+    def worker_config(account_id: int, body: dict):
+        """Comandos no grupo (!antilink on/off) salvam aqui e o painel reflete."""
+        with db() as c:
+            _robot(c, account_id)
+            current = config_of(c, account_id)
+            for key in TOGGLES:
+                if key in body:
+                    current[key] = bool(body[key])
+            c.execute(
+                "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,interactions,updated) VALUES(?,?,?,?,?,?,?) "
+                "ON CONFLICT(account_id) DO UPDATE SET antilink=excluded.antilink,welcome=excluded.welcome,"
+                "antispam=excluded.antispam,interactions=excluded.interactions,updated=excluded.updated",
+                (account_id, current["profile"], int(current["antilink"]), int(current["welcome"]),
+                 int(current["antispam"]), int(current["interactions"]), time.time()))
+            return {"ok": True, "config": current}
+
+    app.include_router(ui)
+    app.include_router(internal)
