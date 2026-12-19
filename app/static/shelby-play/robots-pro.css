@@ -102,7 +102,7 @@
 .rb-ctl.gold{color:#241a02;background:linear-gradient(135deg,#f8e3a6,var(--rb-gold) 52%,#c99b3f);border-color:transparent}
 .rb-ctl.danger{color:#ffb4b4;border-color:rgba(255,140,140,.4)}
 .rb-field{display:block;margin-top:14px;font-size:14px;font-weight:800}
-.rb-field input{display:block;width:100%;margin-top:7px;background:rgba(6,18,36,.7);border:1px solid rgba(148,184,228,.3);border-radius:13px;padding:13px 14px;color:#f4f7fc;font-size:15px;font-family:inherit}
+.rb-field input,.rb-field select,.rb-field textarea{display:block;width:100%;margin-top:7px;background:rgba(6,18,36,.7);border:1px solid rgba(148,184,228,.3);border-radius:13px;padding:13px 14px;color:#f4f7fc;font-size:15px;font-family:inherit}
 .rb-field small{display:block;color:var(--rb-muted);font-weight:500;font-size:12.5px;margin-top:5px;line-height:1.5}
 .rb-steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:10px}
 .rb-steps span{background:rgba(10,28,52,.55);border:1px solid var(--rb-line2);border-radius:13px;padding:10px;font-size:12px;color:var(--rb-muted);line-height:1.45;text-align:center}
@@ -232,7 +232,7 @@
  .rb-ds{font-size:12.5px}
  .rb-pick{flex-basis:21px;height:21px}
  .rb-add{padding:14px 8px;font-size:14px;text-align:center}
- .rb-search,.rb-field input{min-width:0;font-size:16px}
+ .rb-search,.rb-field input,.rb-field select,.rb-field textarea{min-width:0;font-size:16px}
  .rb-grp{gap:10px}
  .rb-shield{font-size:10px}
  .rb-row{gap:10px}

@@ -42,7 +42,8 @@
   let data = { catalog: [], robots: [] };
   let selectedId = Number(localStorage.getItem('shelby-robot-id') || 0);
   let activeNav = 'terminal';
-  let open = { bots: true, config: true, upload: false, groups: true, toggles: false, commands: false, terminal: true };
+  let open = { bots: true, config: true, upload: false, groups: true, toggles: false, commands: false, terminal: true, zapgram: true };
+  let zapWaGroups = null; let zapWaAccountId = 0;
   let addMode = false;
   let groups = null; // null = ainda não carregou
   let groupSearch = '';
@@ -276,6 +277,56 @@
     </div>`;
   }
 
+  function zapgramSection() {
+    const r = selected();
+    if (!r || r.config.profile !== 'zapgram') return '';
+    const cfg = (r.config.settings && r.config.settings.zapgram) || {};
+    const tgGroups = groups || [];
+    const waRobots = data.robots.filter((x) => x.channel === 'whatsapp');
+    const waId = Number(cfg.whatsapp_account_id || (waRobots[0] && waRobots[0].id) || 0);
+    if (waId && zapWaAccountId !== waId) { zapWaAccountId = waId; zapWaGroups = null; loadZapWa(waId); }
+    const check = (peer, name, on, cls) => `<button type="button" class="rb-grp" data-rb="${cls}" data-peer="${esc(peer)}" aria-pressed="${on}"><span class="rb-box ${on ? 'ok' : ''}">${ICONS.check}</span><span class="rb-gi"><b>${esc(name)}</b><span>${esc(peer)}</span></span><span class="rb-shield ${on ? '' : 'off'}">${on ? 'DESTINO' : 'FORA'}</span></button>`;
+    const tgDests = cfg.telegram_dests || [];
+    const waDests = cfg.whatsapp_dests || [];
+    const body = `
+      <p class="rb-sub">Um botão só liga tudo: ele pega as mensagens da <b>origem</b> no Telegram e envia pros <b>destinos</b> marcados. Adicione o bot como admin na origem e nos destinos.</p>
+      <label class="rb-field">Grupo/canal de origem (Telegram)
+        <select id="rb-zap-source"><option value="">Escolhe a origem…</option>
+        ${tgGroups.map((g) => `<option value="${esc(g.peer)}" ${String(cfg.source || '') === String(g.peer) ? 'selected' : ''}>${esc(g.name)}</option>`).join('')}
+        ${cfg.source && !tgGroups.some((g) => String(g.peer) === String(cfg.source)) ? `<option value="${esc(cfg.source)}" selected>Origem salva (${esc(cfg.source)})</option>` : ''}
+        </select><small>Não aparece? Adiciona o bot no grupo, manda uma mensagem lá e toca em Atualizar lista em Selecionar grupos. Ou usa Adicionar grupo por ID.</small></label>
+      <div class="rb-field">Destinos no Telegram
+        ${tgGroups.length ? tgGroups.map((g) => check(g.peer, g.name, tgDests.map(String).includes(String(g.peer)), 'zap-tg')).join('') : '<p class="rb-empty">Nenhum grupo do Telegram conhecido ainda.</p>'}</div>
+      <label class="rb-field">Robô de WhatsApp que envia
+        <select id="rb-zap-wa-account"><option value="0">Sem WhatsApp por enquanto</option>
+        ${waRobots.map((x) => `<option value="${x.id}" ${waId === x.id ? 'selected' : ''}>${esc(x.name)}${x.status === 'connected' ? ' · online' : ''}</option>`).join('')}
+        </select><small>Usa o número desse robô, separado do atendimento. Ele precisa estar nos grupos de destino.</small></label>
+      <div class="rb-field">Destinos no WhatsApp
+        ${!waId ? '<p class="rb-empty">Escolhe o robô de WhatsApp acima.</p>' : zapWaGroups === null ? '<p class="rb-empty">Carregando grupos do WhatsApp…</p>' : zapWaGroups.length ? zapWaGroups.map((g) => check(g.peer, g.name, waDests.includes(g.peer), 'zap-wa')).join('') : '<p class="rb-empty">Nenhum grupo encontrado nesse número ainda. Conecta ele e atualiza a lista dele.</p>'}</div>
+      <label class="rb-field">Só encaminhar se tiver (separado por vírgula, vazio = tudo)
+        <input id="rb-zap-keywords" value="${esc((cfg.keywords || []).join(', '))}" placeholder="ex.: promoção, novidade"></label>
+      <label class="rb-field">Nunca encaminhar se tiver
+        <input id="rb-zap-block" value="${esc((cfg.block_keywords || []).join(', '))}" placeholder="ex.: teste, rascunho"></label>
+      <button type="button" class="rb-row" data-rb="zap-links" aria-pressed="${Boolean(cfg.block_links)}"><span><b>Remover links da mensagem</b><span>Tira links antes de encaminhar</span></span><span class="rb-tog ${cfg.block_links ? '' : 'off'}"></span></button>
+      <label class="rb-field">Topo da mensagem<textarea id="rb-zap-header" rows="2" maxlength="500" placeholder="Texto que entra antes">${esc(cfg.header || '')}</textarea></label>
+      <label class="rb-field">Rodapé da mensagem<textarea id="rb-zap-footer" rows="2" maxlength="500" placeholder="Texto que entra depois">${esc(cfg.footer || '')}</textarea></label>
+      <button type="button" class="rb-save" data-rb="save-zapgram">Salvar encaminhamento</button>
+      <p class="rb-hint">Salvou e ligou, já encaminha sozinho. Pausar/Parar fica em Configurar robô.</p>`;
+    return `<div class="rb-mi ${open.zapgram ? 'open' : ''}" id="rb-sec-zapgram">
+      <button type="button" class="rb-mi-h" data-rb="toggle" data-section="zapgram" aria-expanded="${open.zapgram}">
+        <span class="rb-mi-ic">${ICONS.groups}</span>
+        <span class="rb-mi-t"><b>Encaminhamento ZapGram</b><span>Origem, destinos, filtros, topo e rodapé</span></span>
+        <span class="rb-chev">${ICONS.chev}</span></button>
+      ${open.zapgram ? `<div class="rb-mi-b">${body}</div>` : ''}
+    </div>`;
+  }
+
+  async function loadZapWa(id) {
+    try { zapWaGroups = await api('/api/robots/' + id + '/groups'); } catch (e) { zapWaGroups = []; }
+    if (page === 'robots') render();
+  }
+
+
   function togglesSection() {
     const r = selected();
     const body = !r
@@ -347,6 +398,7 @@
       ${item('bots', ICONS.bot, 'Selecionar robô')}
       ${item('config', ICONS.gear, 'Configurar robô')}
       ${item('groups', ICONS.groups, 'Selecionar grupos')}
+      ${r && r.config.profile === 'zapgram' ? item('zapgram', ICONS.groups, 'Encaminhamento') : ''}
       ${item('toggles', ICONS.power, 'Ligar / desligar')}
       ${item('commands', ICONS.list, 'Lista de comandos')}
       <h4>ACOMPANHAR</h4>
@@ -375,7 +427,7 @@
       <div class="rb-layout">${sideMenu()}<div class="rb-main">
         <div class="rb-grid">
           <div>${connectionCard()}${terminalSection()}<section class="rb-menu">${botsSection()}${configSection()}${uploadSection()}</section></div>
-          <div><section class="rb-menu">${groupsSection()}${togglesSection()}${commandsSection()}</section>
+          <div><section class="rb-menu">${zapgramSection()}${groupsSection()}${togglesSection()}${commandsSection()}</section>
           <p class="rb-hint">No celular fica igual ao seu menu: <b>tocou, abre. Tocou de novo, esconde.</b></p></div>
         </div>
       </div></div>
@@ -393,6 +445,17 @@
       });
     }
   }
+
+  document.addEventListener('change', (event) => {
+    if (event.target && event.target.id === 'rb-zap-wa-account') {
+      const r = selected(); if (!r) return;
+      r.config.settings = r.config.settings || {};
+      const cfg = r.config.settings.zapgram = r.config.settings.zapgram || {};
+      cfg.whatsapp_account_id = Number(event.target.value || 0);
+      zapWaAccountId = cfg.whatsapp_account_id; zapWaGroups = null;
+      if (zapWaAccountId) loadZapWa(zapWaAccountId); else render();
+    }
+  });
 
   async function loadGroups() {
     const r = selected();
@@ -490,6 +553,34 @@
           resume: 'Robô retomado. Já volta a proteger os grupos.', stop: 'Robô parado. Sessão preservada.' };
         await act(action);
         toast(labels[action]);
+      } else if (action === 'zap-tg' || action === 'zap-wa' || action === 'zap-links') {
+        const r = selected(); if (!r) return;
+        r.config.settings = r.config.settings || {};
+        const cfg = r.config.settings.zapgram = r.config.settings.zapgram || {};
+        if (action === 'zap-links') cfg.block_links = !cfg.block_links;
+        else {
+          const key = action === 'zap-tg' ? 'telegram_dests' : 'whatsapp_dests';
+          cfg[key] = cfg[key] || [];
+          const peer = button.dataset.peer;
+          cfg[key] = cfg[key].map(String).includes(String(peer)) ? cfg[key].filter((x) => String(x) !== String(peer)) : [...cfg[key], peer];
+        }
+        render();
+      } else if (action === 'save-zapgram') {
+        const r = selected(); if (!r) return;
+        const cfg = (r.config.settings && r.config.settings.zapgram) || {};
+        const result = await api('/api/robots/' + r.id + '/config', 'PUT', { zapgram: {
+          source: $('#rb-zap-source').value,
+          telegram_dests: cfg.telegram_dests || [],
+          whatsapp_account_id: Number($('#rb-zap-wa-account').value || 0),
+          whatsapp_dests: cfg.whatsapp_dests || [],
+          keywords: $('#rb-zap-keywords').value,
+          block_keywords: $('#rb-zap-block').value,
+          block_links: Boolean(cfg.block_links),
+          header: $('#rb-zap-header').value,
+          footer: $('#rb-zap-footer').value,
+        } });
+        r.config = result.config; render();
+        toast('Encaminhamento salvo. Ligou, já encaminha sozinho.');
       } else if (action === 'save-config') {
         const r = selected();
         if (!r) return;
