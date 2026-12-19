@@ -36,10 +36,12 @@ test('Akame responde o menu original com prefixo . (e ! continua valendo)',async
   const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
   try{
     await h.api.robotReceived(h.msg('.menu'));
+    assert.equal(h.sent.length,1);
     assert.match(h.sent.at(-1).text,/Menudono/);
     assert.match(h.sent.at(-1).text,/\.Menudono/);
     assert.doesNotMatch(h.sent.at(-1).text,/Shelby/);
     await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,2); // !menu também responde (não é a resposta anterior)
     assert.match(h.sent.at(-1).text,/\.Menudono/);
     await h.api.robotReceived(h.msg('.menuadm'));
     assert.match(h.sent.at(-1).text,/Antiimg/);
@@ -70,5 +72,31 @@ test('Venom responde o menu original sem travas e comandos originais',async()=>{
       sender:{pushname:'Membro',id:{_serialized:'5562000000002@c.us'}}}));
     assert.ok(h.calls.some(c=>c[0]==='remove'&&c[2]==='5562000000002@c.us'));
     assert.match(h.sent.at(-1).text,/Link Detectado/);
+  }finally{h.cleanup();}
+});
+
+test('Akame antiga/custom e grupo não marcado: .menu responde o menu original',async()=>{
+  // Perfil salvo como custom + prefixo antigo ! + grupo fora da lista:
+  // era exatamente o silêncio do .menu em produção.
+  const h=harness({...base,profile:'custom',name:'Akame',source_name:'AkameV10-Ofc.zip',
+    prefix:'!',groups:['120363999999999999@g.us']});
+  try{
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent.at(-1).text,/Menudono/);
+    assert.doesNotMatch(h.sent.at(-1).text,/Robô de grupos Shelby/);
+    // Comando de admin em grupo não marcado continua sem rodar.
+    await h.api.robotReceived(h.msg('.grupo fechar'));
+    assert.equal(h.calls.length,0);
+  }finally{h.cleanup();}
+});
+
+test('Grupo marcado com ID em outro formato e admins travando: .menu responde',async()=>{
+  const h=harness({...base,profile:'akame',name:'Akame',prefix:'!',
+    groups:['120363000000000001:12@g.us']});
+  try{
+    await h.api.robotReceived(h.msg('.menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent.at(-1).text,/Menudono/);
   }finally{h.cleanup();}
 });

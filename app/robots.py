@@ -56,36 +56,81 @@ TOGGLES = ("antilink", "welcome", "antispam", "interactions")
 PAIR_TTL = 160
 
 
+def normalize_group_peer(peer):
+    """ID de grupo canônico: o WhatsApp às vezes entrega o mesmo grupo com
+    sufixo de aparelho (120363...:12@g.us) ou sem o domínio; sem normalizar,
+    o grupo marcado no painel não casa com o grupo da mensagem e o robô
+    fica mudo (foi o que aconteceu com o .menu)."""
+    value = str(peer or "").strip()
+    if value.endswith("@g.us"):
+        core = value[:-5].split(":")[0]
+        return core + "@g.us" if re.fullmatch(r"\d{5,30}(?:-\d+)?", core) else value
+    if re.fullmatch(r"\d{5,30}(?:-\d+)?", value):
+        return value + "@g.us"
+    return value
+
+
+def infer_profile(profile, name="", source_name="", description="", commands=None):
+    """Robô antigo/upload pode estar salvo como 'custom' mesmo sendo a base
+    Akame/Venom; sem reconhecer, o worker responde o menu genérico e ignora
+    o prefixo original (.menu da Akame não respondia)."""
+    if profile in ("akame", "venom", "telegram"):
+        return profile
+    haystack = " ".join(str(x or "") for x in (name, source_name, description)).lower()
+    cmds = {str(c).lower() for c in (commands or [])}
+    if "akame" in haystack or {"menudono", "menuadm", "antilinkgp"} & cmds:
+        return "akame"
+    if "venom" in haystack or {"linkgrupo", "revogarlink", "stickergif"} & cmds:
+        return "venom"
+    return profile or "custom"
+
+
 def config_of(c, account_id):
     row = c.execute("SELECT * FROM robot_configs WHERE account_id=?", (account_id,)).fetchone()
+    account = c.execute("SELECT name FROM service_accounts WHERE id=?", (account_id,)).fetchone()
+    account_name = account[0] if account else ""
     if not row:
-        return {"profile": "akame", "prefix": ".", "owner_number": "", "bot_number": "",
-                "state": "running", "description": "", "source_name": "", "settings": {},
-                "commands": PROFILES["akame"]["commands"],
+        profile = infer_profile("", account_name)
+        if profile not in PROFILES:
+            profile = "akame"
+        return {"profile": profile, "prefix": PROFILES[profile]["prefix"],
+                "owner_number": "", "bot_number": "",
+                "state": "running", "description": PROFILES[profile]["description"],
+                "source_name": "", "settings": {},
+                "commands": PROFILES[profile]["commands"],
                 **{key: True for key in TOGGLES}}
     data = dict(row)
-    prefix = data.get("prefix") or PROFILES.get(data["profile"], {}).get("prefix", "!")
-    if data["profile"] == "akame" and prefix == "!":
+    try:
+        stored_commands = json.loads(data["commands"]) if data.get("commands") else []
+    except Exception:
+        stored_commands = []
+    profile = infer_profile(data.get("profile"), account_name,
+                            data.get("source_name"), data.get("description"),
+                            stored_commands)
+    prefix = data.get("prefix") or PROFILES.get(profile, {}).get("prefix", "!")
+    if profile == "akame" and prefix == "!":
         prefix = "."  # prefixo original da Akame (settings.json); "!" era o padrão antigo do painel
     try:
         settings = json.loads(data.get("settings") or "{}")
     except Exception:
         settings = {}
-    return {"profile": data["profile"],
+    commands = stored_commands
+    if profile in PROFILES and (data.get("profile") != profile or not commands):
+        commands = PROFILES[profile]["commands"]
+    return {"profile": profile,
             "prefix": prefix,
             "owner_number": data.get("owner_number") or "",
             "bot_number": data.get("bot_number") or "",
             "state": data.get("state") or "running",
-            "description": data.get("description") or "",
+            "description": data.get("description") or PROFILES.get(profile, {}).get("description", ""),
             "source_name": data.get("source_name") or "", "settings": settings,
-            "commands": (json.loads(data["commands"]) if data.get("commands")
-                         else PROFILES.get(data["profile"], {}).get("commands", [])),
+            "commands": commands,
             **{key: bool(data[key]) for key in TOGGLES}}
 
 
 def protected_peers(c, account_id):
-    return [r[0] for r in c.execute(
-        "SELECT peer FROM robot_groups WHERE account_id=? AND protected=1", (account_id,))]
+    return list(dict.fromkeys(normalize_group_peer(r[0]) for r in c.execute(
+        "SELECT peer FROM robot_groups WHERE account_id=? AND protected=1", (account_id,))))
 
 
 def worker_robot(c, account_id):
@@ -322,20 +367,23 @@ def register(app, admin, worker):
     def groups(account_id: int):
         with db() as c:
             _robot(c, account_id)
-            protected = set(protected_peers(c, account_id))
+            protected = {normalize_group_peer(peer) for peer in protected_peers(c, account_id)}
             rows = c.execute(
                 "SELECT peer,name,available,kind FROM marketing_groups WHERE account_id=? ORDER BY name",
                 (account_id,)).fetchall()
             return [{"peer": r["peer"], "name": r["name"], "available": bool(r["available"]),
-                     "kind": r["kind"], "protected": r["peer"] in protected} for r in rows]
+                     "kind": r["kind"],
+                     "protected": normalize_group_peer(r["peer"]) in protected} for r in rows]
 
     @ui.put("/{account_id}/groups")
     def save_groups(account_id: int, body: RobotGroups, session=Depends(admin)):
         with db() as c:
             row = _robot(c, account_id)
-            known = {r[0] for r in c.execute(
+            known = {normalize_group_peer(r[0]): r[0] for r in c.execute(
                 "SELECT peer FROM marketing_groups WHERE account_id=?", (account_id,))}
-            chosen = [peer for peer in dict.fromkeys(body.peers) if peer in known]
+            chosen = [known[normalize_group_peer(peer)]
+                      for peer in dict.fromkeys(body.peers)
+                      if normalize_group_peer(peer) in known]
             c.execute("UPDATE robot_groups SET protected=0,updated=? WHERE account_id=?",
                       (time.time(), account_id))
             for peer in chosen:
@@ -425,6 +473,10 @@ def register(app, admin, worker):
                 commands.append("marcar")
         description = ("Identificado do arquivo: " + ", ".join(found) + "."
                        if found else "Robô de grupos identificado do arquivo.")
+        known_profile = infer_profile("custom", bot_name, source, description, commands)
+        if known_profile in ("akame", "venom"):
+            description = PROFILES[known_profile]["description"]
+            commands = PROFILES[known_profile]["commands"]
         with db() as c:
             if c.execute("SELECT count(*) FROM service_accounts").fetchone()[0] >= 20:
                 raise HTTPException(409, "Limite de 20 contas neste servidor")
@@ -445,9 +497,10 @@ def register(app, admin, worker):
                 "INSERT INTO robot_configs(account_id,profile,antilink,welcome,antispam,"
                 "interactions,prefix,description,source_name,commands,updated) "
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
-                (account_id, "custom", int(toggles["antilink"]), int(toggles["welcome"]),
+                (account_id, known_profile, int(toggles["antilink"]), int(toggles["welcome"]),
                  int(toggles["antispam"]), int(toggles["interactions"]),
-                 "/" if channel == "telegram" else "!", description, source,
+                 "/" if channel == "telegram" else PROFILES.get(known_profile, {}).get("prefix", "!"),
+                 description, source,
                  json.dumps(commands), time.time()))
             audit(c, str(session["admin_id"]), "robot_upload", account_id)
             return _public(c, _robot(c, account_id))

@@ -290,3 +290,32 @@ def test_robot_connect_status_clear_pending_and_hung_restart():
         listed = client.get('/api/robots').json()['robots'][0]
         assert listed['pending']['action'] == 'connect'
         assert 'QR Code' in listed['detail']
+
+
+def test_robot_legacy_custom_akame_profile_prefix_and_group_peer():
+    """Regressão do .menu mudo: robô antigo salvo como custom/prefixo ! e
+    grupo marcado com ID em outro formato têm que virar Akame/./grupo certo."""
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        with db() as c:
+            c.execute("UPDATE robot_configs SET profile='custom',prefix='!',"
+                      "source_name='AkameV10-Ofc.zip',commands='[]' WHERE account_id=?", (rid,))
+            c.execute("INSERT INTO marketing_groups(account_id,peer,name,available,updated) "
+                      "VALUES(?,?,?,?,?)", (rid, '120363000000000001@g.us', 'Grupo', 1, time.time()))
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['config']['profile'] == 'akame'
+        assert listed['config']['prefix'] == '.'
+        assert 'Menudono' in listed['config']['commands']
+        # Salvar grupo com sufixo de aparelho casa com o grupo conhecido.
+        saved = client.put(f'/api/robots/{rid}/groups', headers=h,
+                           json={'peers': ['120363000000000001:12@g.us']}).json()
+        assert saved['protected'] == 1
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['profile'] == 'akame'
+        assert config['robot']['prefix'] == '.'
+        assert config['robot']['groups'] == ['120363000000000001@g.us']
+        groups = client.get(f'/api/robots/{rid}/groups').json()
+        assert groups[0]['protected'] is True

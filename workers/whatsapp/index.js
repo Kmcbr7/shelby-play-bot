@@ -8,7 +8,7 @@ const auth={Authorization:'Bearer '+process.env.WORKER_TOKEN};
 const CONNECTION_ID=Number(process.env.CONNECTION_ID||0);
 let attendance=true,marketing=false,lastGroupSync=0;
 // Robô de grupos: finalidade própria, não atende e não faz Marketing.
-let robot=null;const robotFlood=new Map(),robotWarned=new Map();
+let robot=null,lastRobotConfigAt=0;const robotFlood=new Map(),robotWarned=new Map();
 let client,status='starting',qr='',polling=false,qr_created=0,identity='',detail='',enabled=true,busy=false,lastCode='',epoch=0;
 // v2.5.6: modo de vínculo — 'idle' (nada exibido até o admin escolher), 'qr' ou 'code' (pareamento pelo número).
 let mode='idle',qrStarted=0,pair_code='',pair_created=0,pair_phone='';
@@ -42,23 +42,60 @@ function messageText(message){const media=MEDIA_TYPES[message.type]||(message.is
 // para o worker. Sem travas/exploits, sem menu +18, sem consultas pessoais.
 const {AKAME_MENUS,VENOM_MENU}=require('./robot-originals');
 const LINK_RE=/(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/|bit\.ly\/|tinyurl\.com\/)/i;
-function robotGroup(peer){return Boolean(robot&&Array.isArray(robot.groups)&&robot.groups.includes(peer));}
+function normalizeGroupPeer(peer){
+  const value=String(peer||'').trim();
+  if(value.endsWith('@g.us')){const core=value.slice(0,-5).split(':')[0];return /^\d{5,30}(-\d+)?$/.test(core)?core+'@g.us':value;}
+  return /^\d{5,30}(-\d+)?$/.test(value)?value+'@g.us':value;
+}
+function robotGroup(peer){
+  if(!robot||!Array.isArray(robot.groups))return false;
+  const wanted=normalizeGroupPeer(peer);
+  return robot.groups.some(group=>normalizeGroupPeer(group)===wanted);
+}
+async function refreshRobotConfig(force=false){
+  if(!CONNECTION_ID||(!force&&Date.now()-lastRobotConfigAt<3000))return robot;
+  lastRobotConfigAt=Date.now();
+  try{
+    const config=await backend('/internal/channels/whatsapp');
+    if(config&&'enabled' in config)enabled=config.enabled;
+    if(config&&'attendance' in config)attendance=config.attendance!==false;
+    if(config&&'marketing' in config)marketing=Boolean(config.marketing);
+    if(config&&'purpose' in config)robot=config.purpose==='robots'?(config.robot||{groups:[]}):null;
+  }catch{}
+  return robot;
+}
 async function robotSay(peer,text,mentions){try{if(mentions&&mentions.length&&client.sendText)await client.sendText(peer,text,{mentionedList:mentions});else await client.sendText(peer,text);}catch{try{await client.sendText(peer,text);}catch{}}}
 async function robotDelete(peer,messageId){
   try{await client.deleteMessage(peer,messageId);return true;}catch{}
   try{return await client.page.evaluate(async(chatId,msgId)=>{try{await window.WPP.chat.deleteMessage(chatId,msgId,true);return true;}catch{return false;}},peer,messageId);}catch{return false;}
 }
-async function robotMembers(peer){try{return await client.getGroupMembers(peer)||[];}catch{return [];}}
+async function robotMembers(peer){try{return await withTimeout(client.getGroupMembers(peer),4000,'membros')||[];}catch{return [];}}
 function memberId(m){return typeof m==='string'?m:m.id?._serialized||m.id||'';}
 async function robotAdmins(peer){return (await robotMembers(peer)).filter(m=>m.isAdmin||m.isSuperAdmin).map(memberId).filter(Boolean);}
 async function robotSave(patch){
   if(patch.settings)robot.settings={...(robot.settings||{}),...patch.settings};
   try{const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);if(r.config)robot={...robot,...r.config,groups:robot.groups};}catch{}
 }
-function robotProfile(){return (robot&&robot.profile)||'custom';}
-function robotPrefix(){return (robot&&robot.prefix)||(robotProfile()==='akame'?'.':'!');}
+function robotProfile(){
+  const saved=robot&&robot.profile;
+  if(['akame','venom','telegram'].includes(saved))return saved;
+  // Robô antigo/upload salvo como custom: reconhece a base pelo nome/arquivo,
+  // senão o menu original e o prefixo dela nunca são usados.
+  const haystack=[robot&&robot.name,robot&&robot.source_name,robot&&robot.description].join(' ').toLowerCase();
+  const cmds=new Set((robot&&robot.commands||[]).map(c=>String(c).toLowerCase()));
+  if(haystack.includes('akame')||cmds.has('menudono')||cmds.has('menuadm'))return 'akame';
+  if(haystack.includes('venom')||cmds.has('linkgrupo')||cmds.has('revogarlink'))return 'venom';
+  return saved||'custom';
+}
+function robotPrefix(){
+  const saved=robot&&robot.prefix;
+  if(robotProfile()==='akame'&&(!saved||saved==='!'))return '.';
+  return saved||(robotProfile()==='akame'?'.':'!');
+}
 function robotPrefixes(){
-  const original=robotProfile()==='akame'?['.']:robotProfile()==='venom'?['!','#']:[];
+  // Prefixo configurado + originais da base: Akame responde .menu e !menu,
+  // Venom responde !menu e #menu, mesmo se o painel salvou outro sinal.
+  const original=robotProfile()==='akame'?['.','!']:robotProfile()==='venom'?['!','#']:['.','!'];
   return [...new Set([robotPrefix(),...original])].sort((a,b)=>b.length-a.length);
 }
 function normCmd(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');}
@@ -136,14 +173,11 @@ const AKAME_ANTI={antiimg:'image',antivideo:'video',antiaudio:'audio',antisticke
 async function robotCommand(message,peer,sender,parsed){
   const {cmd,arg,text}=parsed,prefix=robotPrefix(),profile=robotProfile();
   const owner=isRobotOwner(sender);
-  const admins=await robotAdmins(peer);
-  const isAdmin=owner||admins.includes(sender);
   const settings=robot.settings||{};
-  const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
-  const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
   // Venom privado: só o dono usa comandos.
   if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico')return true;
-  // ----- Menus originais -----
+  // ----- Menus originais (antes de consultar admins: menu não pode travar
+  // esperando a lista de membros do WhatsApp) -----
   if(profile==='akame'){
     const menus={menu:'menu',menudono:'menudono',menuadm:'menuadm',menuvip:'menuvip',
       efeitosimg:'efeitosimg',logos:'logos',brincadeiras:'brincadeiras',alteradores:'alteradores'};
@@ -154,6 +188,10 @@ async function robotCommand(message,peer,sender,parsed){
     if(cmd==='menu'){await robotSay(peer,'🤖 *'+(robot.name||'Robô de grupos')+'*\n\n'+prefix+'menu — este menu\n'+prefix+'ping — testar o robô\n'+prefix+'ban — remover (responda a mensagem)\n'+prefix+'marcar — marcar todos');return true;}
   }
   if(cmd==='ping'){await robotSay(peer,profile==='akame'?'🏓 Pong!':'🏓 Pong! Robô online.');return true;}
+  const admins=await robotAdmins(peer);
+  const isAdmin=owner||admins.includes(sender);
+  const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
+  const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
   if(cmd==='calcular'){
     if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
     const result=safeCalc(text);
@@ -366,12 +404,27 @@ async function robotCommand(message,peer,sender,parsed){
   return false;
 }
 async function robotReceived(message){
-  const peer=message.from;
-  if(!robotGroup(peer)||message.fromMe)return;
-  if(robot.state&&robot.state!=='running')return;
+  const peer=normalizeGroupPeer(message.from);
+  if(message.fromMe)return;
   const sender=message.author||message.sender?.id?._serialized||'';
   const {text}=messageText(message);
   const clean=(text||'').trim();
+  // Comando chegou mas a config local pode estar velha (grupo marcado agora,
+  // perfil/prefixo trocado, deploy recém-feito): recarrega antes de descartar.
+  let parsed=robot?parseRobotCommand(clean):null;
+  if(!robot||(parsed&&!robotGroup(peer))){
+    await refreshRobotConfig(true);
+    parsed=robot?parseRobotCommand(clean):null;
+  }
+  if(!robot||(robot.state&&robot.state!=='running'))return;
+  if(!robotGroup(peer)){
+    // Grupo não marcado: proteção e comandos de admin não rodam, mas o menu
+    // original responde (como nas bases) pra nunca parecer que o robô morreu;
+    // é só marcar o grupo no painel pra ele proteger.
+    if(parsed&&['menu','menudono','menuadm','menuvip','efeitosimg','logos','brincadeiras','alteradores','ping'].includes(parsed.cmd))
+      await robotCommand(message,peer,sender,parsed);
+    return;
+  }
   const settings=robot.settings||{};
   const owner=isRobotOwner(sender);
   // Mutados (Akame .mute): apaga a mensagem.
@@ -391,7 +444,6 @@ async function robotReceived(message){
       return;
     }
   }
-  const parsed=parseRobotCommand(clean);
   if(parsed&&await robotCommand(message,peer,sender,parsed))return;
   const admins=await robotAdmins(peer);
   const exempt=owner||admins.includes(sender);
@@ -437,7 +489,7 @@ async function robotParticipants(event){
   }catch{}
 }
 
-async function received(message){if(!enabled||message.fromMe)return;if(robot){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us'))await robotReceived(message);return;}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
+async function received(message){if(!enabled||message.fromMe)return;if(robot||CONNECTION_ID){if(message.isGroupMsg||String(message.from||'').endsWith('@g.us')){await robotReceived(message);return;}if(robot)return;}if(message.isGroupMsg||ignoredChat(message.from))return;try{let phone=null;try{phone=await phoneOf(message.from);}catch{console.warn('Telefone indisponível; mantendo identificação pelo ID do WhatsApp.');}const list=message.listResponse;let action=message.selectedRowId||list?.singleSelectReply?.selectedRowId||list?.single_select_reply?.selected_row_id||'';if(!action&&message.type==='list_response'){try{action=await client.page.evaluate(async id=>{const m=await window.WPP.chat.getMessageById(id);return m?.listResponse?.singleSelectReply?.selectedRowId||m?.listResponse?.single_select_reply?.selected_row_id||m?.selectedRowId||'';},message.id);}catch{console.warn('Não foi possível interpretar resposta de lista.');}}let attachment='';if(message.isMedia&&['image','document'].includes(message.type)&&(await backend('/internal/media-allowed/whatsapp?peer='+encodeURIComponent(message.from))).allowed){try{if((message.size||0)>5*1024*1024)throw Error('Grande');const bytes=await client.decryptFile(message);if(!bytes||bytes.length>5*1024*1024)throw Error('Grande');const form=new FormData();form.append('file',new Blob([bytes]),'proof');const r=await fetch(BASE+'/internal/proof',{method:'POST',headers:auth,body:form,signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('Upload');attachment=(await r.json()).filename;}catch{await client.sendText(message.from,'Envie o comprovante como imagem ou PDF de até 5 MB.');}}
 const event={channel:'whatsapp',peer:message.from,event_id:typeof message.id==='string'?message.id:message.id?._serialized,name:message.sender?.pushname||message.notifyName||'Cliente',...messageText(message),action,verified_phone:phone,attachment};if(!event.event_id)return;const name=require('node:crypto').createHash('sha256').update(event.event_id).digest('hex')+'.json';fs.writeFileSync(path.join(pendingDir,name),JSON.stringify(event),{mode:0o600});await drainEvents();}catch{console.warn('Falha ao receber mensagem; consulte o estado do worker.');}}
 
 async function send(row){const p={...row.payload};if(p.media==='welcome')return false;const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');if(p.options?.length){try{await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});return;}catch{console.warn('ListMenu indisponível; usando menu numerado.');}await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');}else await client.sendText(row.peer,p.text);}
@@ -566,7 +618,7 @@ async function inspect(){
 async function control(){
   if(busy)return;busy=true;
   try{
-    const config=await backend('/internal/channels/whatsapp');enabled=config.enabled;attendance=config.attendance!==false;marketing=Boolean(config.marketing);robot=config.purpose==='robots'?(config.robot||{groups:[]}):null;
+    await refreshRobotConfig(true);
     const commands=await backend('/internal/commands/whatsapp');
     for(const cmd of commands){
       let success=true,message='';
