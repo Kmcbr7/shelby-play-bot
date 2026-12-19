@@ -39,7 +39,7 @@ test('Akame responde o menu original com prefixo . (e ! continua valendo)',async
   try{
     await h.api.robotReceived(h.msg('.menu'));
     const firstParts=h.sent.length;
-    assert.ok(firstParts>=1);
+    assert.equal(firstParts,1,'menu original em um balão só');
     assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
     assert.match(h.sent.map(x=>x.text).join('\n'),/\.Menudono/);
     assert.doesNotMatch(h.sent.map(x=>x.text).join('\n'),/Shelby/);
@@ -117,10 +117,10 @@ test('Comando duplicado (evento + escuta dupla) responde uma vez só',async()=>{
     const partsOnce=h.sent.length;
     await h.api.robotReceived(m);
     assert.equal(h.sent.length,partsOnce);
-    // menu longo vai em partes, nenhuma acima do limite seguro
-    assert.ok(h.sent.every(x=>x.text.length<=1100));
-    assert.ok(h.sent.every(x=>Buffer.byteLength(x.text,'utf8')<=2400));
-    assert.ok(h.sent.length>1);
+    // menu longo vai em um balão só, dentro do limite seguro
+    assert.equal(h.sent.length,1);
+    assert.ok(h.sent[0].text.length<=20000);
+    assert.ok(Buffer.byteLength(h.sent[0].text,'utf8')<=40000);
   }finally{h.cleanup();}
 });
 
@@ -147,7 +147,7 @@ test('Varredura de não lidas responde comando cujo evento não chegou',async()=
   }finally{h.cleanup();}
 });
 
-test('WhatsApp recusa parte grande: menu original vai em partes menores',async()=>{
+test('WhatsApp recusa balão único: reserva em partes menores entrega o menu',async()=>{
   const h=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
   try{
     // Reproduz a produção: robô online/admin, comando recebido, mas o
@@ -205,7 +205,7 @@ test('Erro getMeLidUserOrThrow (WA Web novo x WA-JS antigo): shim e .menu entreg
       h.sent.push({peer,text,opts});
     };
     await h.api.robotReceived(h.msg('.menu'));
-    assert.ok(h.sent.length>=5,'menu original entregue em partes: '+h.sent.length);
+    assert.equal(h.sent.length,1,'menu original entregue em um balão só');
     assert.match(h.sent.map(x=>x.text).join('\n'),/Menudono/);
     assert.equal(typeof prefs.getMeLidUserOrThrow,'function');
     assert.ok(attempts>=h.sent.length);

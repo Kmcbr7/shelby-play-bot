@@ -147,9 +147,10 @@ async function refreshRobotConfig(force=false){
   }catch(e){console.warn('Robô: falha ao recarregar configuração ('+(e&&e.message||e)+'); mantendo a última conhecida.');}
   return robot;
 }
-// Menu original da Akame é denso em Unicode: parte de 3.200 caracteres
-// passa de 6 KB e o WhatsApp Web recusa (mensagem curta ia, menu não).
-// Partes pequenas por caracteres E bytes, sem quebrar caractere composto.
+// Menu original vai em UM balão só, como na base original (Baileys):
+// o maior menu (Akame .menu) tem ~7,7 mil caracteres / ~13,8 KB, bem
+// abaixo do limite seguro abaixo. O fatiamento em partes pequenas fica
+// só como reserva, se o WhatsApp recusar o envio inteiro.
 let robotLastSendOk=true;
 function robotChunkCut(rest,limit,byteLimit){
   let cut=Math.min(limit,rest.length);
@@ -271,10 +272,28 @@ async function robotSendChunk(peer,chunk,opts,depth=0){
   }
 }
 async function robotSay(peer,text,mentions){
-  const chunks=robotChunks(text);let ok=true;
+  const body=String(text||'');
+  const opts=mentions&&mentions.length?{mentionedList:mentions}:undefined;
+  // Balão único primeiro (limite seguro: 20 mil caracteres / 40 KB).
+  if(body.length<=20000&&Buffer.byteLength(body,'utf8')<=40000){
+    try{
+      await robotSendOnce(peer,body,opts);
+      robotLastSendOk=true;
+      return true;
+    }catch(e){
+      // Erro de compatibilidade LID não se resolve fatiando.
+      if(isWppLidCompatError(e)){
+        console.warn('Robô: falha ao enviar resposta no grupo: '+robotSendError(e));
+        robotLog('error','Falha ao enviar a resposta no grupo: '+robotSendError(e));
+        robotLastSendOk=false;
+        return false;
+      }
+      console.warn('Robô: envio em balão único recusado ('+robotSendError(e)+'); usando partes menores como reserva.');
+    }
+  }
+  const chunks=robotChunks(body);let ok=true;
   for(let i=0;i<chunks.length;i++){
-    const opts=i===0&&mentions&&mentions.length?{mentionedList:mentions}:undefined;
-    if(!await robotSendChunk(peer,chunks[i],opts))ok=false;
+    if(!await robotSendChunk(peer,chunks[i],i===0?opts:undefined))ok=false;
     if(i<chunks.length-1)await sleep(250);
   }
   robotLastSendOk=ok;
