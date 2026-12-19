@@ -549,3 +549,57 @@ test('Sakura antiga/custom: .menu responde o menu original dela',async()=>{
     assert.doesNotMatch(h.sent[0].text,/Menuvip|Robô de grupos Shelby/);
   }finally{h.cleanup();}
 });
+
+test('Aleatory responde menus originais com prefixo ! em balão único',async()=>{
+  const h=harness({...base,profile:'aleatory',name:'Aleatory Bot',prefix:'!',owner_name:'Dono Teste'});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Aleatory Bot/);
+    assert.match(h.sent[0].text,/!menuadm/);
+    assert.doesNotMatch(h.sent[0].text,/transmitir|gerarcpf|cassino|Shelby/i);
+    await h.api.robotReceived(h.msg('!menuadm'));
+    assert.match(h.sent.at(-1).text,/!antilink/);
+    await h.api.robotReceived(h.msg('!menudono'));
+    assert.match(h.sent.at(-1).text,/!antipv/);
+    assert.doesNotMatch(h.sent.at(-1).text,/transmitir|bcgp/);
+    await h.api.robotReceived(h.msg('!antilink 1'));
+    assert.match(h.sent.at(-1).text,/ativado/);
+    await h.api.robotReceived(h.msg('!grupo f'));
+    assert.match(h.sent.at(-1).text,/fechado/);
+    await h.api.robotReceived(h.msg('!bateria'));
+    assert.match(h.sent.at(-1).text,/online/);
+    await h.api.robotReceived(h.msg('!playstore teste'));
+    assert.match(h.sent.at(-1).text,/serviço externo/);
+  }finally{h.cleanup();}
+});
+
+test('Takeshi responde menus originais com prefixo / em balão único',async()=>{
+  const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'/',owner_name:'Dono Teste'});
+  try{
+    await h.api.robotReceived(h.msg('/menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Takeshi Bot/);
+    assert.match(h.sent[0].text,/\/menuadmin/);
+    assert.doesNotMatch(h.sent[0].text,/\/exec|\/cep|setspiderapitoken|Shelby/i);
+    await h.api.robotReceived(h.msg('/menuadmin'));
+    assert.match(h.sent.at(-1).text,/\/antilink/);
+    await h.api.robotReceived(h.msg('/antilink 1'));
+    assert.match(h.sent.at(-1).text,/ativado/);
+    await h.api.robotReceived(h.msg('/fechar'));
+    assert.match(h.sent.at(-1).text,/fechado/);
+    await h.api.robotReceived(h.msg('/abrir'));
+    assert.match(h.sent.at(-1).text,/aberto/);
+    await h.api.robotReceived(h.msg('/dado'));
+    assert.match(h.sent.at(-1).text,/Saiu/);
+    await h.api.robotReceived(h.msg('/gemini teste'));
+    assert.match(h.sent.at(-1).text,/serviço externo/);
+  }finally{h.cleanup();}
+});
+
+test('Aleatory/Takeshi antigos/custom respondem o menu original',async()=>{
+  const a=harness({...base,profile:'custom',name:'Aleatory Bot',source_name:'aleatory.zip',prefix:'!'});
+  try{await a.api.robotReceived(a.msg('!menu'));assert.match(a.sent[0].text,/Aleatory Bot/);}finally{a.cleanup();}
+  const t=harness({...base,profile:'custom',name:'Takeshi Bot',source_name:'takeshi-bot.zip',prefix:'!'});
+  try{await t.api.robotReceived(t.msg('/menu'));assert.match(t.sent[0].text,/Takeshi Bot/);}finally{t.cleanup();}
+});

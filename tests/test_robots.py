@@ -532,3 +532,36 @@ def test_robot_switch_profile_keeps_whatsapp_session_and_groups():
             'profile': 'zapgram', 'token': '123456789:AAEexemploDeTokenParaTeste1234567890'}).json()
         assert client.post(f"/api/robots/{zap['id']}/switch", headers=h,
                            json={'profile': 'sakura'}).status_code == 409
+
+
+def test_aleatory_takeshi_catalog_create_and_upload_recognition():
+    import io
+    import zipfile
+    with TestClient(app) as client:
+        h = admin(client)
+        catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
+        assert [c['profile'] for c in client.get('/api/robots').json()['catalog']] == [
+            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'aleatory', 'takeshi', 'zapgram']
+        ale = catalog['aleatory']
+        assert ale['name'] == 'Aleatory Bot' and ale['channel'] == 'whatsapp'
+        assert ale['prefix'] == '!'  # prefixo original (dono/settings.json)
+        assert 'efeitosimg' in ale['commands'] and 'infocontador' in ale['commands']
+        assert 'transmitir' not in ale['commands'] and 'gerarcpf' not in ale['commands']
+        assert 'cassino' not in ale['commands']
+        tak = catalog['takeshi']
+        assert tak['name'] == 'Takeshi Bot' and tak['channel'] == 'whatsapp'
+        assert tak['prefix'] == '/'  # prefixo original (src/config.js)
+        assert 'menuadmin' in tak['commands'] and 'antilottiesticker' in tak['commands']
+        assert 'exec' not in tak['commands'] and 'cep' not in tak['commands']
+        created = client.post('/api/robots', headers=h, json={'profile': 'takeshi'}).json()
+        assert created['name'] == 'Takeshi Bot'
+        assert created['config']['profile'] == 'takeshi' and created['config']['prefix'] == '/'
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as z:
+            z.writestr('aleatory/menus/menu.js', '// efeitosimg menupremium infocontador antilink')
+        uploaded = client.post('/api/robots/upload', headers=h,
+                               files={'file': ('aleatory.zip', buffer.getvalue(),
+                                               'application/zip')}).json()
+        assert uploaded['name'] == 'Aleatory Bot'
+        assert uploaded['config']['profile'] == 'aleatory'
+        assert uploaded['config']['prefix'] == '!'

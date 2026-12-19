@@ -10,8 +10,8 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 
 const MAX_BYTES=16*1024*1024;
-const AUDIO_CMDS=new Set(['play','play2','play3','play4','playmp3','ytaudio']);
-const VIDEO_CMDS=new Set(['playmp4','ytvideo','tiktok','tiktokvd']);
+const AUDIO_CMDS=new Set(['play','play2','play3','play4','playmp3','ytaudio','playaudio','ytmp3','tiktokaudio']);
+const VIDEO_CMDS=new Set(['playmp4','ytvideo','tiktok','tiktokvd','playvideo','ytmp4']);
 const DOWNLOAD_CMDS=new Set([...AUDIO_CMDS,...VIDEO_CMDS,'tomp3']);
 const YT_HOSTS=new Set(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be']);
 const TT_HOSTS=new Set(['tiktok.com','www.tiktok.com','vm.tiktok.com','vt.tiktok.com','m.tiktok.com']);
@@ -31,7 +31,7 @@ function planDownload(cmd,text){
   const clean=String(text||'').trim();
   const url=firstUrl(clean);
   const kind=AUDIO_CMDS.has(cmd)||cmd==='tomp3'?'audio':'video';
-  if(cmd==='tiktok'||cmd==='tiktokvd'){
+  if(cmd==='tiktok'||cmd==='tiktokvd'||cmd==='tiktokaudio'){
     if(!url)return {error:'usage',kind};
     if(!TT_HOSTS.has(hostOf(url)))return {error:'host',kind};
     return {cmd,kind,source:url,search:false};
