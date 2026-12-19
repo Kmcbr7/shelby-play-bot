@@ -135,7 +135,7 @@
     return `<section class="rb-card">
       <div class="rb-kicker">Primeiro · conexão em cima</div>
       <h3>Conectar o número do robô</h3>
-      <p class="rb-sub"><b>${esc(r.name)}</b> · ${r.channel === 'telegram' ? 'Telegram' : 'WhatsApp'} &nbsp;<span class="rb-status ${connected ? 'ok' : (r.status === 'error' || r.status === 'offline') ? 'err' : 'warn'}"><i></i>${esc(STATUS[r.status] || r.status)}</span></p>
+      <p class="rb-sub"><b>${esc(r.name)}</b> · ${r.channel === 'telegram' ? 'Telegram' : 'WhatsApp'} · menu no grupo: <b>${esc(r.config.prefix || (r.config.profile === 'akame' ? '.' : '!'))}menu</b> &nbsp;<span class="rb-status ${connected ? 'ok' : (r.status === 'error' || r.status === 'offline') ? 'err' : 'warn'}"><i></i>${esc(STATUS[r.status] || r.status)}</span></p>
       ${buttons}
       <div id="rb-stage">${stage}</div>
       <div class="rb-note">${ICONS.shield}<div><b>Número só do robô de grupos.</b> Não mistura com o atendimento. Conectou, ele já liga sozinho.</div></div>
