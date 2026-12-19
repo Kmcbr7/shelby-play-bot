@@ -265,3 +265,16 @@
  .rb-side-item{min-height:58px;padding:7px 2px}
  .rb-grid{gap:12px}
 }
+
+/* v13 — opções não herdam a barra lateral do painel.
+   O menu de opções era um <aside> e herdava a regra global da sidebar
+   (height:100vh e, no celular, translateX(-100%)): as opções sumiam
+   deslocadas e sobrava um buraco de uma tela inteira antes da conexão.
+   Agora é <div> e as regras abaixo travam altura/deslocamento. */
+.rb-side{height:auto;max-height:none;transform:none;transition:none;z-index:auto}
+.rb-wrap{scroll-margin-top:96px}
+@media(max-width:820px){
+ main:has(.rb-wrap){padding-top:8px}
+ .rb-side{position:static;width:100%;height:auto;transform:none}
+ .rb-layout{margin-top:10px}
+}

@@ -340,7 +340,7 @@
   function sideMenu() {
     const r = selected();
     const item = (key, icon, label, tag = '') => `<button type="button" class="rb-side-item ${activeNav === key ? 'on' : ''}" data-rb="nav" data-target="${key}" aria-current="${activeNav === key}"><span class="rb-side-ic">${icon}</span><span class="rb-side-lbl">${label}</span>${tag}</button>`;
-    return `<aside class="rb-side" aria-label="Opções dos robôs de grupos">
+    return `<div class="rb-side" aria-label="Opções dos robôs de grupos">
       <div class="rb-side-logo"><span>S</span><div><b>SHELBY</b><small>SYSTEMS · ÁREA MASTER</small></div></div>
       <h4>ROBÔS DE GRUPOS</h4>
       ${item('connection', ICONS.qr, 'Conexão', r && r.status === 'connected' ? '<span class="rb-side-tag">ONLINE</span>' : '')}
@@ -353,7 +353,7 @@
       ${item('terminal', ICONS.terminal, 'Terminal do robô')}
       ${item('upload', ICONS.upload, 'Subir arquivo')}
       <div class="rb-side-foot"><b>Só você vê esta área.</b><br>Cliente não tem acesso ao terminal nem às configurações.</div>
-    </aside>`;
+    </div>`;
   }
 
   function render() {
