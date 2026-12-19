@@ -429,3 +429,32 @@ test('Admin autorizado (aluguel) usa comandos sem ser admin do grupo',async()=>{
     assert.match(h.sent.at(-1).text,/só para administradores/);
   }finally{h.cleanup();}
 });
+
+test('Velocidade: dono não consulta membros e lista de membros tem cache',async()=>{
+  const h=harness({...base,profile:'uzumaki',name:'Uzumaki V2',prefix:'!'});
+  try{
+    let memberCalls=0;const original=h.client.getGroupMembers;
+    h.client.getGroupMembers=async(...a)=>{memberCalls++;return original(...a);};
+    await h.api.robotReceived(h.msg('!antilink 0')); // dono: sem getGroupMembers
+    assert.match(h.sent.at(-1).text,/desativado/i);
+    assert.equal(memberCalls,0,'comando do dono não pode esperar a lista de membros');
+    const member={author:'5562000000002@c.us',sender:{pushname:'Membro',id:{_serialized:'5562000000002@c.us'}}};
+    await h.api.robotReceived(h.msg('!listanegra',member)); // negado p/ membro
+    assert.match(h.sent.at(-1).text,/administradores/i);
+    await h.api.robotReceived(h.msg('!listban',member));
+    assert.equal(memberCalls,1,'segundo comando usa o cache de membros');
+    // Comandos locais que ficavam mudos agora respondem na hora.
+    await h.api.robotReceived(h.msg('!configp'));
+    assert.match(h.sent.at(-1).text,/Configuração/);
+    await h.api.robotReceived(h.msg('!validarcpf 529.982.247-25'));
+    assert.match(h.sent.at(-1).text,/válido/);
+    await h.api.robotReceived(h.msg('!fazernick Shelby'));
+    assert.match(h.sent.at(-1).text,/Shelby/);
+    await h.api.robotReceived(h.msg('!addlistanegra 5562000000002'));
+    assert.match(h.sent.at(-1).text,/Adicionado/);
+    await h.api.robotReceived(h.msg('!listanegra'));
+    assert.match(h.sent.at(-1).text,/5562000000002/);
+    await h.api.robotReceived(h.msg('!play alguma musica')); // externo: responde, não fica mudo
+    assert.match(h.sent.at(-1).text,/serviço externo/);
+  }finally{h.cleanup();}
+});

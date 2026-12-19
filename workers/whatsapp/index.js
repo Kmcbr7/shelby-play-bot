@@ -305,7 +305,15 @@ async function robotDelete(peer,messageId){
   try{await client.deleteMessage(peer,messageId);return true;}catch{}
   try{return await client.page.evaluate(async(chatId,msgId)=>{try{await window.WPP.chat.deleteMessage(chatId,msgId,true);return true;}catch{return false;}},peer,messageId);}catch{return false;}
 }
-async function robotMembers(peer){try{return await withTimeout(client.getGroupMembers(peer),4000,'membros')||[];}catch{return [];}}
+const robotMembersCache=new Map();
+async function robotMembers(peer,force=false){
+  const hit=robotMembersCache.get(peer);
+  if(!force&&hit&&Date.now()-hit.at<60000)return hit.promise;
+  const promise=(async()=>{try{return await withTimeout(client.getGroupMembers(peer),4000,'membros')||[];}catch{return hit?await hit.promise.catch(()=>[]):[];}})();
+  robotMembersCache.set(peer,{at:Date.now(),promise});
+  return promise;
+}
+function robotMembersInvalidate(peer){robotMembersCache.delete(peer);}
 function widString(v){
   if(!v)return '';
   if(typeof v==='string')return v;
@@ -334,15 +342,14 @@ async function robotAdmins(peer){return (await robotMembers(peer)).filter(m=>m.i
 const lidPhoneCache=new Map();
 async function resolveIdentityIds(ids){
   const out=identityIds(...(ids||[]));
-  for(const id of [...out]){
-    if(!/@lid$/i.test(id))continue;
+  await Promise.all(out.filter(id=>/@lid$/i.test(id)).map(async id=>{
     let phone=lidPhoneCache.get(id);
     if(!phone){
-      try{phone=await withTimeout(phoneOf(id),2500,'telefone do LID');}catch{phone=null;}
+      try{phone=await withTimeout(phoneOf(id),1200,'telefone do LID');}catch{phone=null;}
       if(phone)lidPhoneCache.set(id,phone);
     }
     if(phone&&!out.includes(phone+'@c.us'))out.push(phone+'@c.us');
-  }
+  }));
   return out;
 }
 function messageIdentityIds(message,sender){
@@ -366,15 +373,33 @@ async function robotIsAdmin(peer,identity){
   const admins=(await robotMembers(peer)).filter(m=>m.isAdmin||m.isSuperAdmin);
   const adminIds=identityIds(...admins.flatMap(memberIdentityIds));
   if(identity.ids.some(id=>adminIds.includes(id)))return true;
-  const [mine,theirs]=await Promise.all([resolveIdentityIds(identity.ids),resolveIdentityIds(adminIds)]);
-  identity.ids=mine;identity.resolved=true;
-  identity.owner=mine.some(id=>isRobotPrivileged(id));
-  if(mine.some(id=>theirs.includes(id)))return true;
-  return mine.some(id=>theirs.some(other=>samePhone(id,other)));
+  if(identity.ids.some(id=>adminIds.some(other=>samePhone(id,other))))return true;
+  if(!identity.resolved){
+    identity.ids=await resolveIdentityIds(identity.ids);identity.resolved=true;
+    identity.owner=identity.ids.some(id=>isRobotPrivileged(id));
+    if(identity.owner)return true;
+    if(identity.ids.some(id=>adminIds.includes(id)||adminIds.some(other=>samePhone(id,other))))return true;
+  }
+  if(adminIds.some(id=>/@lid$/i.test(id))){
+    const theirs=await resolveIdentityIds(adminIds);
+    return identity.ids.some(id=>theirs.includes(id)||theirs.some(other=>samePhone(id,other)));
+  }
+  return false;
 }
-async function robotSave(patch){
+let robotSaveQueue=Promise.resolve();
+function robotSave(patch){
+  // Aplica local na hora e responde sem esperar o backend (era um dos
+  // segundos de demora); a gravação vai em fila, na ordem, em segundo plano.
   if(patch.settings)robot.settings={...(robot.settings||{}),...patch.settings};
-  try{const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);if(r.config)robot={...robot,...r.config,groups:robot.groups};}catch{}
+  for(const key of ['antilink','welcome','antispam','interactions','prefix'])
+    if(key in patch)robot[key]=patch[key];
+  robotSaveQueue=robotSaveQueue.then(async()=>{
+    try{
+      const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-config',patch);
+      if(r&&r.config)robot={...robot,...r.config,settings:{...(r.config.settings||{}),...(robot.settings||{})},groups:robot.groups};
+    }catch{}
+  });
+  return Promise.resolve();
 }
 function robotProfile(){
   const saved=robot&&robot.profile;
@@ -578,14 +603,17 @@ async function robotCommand(message,peer,sender,parsed){
   // Autor pode vir como LID: resolve pro telefone antes de conferir
   // dono/admin, senão !antilink do próprio dono é negado.
   if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
-  const admins=await robotAdmins(peer);
+  // Dono/admin autorizado usa tudo sem consultar a lista de membros.
   const isAdmin=owner||await robotIsAdmin(peer,identity);
   owner=identity.owner;
+  const admins=['grupoinfo','infogp','infogrupo','gpinfo','status','dados','atividade','atividades'].includes(cmd)
+    ?await robotAdmins(peer):[];
   const denyOwner=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so pode ser usado pelo meu dono!!*':'⛔ Esse comando é só do dono do bot.');return true;};
   const denyAdmin=async()=>{await robotSay(peer,profile==='venom'?'*Este comando so funciona com adms do grupo!!*':'⛔ Esse comando é só para administradores do grupo.');return true;};
   const groupKey=peer.replace(/\D/g,'').slice(0,30);
   if(settings['bangp_'+groupKey]&&cmd!=='unbangp'){if(owner)await robotSay(peer,'⛔ Grupo banido neste bot. Use '+prefix+'unbangp para liberar.');return true;}
   if(!owner&&settingList(settings,'blocked_cmds').includes(cmd)){await robotSay(peer,'⛔ Comando bloqueado pelo dono.');return true;}
+  if(!owner&&settingList(settings,'bcmd_'+groupKey).includes(cmd)){await robotSay(peer,'⛔ Comando bloqueado neste grupo.');return true;}
   if(cmd==='calcular'){
     if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
     const result=safeCalc(text);
@@ -615,6 +643,7 @@ async function robotCommand(message,peer,sender,parsed){
       else await callGroup(['demoteParticipant','demoteParticipants'],[peer,target]);
       done=true;
     }catch{}
+    robotMembersInvalidate(peer);
     await robotSay(peer,done?'✅ Pronto!':'Não consegui. Confira se o robô é administrador do grupo.');
     return true;
   }
@@ -679,7 +708,7 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSay(peer,on?'Antilink ativado com sucesso✔️':'Anti link desativado com sucesso⭕');
     return true;
   }
-  if((profile==='akame'||profile==='lady'||profile==='uzumaki')&&(AKAME_ANTI[cmd]!==undefined||['bemvindo','bemvindo2','autofig','autoreacao','antidocumento'].includes(cmd))){
+  if((profile==='akame'||profile==='lady'||profile==='uzumaki')&&(AKAME_ANTI[cmd]!==undefined||['bemvindo','bemvindo2','autofig','autoreacao','autorea','antidocumento'].includes(cmd))){
     if(!isAdmin)return denyAdmin();
     const on=['1','on','ativar'].includes(arg),off=['0','off','desativar'].includes(arg);
     if(!on&&!off){await robotSay(peer,'Use '+prefix+cmd+' 1 para ativar ou '+prefix+cmd+' 0 para desativar.');return true;}
@@ -773,7 +802,7 @@ async function robotCommand(message,peer,sender,parsed){
       'serpremium','serprem','servip','fundobemvindo','fundosaiu','fundolevel','ausente','ativo',
       'visualizarmsg','wprivacyph','wprivacygp','blockcmdg','unblockcmdg','antiligar','modoaluguel',
       'cortesia24','gerarcoderent','gerarcodecort','rgtm','enviar-loc','fazer-loc','enviar-carrinho',
-      'visuunica','addlevel','tirarlevel','addxp','tirarxp','blocklevel','unblocklevel','rmlevel',
+      'visuunica','verificado-global','audio-menu','addlevel','tirarlevel','addxp','tirarxp','blocklevel','unblocklevel','rmlevel',
       'blocklevellist'].includes(cmd)){
     if(!owner)return denyOwner();
     if(OWNER_LISTS[cmd]){
@@ -844,7 +873,7 @@ async function robotCommand(message,peer,sender,parsed){
       await robotSay(peer,q.body||q.caption?'👁️ '+(q.body||q.caption):'Responda a mensagem que quer visualizar.');
       return true;
     }
-    if(cmd==='wprivacyph'||cmd==='wprivacygp'||cmd==='antiligar'||cmd==='modoaluguel'){
+    if(cmd==='wprivacyph'||cmd==='wprivacygp'||cmd==='antiligar'||cmd==='modoaluguel'||cmd==='verificado-global'||cmd==='audio-menu'){
       const on=!['0','off','desativar'].includes(arg);
       await robotSave({settings:{[cmd]:on}});
       await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+'.');
@@ -943,12 +972,228 @@ async function robotCommand(message,peer,sender,parsed){
       return true;
     }
   }
+
+  // ----- Comandos locais dos menus que ainda ficavam mudos -----
+  const quotedText=()=>{const q=message.quotedMsgObj||message.quotedMsg||{};return q.body||q.caption||'';};
+  if(['menucoins','consultar_vip','infovip','infocmdvip','infoaluguel','infobemvindo','idiomas','configp'].includes(cmd)){
+    const premium=settingList(settings,'premium');
+    const lines={'menucoins':'🪙 *Coins*\nSaldo: '+(settings['xp_'+String(sender).replace(/\D/g,'')]||0)+' XP',
+      'consultar_vip':'⭐ Premium: '+(premium.some(n=>samePhone(sender,n))?'ativo para você':'não ativo para você'),
+      'infovip':'⭐ Premium: '+premium.length+' usuário(s). Dono adiciona com '+prefix+'addpremium @pessoa',
+      'infocmdvip':'⭐ Comandos premium: '+(settingList(settings,'cmdvip').join(', ')||'nenhum'),
+      'infoaluguel':'🏠 Aluguel: '+(settings.modoaluguel?'ativado':'desativado')+' · grupos: '+settingList(settings,'rent').length,
+      'infobemvindo':'👋 Boas-vindas: '+(robot.welcome?'ativadas':'desativadas'),
+      'idiomas':'🌐 Idiomas do gtts: pt, en, es, fr, de, it, ja',
+      'configp':'⚙️ *Configuração*\nRobô: '+(robot.name||profile)+'\nPrefixo: '+prefix+'\nDono: '+ownerName()+'\nAnti-link: '+(robot.antilink?'on':'off')+'\nBoas-vindas: '+(robot.welcome?'on':'off')};
+    await robotSay(peer,lines[cmd]);return true;
+  }
+  if(['rankativo','checkativo','ranklevel','level'].includes(cmd)){
+    const members=(await robotMembers(peer)).map(memberId).filter(Boolean);
+    if(cmd==='checkativo'||cmd==='level'){
+      const target=robotTarget(message,text)||sender;
+      await robotSay(peer,'📊 @'+target.replace(/\D/g,'')+' · XP: '+(settings['xp_'+target.replace(/\D/g,'')]||0),[target]);
+    }else await robotSay(peer,'📊 *'+cmd.toUpperCase()+'*\n'+members.slice(0,5).map((id,i)=>(i+1)+'º @'+id.split('@')[0]).join('\n'),members.slice(0,5));
+    return true;
+  }
+  if(cmd==='tagme'){await robotSay(peer,'@'+String(sender).replace(/\D/g,''),[sender]);return true;}
+  if(cmd==='tabela'){await robotSay(peer,'✿ ❀ ❁ ✾ ✽ ❃ ❂ ✦ ✧ ★ ☆ ♡ ♥ ♦ ♣ ♠ ● ○ ■ □ ▲ △ ▼ ▽ ◆ ◇');return true;}
+  if(['conselhos','cantadas','conselhobiblico'].includes(cmd)){
+    const frases={'conselhos':['Respire fundo: um passo de cada vez.','Quem planta constância colhe resultado.','Não desista no dia difícil.'],
+      'cantadas':['Você não é Wi-Fi, mas senti a conexão. 😏','Seu sorriso devia ser proibido de tão bonito.'],
+      'conselhobiblico':['“Tudo posso naquele que me fortalece.” (Fp 4:13)','“O Senhor é o meu pastor; nada me faltará.” (Sl 23:1)']};
+    const list=frases[cmd];await robotSay(peer,list[Math.floor(Math.random()*list.length)]);return true;
+  }
+  if(cmd==='obesidade'){
+    const nums=text.replace(',','.').match(/[\d.]+/g)||[];
+    if(nums.length<2){await robotSay(peer,'Ex.: '+prefix+'obesidade 70/1.70');return true;}
+    const imc=Number(nums[0])/(Number(nums[1])*Number(nums[1]));
+    await robotSay(peer,'⚖️ IMC: '+imc.toFixed(1));return true;
+  }
+  if(cmd==='contardias'){
+    const m=text.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    if(!m){await robotSay(peer,'Ex.: '+prefix+'contardias 25/12/2026');return true;}
+    const dias=Math.ceil((new Date(+m[3],+m[2]-1,+m[1])-Date.now())/86400000);
+    await robotSay(peer,'📅 Faltam '+dias+' dia(s) para '+text.trim()+'.');return true;
+  }
+  if(cmd==='fazernick'){
+    if(!text){await robotSay(peer,'Ex.: '+prefix+'fazernick seu nome');return true;}
+    await robotSay(peer,'✨ *'+text.trim().split('').join(' ')+'* ✨\n꧁ '+text.trim()+' ꧂');return true;
+  }
+  if(cmd==='dinextenso'){
+    const v=parseFloat(text.replace(/[^\d.,]/g,'').replace(',','.'));
+    await robotSay(peer,isNaN(v)?'Ex.: '+prefix+'dinextenso 150':'💵 R$ '+v.toFixed(2).replace('.',','));return true;
+  }
+  if(cmd==='validarcpf'||cmd==='validarcnpj'){
+    const d=text.replace(/\D/g,'');
+    let ok=false;
+    if(cmd==='validarcpf'&&d.length===11&&!/^(\d)\1+$/.test(d)){
+      const calc=n=>{let sum=0;for(let i=0;i<n;i++)sum+=+d[i]*(n+1-i);const r=(sum*10)%11;return r===10?0:r;};
+      ok=calc(9)===+d[9]&&calc(10)===+d[10];
+    }
+    if(cmd==='validarcnpj'&&d.length===14&&!/^(\d)\1+$/.test(d)){
+      const calc=n=>{let sum=0,pos=n-7;for(let i=0;i<n;i++){sum+=+d[i]*pos--;if(pos<2)pos=9;}const r=sum%11;return r<2?0:11-r;};
+      ok=calc(12)===+d[12]&&calc(13)===+d[13];
+    }
+    await robotSay(peer,ok?'✅ Documento válido (dígitos conferem).':'⛔ Documento inválido.');return true;
+  }
+  if(cmd==='qrcode'){
+    if(!text){await robotSay(peer,'Ex.: '+prefix+'qrcode texto ou link');return true;}
+    try{
+      const data=await QRCode.toDataURL(text,{width:512,margin:2});
+      if(data&&typeof client.sendImage==='function'){await client.sendImage(peer,data,'qrcode.png','');return true;}
+    }catch{}
+    await robotSay(peer,'Não consegui gerar o QR Code agora.');return true;
+  }
+  if(cmd==='emoji'||cmd==='emojimix'){await robotSay(peer,text?text.trim():'😏');return true;}
+  if(cmd==='morechat'){await robotSay(peer,text.replace('/', '\n')||'Ex.: '+prefix+'morechat msg1/msg2');return true;}
+  if(cmd==='simi'){await robotSay(peer,'🤖 '+(text?'Entendi: '+text:'Fala comigo!'));return true;}
+  if(['vab','eununca','jokenpo','anagrama','adivinha','jogodavelha','metadinha','metadinha2','metadinha3','shipo','alma-gemeas'].includes(cmd)){
+    if(cmd==='vab'){await robotSay(peer,'🤔 Você prefere: '+(['praia ou piscina','café ou chá','filme ou série'][Math.floor(Math.random()*3)])+'?');return true;}
+    if(cmd==='eununca'){await robotSay(peer,'🙊 Eu nunca: '+(['dormi no ônibus','esqueci um aniversário','comi pizza no café da manhã'][Math.floor(Math.random()*3)]));return true;}
+    if(cmd==='jokenpo'){await robotSay(peer,'✊✋✌️ Eu escolhi *'+['pedra','papel','tesoura'][Math.floor(Math.random()*3)]+'*.');return true;}
+    if(cmd==='anagrama'||cmd==='adivinha'){await robotSay(peer,'🧩 Desembaralhe: *'+['A-M-I-G-O','F-E-S-T-A','B-R-A-S-I-L'][Math.floor(Math.random()*3)]+'*');return true;}
+    if(cmd==='jogodavelha'){const t=robotTarget(message,text);await robotSay(peer,'❌⭕ Jogo da velha'+(t?' contra @'+t.replace(/\D/g,''):' — marque alguém')+'!\n1 | 2 | 3\n4 | 5 | 6\n7 | 8 | 9',t?[t]:null);return true;}
+    const members=(await robotMembers(peer)).map(memberId).filter(Boolean).sort(()=>Math.random()-0.5);
+    if(members.length>=2)await robotSay(peer,'💘 Metadinha: @'+members[0].split('@')[0]+' + @'+members[1].split('@')[0]+' — '+Math.floor(Math.random()*101)+'%',[members[0],members[1]]);
+    return true;
+  }
+  // Admin: configurações/listas dos menus adm
+  if(['limitecomandos','tempocmd','ephemeral','autorizar','autoban','kickfake','banfake',
+      'antiddd-list','add_ddd','del_ddd','legenda_imagem','legenda_video','legenda_estrangeiro',
+      'legendabv','legendasaiu','legendabv2','legendasaiu2','listanegra','tirardalista','listanegrag',
+      'tirardalistag','addlistanegra','dellistanegra','addlista','dellista','listban',
+      'add_prefixo','tirar_prefixo','blockcmdgp','unblockcmdgp','listbcmdgp','reviver','rmphotogp',
+      'fotogp','fotogrupo','marcar2'].includes(cmd)){
+    if(!isAdmin)return denyAdmin();
+    const listCmd={listanegra:'listanegra',listanegrag:'listanegra',listban:'listanegra','antiddd-list':'ddd_block',
+      listbcmdgp:'bcmd_'+groupKey};
+    if(listCmd[cmd]){
+      const list=settingList(settings,listCmd[cmd]);
+      await robotSay(peer,list.length?'📋 *'+cmd+'*\n'+list.map(x=>'• '+x).join('\n'):'📋 '+cmd+': lista vazia.');return true;
+    }
+    const addCmd={addlistanegra:'listanegra',addlista:'listanegra',add_ddd:'ddd_block',add_prefixo:'prefixos',blockcmdgp:'bcmd_'+groupKey};
+    const delCmd={tirardalista:'listanegra',tirardalistag:'listanegra',dellistanegra:'listanegra',dellista:'listanegra',
+      del_ddd:'ddd_block',tirar_prefixo:'prefixos',unblockcmdgp:'bcmd_'+groupKey};
+    if(addCmd[cmd]||delCmd[cmd]){
+      const key=addCmd[cmd]||delCmd[cmd];
+      const target=robotTarget(message,text);
+      const value=(key==='listanegra'&&target)?target.replace(/\D/g,''):text.trim().toLowerCase().replace(/^[.!#]/,'');
+      if(!value){await robotSay(peer,'Digite ao lado do comando. Ex.: '+prefix+cmd+' @pessoa');return true;}
+      const list=settingList(settings,key);
+      const next=addCmd[cmd]?[...new Set([...list,value])]:list.filter(x=>x!==value);
+      await robotSave({settings:{[key]:next.join(',')}});
+      await robotSay(peer,(addCmd[cmd]?'✅ Adicionado: ':'🗑️ Removido: ')+value);return true;
+    }
+    if(cmd.startsWith('legenda')){
+      if(!text){await robotSay(peer,'Digite o texto. Ex.: '+prefix+cmd+' bem-vindo!');return true;}
+      await robotSave({settings:{[cmd]:text}});await robotSay(peer,'✅ '+cmd+' salva.');return true;
+    }
+    if(cmd==='reviver'){
+      const q=quotedText();
+      await robotSay(peer,q?'♻️ '+q:'Responda a mensagem que quer reviver.');return true;
+    }
+    if(cmd==='rmphotogp'){
+      const done=await callGroup(['removeGroupIcon','removeGroupPicture'],[peer]);
+      await robotSay(peer,done!==null?'🖼️ Foto do grupo removida.':'Não consegui remover agora.');return true;
+    }
+    if(cmd==='fotogp'||cmd==='fotogrupo'){
+      const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||'';
+      let media=message.isMedia?message:null;
+      if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
+      let done=false;
+      if(media&&media.isMedia){
+        try{
+          const bytes=await client.decryptFile(media);
+          const data='data:'+(media.mimetype||'image/jpeg')+';base64,'+Buffer.from(bytes).toString('base64');
+          done=(await callGroup(['setGroupIcon','setGroupPicture','setGroupPhoto'],[peer,data]))!==null;
+        }catch{}
+      }
+      await robotSay(peer,done?'🖼️ Foto do grupo atualizada.':'Envie a foto com a legenda '+prefix+cmd+' ou responda uma foto.');return true;
+    }
+    if(cmd==='marcar2'){
+      const members=(await robotMembers(peer)).map(memberId).filter(Boolean);
+      await robotSay(peer,'📣 '+(text||'Atenção!')+'\n'+members.map(id=>'wa.me/'+id.split('@')[0]).join('\n'),members);return true;
+    }
+    // limitecomandos/tempocmd/ephemeral/autorizar/autoban/kickfake/banfake
+    const on=!['0','off','desativar'].includes(arg);
+    await robotSave({settings:{[cmd.replace(/-/g,'_')]:arg&&/^\d+$/.test(arg)?Number(arg):on}});
+    await robotSay(peer,'✅ '+cmd+' '+(arg?'= '+arg:'ativado')+'.');return true;
+  }
+  // Venom/fig: mídia e figurinha de texto
+  if(['atickergif','tomp4','tomp3','imagem','gif','video','documento','audio-mp3','nota-devoz',
+      'localizacao','enquete','imagem-legenda','video-legenda','gif-legenda',
+      'ttp','attp','attp2','attp3','attp4','attp5','attp6','roubar','rename','take','rgtake','rntake','sfundo'].includes(cmd)){
+    if(cmd==='atickergif'){
+      if(!await robotSticker(message,peer))await robotSay(peer,'Marque um vídeo/gif com '+prefix+cmd);
+      return true;
+    }
+    if(cmd==='tomp4'||cmd==='tomp3'){
+      if(!await robotToImg(message,peer))await robotSay(peer,'Marque uma figurinha com '+prefix+cmd);
+      return true;
+    }
+    if(cmd==='enquete'){
+      const parts=text.split('/').map(x=>x.trim()).filter(Boolean);
+      let done=false;
+      if(parts.length>=3&&typeof client.sendPollMessage==='function'){
+        try{await client.sendPollMessage(peer,parts[0],parts.slice(1));done=true;}catch{}
+      }
+      if(!done)await robotSay(peer,parts.length>=2?'📊 *'+parts[0]+'*\n'+parts.slice(1).map((o,i)=>(i+1)+'️⃣ '+o).join('\n'):'Ex.: '+prefix+'enquete Pergunta/opção1/opção2');
+      return true;
+    }
+    if(cmd==='localizacao'){
+      let done=false;
+      if(typeof client.sendLocation==='function'){try{await client.sendLocation(peer,'-16.6869','-49.2648','Localização');done=true;}catch{}}
+      if(!done)await robotSay(peer,'📍 '+(text||'Localização'));
+      return true;
+    }
+    if(cmd==='ttp'||cmd.startsWith('attp')){
+      if(!text){await robotSay(peer,'Ex.: '+prefix+cmd+' seu texto');return true;}
+      let done=false;
+      if(typeof client.sendTextAsSticker==='function'){try{await client.sendTextAsSticker(peer,text);done=true;}catch{}}
+      if(!done)await robotSay(peer,'✨ *'+text+'* ✨');
+      return true;
+    }
+    if(['roubar','rename','take','rgtake','rntake','sfundo'].includes(cmd)){
+      if(!await robotSticker(message,peer))await robotSay(peer,'Marque uma figurinha/foto com '+prefix+cmd+(text?' '+text:''));
+      return true;
+    }
+    await robotSay(peer,'Envie a mídia com a legenda '+prefix+cmd+' que eu reenvio aqui no grupo.');
+    return true;
+  }
+  // Comandos da base que dependem de serviço externo antigo: responde na
+  // hora dizendo isso, em vez de ficar mudo (dono não fica sem resposta).
+  const EXTERNAL_CMDS=new Set(('play play2 play3 play4 playvid playdoc playmix playmp3 playmp4 ytaudio ytvideo shazam audiomeme spotify '+
+    'tiktok tiktokvd tiktokad tiktokaudio instagram instaaudio threads kwai multidl soundcloud mediafire googledrive '+
+    'pinterestmp4 gerarlink pensador nasa clima book movie imdb imdbinfo animetv serie lyrics lyrics2 playstore aptoide '+
+    'happymod uptodown receita signo amazon googlesrc google memedroid ifunnyvideo wikipedia pinterest infopinterest gimage '+
+    'ytplaylist ytsearch scep promocell igsh gemini bard summerize totext gpt gpt-3 imagine redacao getnoticias '+
+    'esportenews gamenews brasileirao bbb24news stmetadata figuweb gtts ptvmsg traduzir listaddd listaddi tinyurl '+
+    'cuttly bitly sip encurtalink ddd listabr listafake novocmd gpofc alugar comprabt correio gruposwa getquoted '+
+    'walpaperanime wallpaper1 wallpaper2 wallpaper3 wallpaper4 wallpaper5 wallpaper6 wallpaper7 wallpaper8 wallpaper9 '+
+    'cosplay waifu waifu2 yotsuba shinomiya yumeko tejina chiho shizuka boruto kagori kaga kotori mikasa akiyama hinata '+
+    'minato naruto nezuko yuki hestia emilia itachi madara sasuke deidara sakura tsunade toxic halloween space stone '+
+    'escudo marvel steel grafity glitch2 neondevil demonfire thunderv2 colaq luxury berry transformer matrixhorror '+
+    'nuvem neon3 neve areia vidro style pink carbon metalblue jeans ossos neon neon3d asfalto natal jokerlogo blood '+
+    'wall fiction 3dstone lapis ice rainbow neontxt neongreen thunder metalfire demon pubgv natalmsg anonovo trigrev '+
+    'googlesg grafite pubg ffbanner mascoteavatar gameplay brilhante blur goldt vietnam tela seta angelwing hackneon '+
+    'fpsmascote equipemascote txtquadrinhos frozen 3dsilver starballons goldtext ffavatar mascotegame wingeffect '+
+    'angelglx blackpink gizquadro logogame girlmascote smoke fire romantic narutologo lovemsg lovemsg2 lovemsg3 papel '+
+    'coffecup coffecup2 florwooden madeira lobometal neon2 cup txtborboleta harryp metalgold cemiterio shadow shadow-sky '+
+    'flaming efeitoneon metallic under-grass harry-potter picture-of-love flower-typography carved-wood butterfly '+
+    'night-sky illuminated-metallic sweet-candy comunismo bolsonaro bnw beautiful affect circle dither facepalm '+
+    'invert lgbt magik rotate rip jail trash pixelate sepia wanted wasted enhance tozombie toanime togta videolento '+
+    'videorapido videocontrario audiolento audiorapido grave grave2 esquilo estourar bass bass2 vozmenino').split(' '));
+  if(EXTERNAL_CMDS.has(cmd)){
+    await robotSay(peer,'⚠️ Esse comando da base original depende de um serviço externo que ainda não está ligado neste robô.');
+    return true;
+  }
   return false;
 }
 // Dedupe persistente: o mesmo comando pode chegar pelo evento, pela escuta
 // dupla (onAnyMessage) e pela varredura de não lidas; só processa uma vez,
 // mesmo atravessando deploy (arquivo no volume do worker).
 const processedPath=path.join(data,'robot-processed.json');
+let processedSaveTimer=null;
 let processedIds=null;
 function loadProcessed(){
   if(processedIds)return processedIds;
@@ -965,7 +1210,13 @@ function markProcessed(message){
   if(set.has(key))return true;
   set.add(key);
   if(set.size>600){const keep=[...set].slice(-400);processedIds=new Set(keep);}
-  try{fs.writeFileSync(processedPath,JSON.stringify([...processedIds]),{mode:0o600});}catch{}
+  if(!processedSaveTimer){
+    processedSaveTimer=setTimeout(()=>{
+      processedSaveTimer=null;
+      try{fs.writeFileSync(processedPath,JSON.stringify([...processedIds]),{mode:0o600});}catch{}
+    },400);
+    if(processedSaveTimer.unref)processedSaveTimer.unref();
+  }
   return false;
 }
 async function robotReceived(message){
@@ -1079,7 +1330,7 @@ const event={channel:'whatsapp',peer:message.from,event_id:typeof message.id==='
 let lastUnreadScan=0;
 async function robotUnreadScan(){
   if(!CONNECTION_ID||!client||status!=='connected'||!robot)return;
-  if(Date.now()-lastUnreadScan<5000)return;
+  if(Date.now()-lastUnreadScan<10000)return;
   lastUnreadScan=Date.now();
   if(typeof client.getAllUnreadMessages!=='function')return;
   let unread=[];
@@ -1212,12 +1463,16 @@ function inspectSoon(){
   // WhatsApp avisou que logou/conectou: confere já, sem esperar o ciclo
   // de controle, pro painel virar online em poucos segundos.
   if(inspectTimer)return;
-  inspectTimer=setTimeout(()=>{inspectTimer=null;inspect().catch(()=>{});},250);
+  inspectTimer=setTimeout(()=>{inspectTimer=null;inspect(true).catch(()=>{});},250);
 }
-async function inspect(){
+let lastInspectAt=0;
+async function inspect(force=false){
   if(!client||!enabled)return;
+  // Já conectado e estável: conferir a cada 10s basta; a cada 1,5s
+  // disputava a página do WhatsApp Web com a resposta dos comandos.
+  if(!force&&status==='connected'&&Date.now()-lastInspectAt<10000)return;
   if(inspecting){inspectAgain=true;return;}
-  inspecting=true;
+  inspecting=true;lastInspectAt=Date.now();
   try{await inspectNow();}finally{inspecting=false;if(inspectAgain){inspectAgain=false;inspectSoon();}}
 }
 async function inspectNow(){
