@@ -1323,6 +1323,108 @@ async function robotCommand(message,peer,sender,parsed){
   // Motor compartilhado de todos os robôs (IA, voz, canvas, logos,
   // sticker/mídia, pesquisas seguras) pelos nomes originais de cada base.
   if(await robotSharedEngine(message,peer,sender,parsed,{prefix,owner,isAdmin,settings,groupKey,profile}))return true;
+  // ----- Divug (Sakura Bot V6, menuadm > Configurar-GP) -----
+  // Na base original o comando fica no menu de admin, ao lado de
+  // fotogp/descgp/nomegp/novolik, com o exemplo !divug "gpnovo": é a
+  // divulgação do grupo, configurada pelo admin. Aqui funciona de
+  // verdade, só neste grupo (nada de transmissão em massa):
+  // admin liga/desliga, salva e posta o texto oficial; membro pede
+  // autorização e o admin aprova/recusa com o mesmo comando.
+  if(['divug','divulgar','divulgacao'].includes(cmd)){
+    const onKey='divug_on_'+groupKey,textKey='divug_text_'+groupKey,pendKey='divug_pend_'+groupKey;
+    const enabled=settings[onKey]===true||settings[onKey]==='1';
+    const saved=String(settings[textKey]||'');
+    let pending=null;try{pending=JSON.parse(String(settings[pendKey]||''));}catch{}
+    if(pending&&(!pending.text||Date.now()-Number(pending.at||0)>86400000))pending=null;
+    const senderNum=String(sender).replace(/\D/g,'');
+    const postDivug=async(body,who)=>{
+      await robotSay(peer,'📣 *DIVULGAÇÃO*\n\n'+body+(who?'\n\n— @'+who:''),who?[who+'@c.us']:undefined);
+    };
+    const statusText=()=> '📣 *Divulgação do grupo*\n\n'+
+      'Status: '+(enabled?'✅ liberada para os membros':'🔒 só com autorização dos admins')+'\n'+
+      'Texto oficial: '+(saved?saved:'(nenhum salvo ainda)')+'\n'+
+      'Pedido esperando: '+(pending?('@'+pending.by+' — '+pending.text):'nenhum')+'\n\n'+
+      (isAdmin
+        ? 'Admin usa assim:\n'+prefix+'divug 1 — libera divulgação dos membros\n'+
+          prefix+'divug 0 — volta a pedir autorização\n'+
+          prefix+'divug texto ou link — salva e posta a divulgação oficial\n'+
+          prefix+'divug gpnovo — posta a divulgação com o link do grupo\n'+
+          (pending?prefix+'divug aprovar — posta o pedido esperando\n'+prefix+'divug recusar — apaga o pedido\n':'')+
+          prefix+'divug apagar — limpa texto oficial e pedido'
+        : 'Membro usa assim:\n'+prefix+'divug texto ou link — '+
+          (enabled?'posta sua divulgação aqui no grupo':'pede autorização aos admins'));
+    if(!text||['status','info','ajuda'].includes(arg)){await robotSay(peer,statusText());return true;}
+    if(['1','on','ativar','liberar'].includes(arg)){
+      if(!isAdmin)return denyAdmin();
+      await robotSave({settings:{[onKey]:true}});
+      await robotSay(peer,'✅ Divulgação liberada neste grupo. Membro posta com '+prefix+'divug texto ou link.');
+      return true;
+    }
+    if(['0','off','desativar','fechar'].includes(arg)){
+      if(!isAdmin)return denyAdmin();
+      await robotSave({settings:{[onKey]:false}});
+      await robotSay(peer,'🔒 Divulgação fechada. Agora membro pede autorização com '+prefix+'divug texto ou link e um admin aprova com '+prefix+'divug aprovar.');
+      return true;
+    }
+    if(['aprovar','aprovado','aceitar'].includes(arg)){
+      if(!isAdmin)return denyAdmin();
+      if(!pending){await robotSay(peer,'📣 Nenhum pedido de divulgação esperando. Membro pede com '+prefix+'divug texto ou link.');return true;}
+      await robotSave({settings:{[pendKey]:''}});
+      await postDivug(pending.text,pending.by);
+      return true;
+    }
+    if(['recusar','recusado','negar'].includes(arg)){
+      if(!isAdmin)return denyAdmin();
+      if(!pending){await robotSay(peer,'📣 Nenhum pedido de divulgação esperando.');return true;}
+      await robotSave({settings:{[pendKey]:''}});
+      await robotSay(peer,'⛔ Pedido de divulgação de @'+pending.by+' recusado.',[pending.by+'@c.us']);
+      return true;
+    }
+    if(['apagar','limpar','reset'].includes(arg)){
+      if(!isAdmin)return denyAdmin();
+      await robotSave({settings:{[textKey]:'',[pendKey]:''}});
+      await robotSay(peer,'🗑️ Texto oficial e pedido de divulgação apagados.');
+      return true;
+    }
+    const body=text.trim().slice(0,500);
+    if(isAdmin){
+      if(normCmd(body)==='gpnovo'){
+        const link=await callGroup(['getGroupInviteLink','getInviteLink','groupInviteCode'],[peer]);
+        const code=typeof link==='string'?link.replace('https://chat.whatsapp.com/',''):'';
+        const invite=code?'https://chat.whatsapp.com/'+code:'';
+        const official=(saved?saved+'\n\n':'')+(invite?'Entre no grupo: '+invite:'');
+        if(!official){await robotSay(peer,'📣 Salva primeiro o texto com '+prefix+'divug texto ou link. Não consegui pegar o link do grupo (o robô precisa ser admin).');return true;}
+        await postDivug(official);
+        return true;
+      }
+      await robotSave({settings:{[textKey]:body}});
+      await postDivug(body);
+      return true;
+    }
+    // Membro comum: liberado posta uma vez (com espera anti-spam);
+    // fechado vira pedido registrado, marcando os admins.
+    if(enabled){
+      const cooldowns=globalThis.__divugCooldowns||(globalThis.__divugCooldowns=new Map());
+      const coolKey=groupKey+':'+senderNum,last=Number(cooldowns.get(coolKey)||0);
+      if(Date.now()-last<600000){
+        await robotSay(peer,'⏳ Calma aí: divulgação de novo só daqui a '+
+          Math.max(1,Math.ceil((600000-(Date.now()-last))/60000))+' min, pra não virar spam.');
+        return true;
+      }
+      cooldowns.set(coolKey,Date.now());
+      await postDivug(body,senderNum);return true;
+    }
+    if(pending&&pending.by!==senderNum){
+      await robotSay(peer,'⏳ Já tem um pedido de divulgação esperando o admin decidir. Espera ele aprovar ou recusar.');
+      return true;
+    }
+    await robotSave({settings:{[pendKey]:JSON.stringify({by:senderNum,text:body,at:Date.now()})}});
+    const adminIds=await robotAdmins(peer);
+    await robotSay(peer,'📣 Pedido de divulgação de @'+senderNum+' registrado:\n\n'+body+
+      '\n\nAdmin aprova com '+prefix+'divug aprovar ou recusa com '+prefix+'divug recusar.',
+      [sender,...adminIds]);
+    return true;
+  }
   if(cmd==='calcular'){
     if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
     const result=safeCalc(text);
@@ -2057,7 +2159,7 @@ async function robotCommand(message,peer,sender,parsed){
       await robotSave({settings:{[key]:on,...(cmd==='limitetexto'?{limite_texto:on?Number(text.replace(/\D/g,'')||1000):0}:{})}});
       await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+' neste grupo.');return true;
     }
-    if(['sorteio','sorteio2','sorteionumero','infosorteio','votacao','infovotacao','anotar','tirarnota','anotacoes','infonotacao','listfake','criartabela','tabelagp','divug','apr','digt','papof','regras','admins','lideres','listavip','fixapessoal','nick','appsvip','netflix','marqueme','sn','repetir','semoji','emoji2','correio','check','rankativos','rankanativos','atividade','tempo','conselho','frases','alugar','pix','celular','print','traduzir','revelaranimal','revelaranime','resetvelha','reset','akinator','forca','ttt','jogar','quizanimais','golpista','viraraudio'].includes(cmd)){
+    if(['sorteio','sorteio2','sorteionumero','infosorteio','votacao','infovotacao','anotar','tirarnota','anotacoes','infonotacao','listfake','criartabela','tabelagp','apr','digt','papof','regras','admins','lideres','listavip','fixapessoal','nick','appsvip','netflix','marqueme','sn','repetir','semoji','emoji2','correio','check','rankativos','rankanativos','atividade','tempo','conselho','frases','alugar','pix','celular','print','traduzir','revelaranimal','revelaranime','resetvelha','reset','akinator','forca','ttt','jogar','quizanimais','golpista','viraraudio'].includes(cmd)){
       if(['sorteio','sorteio2','sorteionumero'].includes(cmd)){
         const members=(await robotMembers(peer)).map(memberId).filter(Boolean);
         if(cmd==='sorteionumero'){await robotSay(peer,'🎲 Número sorteado: '+(1+Math.floor(Math.random()*(Number(arg)||100))));return true;}
@@ -2081,7 +2183,7 @@ async function robotCommand(message,peer,sender,parsed){
       if(cmd==='marqueme'){await robotSay(peer,'@'+String(sender).replace(/\D/g,''),[sender]);return true;}
       if(cmd==='tempo'){await robotSay(peer,'🌤️ Tempo'+(text?' em '+text:'')+': confira a previsão da sua cidade; aqui no robô eu não uso serviço externo de clima.');return true;}
       if(cmd==='viraraudio'){await robotSay(peer,'🎙️ Marca um vídeo/áudio e manda '+prefix+'tomp3 que eu viro áudio MP3.');return true;}
-      const lines={listfake:'📋 Lista fake: nenhum número fake marcado.',criartabela:'✿ Tabela criada: ❀ ❁ ✾ ✽ ❃ ❂ ✦ ✧ ★ ☆',tabelagp:'✿ Tabela do grupo: ❀ ❁ ✾ ✽ ❃ ❂ ✦ ✧ ★ ☆',divug:'📣 Divulgação só com autorização dos admins.',apr:'✅ Aprovado!',digt:'⌨️ Digitando…',papof:'💬 Papo furado liberado, sem spam!',fixapessoal:'📌 Fixado pessoal registrado.',nick:'✨ Usa '+prefix+'fazernick seu nome',appsvip:'⭐ Apps VIP: chama o dono do grupo.',netflix:'🎬 Netflix: chama o dono do grupo.',correio:'💌 Correio: escreve a mensagem que eu entrego aqui no grupo.',check:'✅ Check feito!',rankativos:'📊 Rank de ativos: usa '+prefix+'atividade',rankanativos:'📊 Rank de inativos: sem dados externos.',atividade:'📊 Atividade do grupo registrada.',conselho:'🌸 Respire fundo: um passo de cada vez.',frases:'✨ Um passo de cada vez também é caminho.',alugar:'🏠 Aluguel do robô: chama o dono.',pix:'💸 Pix: chama o dono do grupo.',celular:'📱 Celular: manda o modelo que eu ajudo a comparar sem serviço externo.',print:'🖼️ Print de site depende de serviço externo e não está ligado.',traduzir:'🌐 Tradução externa não está ligada; manda a frase que eu tento ajudar no grupo.',revelaranimal:'🐾 Animal revelado: 🦊',revelaranime:'🎌 Anime revelado: 🌸',resetvelha:'❌⭕ Jogo da velha resetado.',reset:'🔄 Reset feito.',akinator:'🧞 Akinator depende de serviço externo e não está ligado.',forca:'🪢 Forca: palavra com 5 letras — _ _ _ _ _',ttt:'❌⭕ Jogo da velha: marca alguém com '+prefix+'jogodavelha @pessoa',jogar:'🎮 Bora jogar! Usa '+prefix+'ppt, '+prefix+'jogodavelha ou '+prefix+'anagrama',quizanimais:'🐾 Quiz animais: qual é o maior mamífero do mundo?',golpista:'🎲 @'+String(sender).replace(/\D/g,'')+' está '+Math.floor(Math.random()*101)+'% golpista 😂'};
+      const lines={listfake:'📋 Lista fake: nenhum número fake marcado.',criartabela:'✿ Tabela criada: ❀ ❁ ✾ ✽ ❃ ❂ ✦ ✧ ★ ☆',tabelagp:'✿ Tabela do grupo: ❀ ❁ ✾ ✽ ❃ ❂ ✦ ✧ ★ ☆',apr:'✅ Aprovado!',digt:'⌨️ Digitando…',papof:'💬 Papo furado liberado, sem spam!',fixapessoal:'📌 Fixado pessoal registrado.',nick:'✨ Usa '+prefix+'fazernick seu nome',appsvip:'⭐ Apps VIP: chama o dono do grupo.',netflix:'🎬 Netflix: chama o dono do grupo.',correio:'💌 Correio: escreve a mensagem que eu entrego aqui no grupo.',check:'✅ Check feito!',rankativos:'📊 Rank de ativos: usa '+prefix+'atividade',rankanativos:'📊 Rank de inativos: sem dados externos.',atividade:'📊 Atividade do grupo registrada.',conselho:'🌸 Respire fundo: um passo de cada vez.',frases:'✨ Um passo de cada vez também é caminho.',alugar:'🏠 Aluguel do robô: chama o dono.',pix:'💸 Pix: chama o dono do grupo.',celular:'📱 Celular: manda o modelo que eu ajudo a comparar sem serviço externo.',print:'🖼️ Print de site depende de serviço externo e não está ligado.',traduzir:'🌐 Tradução externa não está ligada; manda a frase que eu tento ajudar no grupo.',revelaranimal:'🐾 Animal revelado: 🦊',revelaranime:'🎌 Anime revelado: 🌸',resetvelha:'❌⭕ Jogo da velha resetado.',reset:'🔄 Reset feito.',akinator:'🧞 Akinator depende de serviço externo e não está ligado.',forca:'🪢 Forca: palavra com 5 letras — _ _ _ _ _',ttt:'❌⭕ Jogo da velha: marca alguém com '+prefix+'jogodavelha @pessoa',jogar:'🎮 Bora jogar! Usa '+prefix+'ppt, '+prefix+'jogodavelha ou '+prefix+'anagrama',quizanimais:'🐾 Quiz animais: qual é o maior mamífero do mundo?',golpista:'🎲 @'+String(sender).replace(/\D/g,'')+' está '+Math.floor(Math.random()*101)+'% golpista 😂'};
       await robotSay(peer,lines[cmd]||'🌸');return true;
     }
     if(['bully','cuddle','hug','lick','pat','smug','bonk','yeet','blush','wave','highfive','handhold','nom','bite','glomp','slap','kill','happy','wink','dance','cringe','poke','kiss','cry','smile','anime','roblox','meme','desenho','raiva','engracadas','coreana','animes'].includes(cmd)){

@@ -584,7 +584,7 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         assert len(v6['commands']) >= 400
         for cmd in ('menu', 'menuadm', 'menulider', 'menuplay', 'figurinhas',
                     'menulogos', 'menuvip', 'infomestre', 'falar', 'sakura',
-                    'antilink', 'playvoz'):
+                    'antilink', 'playvoz', 'divug'):
             assert cmd in v6['commands']
         for forbidden in ('seradm', 'transmitir', 'puxadados', 'gerarcpf',
                           'cassino', 'pornhub', 'hentai', 'banghost'):
@@ -597,6 +597,20 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         assert created['name'] == 'Sakura Bot V6'
         assert created['config']['profile'] == 'sakura_v6'
         assert created['config']['prefix'] == '!'
+        # !divug salva por grupo (ligado, texto oficial e pedido) e
+        # sobrevive ao deploy pelo settings do robô.
+        group = '120363000000000001'
+        client.post(f"/internal/accounts/{created['id']}/robot-config",
+                    headers=worker, json={'settings': {
+                        f'divug_on_{group}': True,
+                        f'divug_text_{group}': 'Grupo novo, entra aí!',
+                        f'divug_pend_{group}': '{"by":"5562000000002",'
+                                               '"text":"meu canal","at":1}'}})
+        listed = {r['id']: r for r in client.get('/api/robots').json()['robots']}
+        saved_settings = listed[created['id']]['config']['settings']
+        assert saved_settings[f'divug_on_{group}'] is True
+        assert saved_settings[f'divug_text_{group}'] == 'Grupo novo, entra aí!'
+        assert 'meu canal' in saved_settings[f'divug_pend_{group}']
         # Troca sem desconectar para a V6 no mesmo número.
         other = client.post('/api/robots', headers=h,
                             json={'profile': 'sakura'}).json()

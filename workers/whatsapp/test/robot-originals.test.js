@@ -671,6 +671,55 @@ test('Sakura V6 antiga/custom do Scheyot responde o menu original dela',async()=
   }finally{h.cleanup();}
 });
 
+test('Sakura V6 !divug funciona: status, texto oficial, pedido, aprovar/recusar e ligar/desligar',async()=>{
+  const members=[
+    {id:{_serialized:'5562000000001@c.us'},isAdmin:true},
+    {id:{_serialized:'5562000000002@c.us'}},
+    {id:{_serialized:'5562000000004@c.us'},isAdmin:true}];
+  const h=harness({...base,profile:'sakura_v6',name:'Sakura Bot V6',prefix:'!',
+    owner_number:'5562000000001',settings:{}},{members});
+  const as=(num,name)=>({author:num+'@c.us',sender:{pushname:name,id:{_serialized:num+'@c.us'}}});
+  try{
+    // Dono manda !divug sozinho (print do Káryston): status + como usar,
+    // nunca só o aviso genérico.
+    await h.api.robotReceived(h.msg('!divug'));
+    assert.match(h.sent.at(-1).text,/Divulgação do grupo/);
+    assert.match(h.sent.at(-1).text,/só com autorização/);
+    assert.match(h.sent.at(-1).text,/!divug 1/);
+    // Membro comum não liga nem aprova.
+    await h.api.robotReceived(h.msg('!divug 1',as('5562000000002','Membro')));
+    assert.match(h.sent.at(-1).text,/administradores/);
+    // Membro pede autorização: pedido registrado marcando admins.
+    await h.api.robotReceived(h.msg('!divug meu canal https://exemplo.com',as('5562000000002','Membro')));
+    assert.match(h.sent.at(-1).text,/Pedido de divulgação/);
+    assert.match(h.sent.at(-1).text,/!divug aprovar/);
+    assert.ok(h.sent.at(-1).opts.mentionedList.includes('5562000000004@c.us'));
+    // Admin (não dono) aprova: posta a divulgação uma vez.
+    await h.api.robotReceived(h.msg('!divug aprovar',as('5562000000004','Admin')));
+    assert.match(h.sent.at(-1).text,/DIVULGAÇÃO/);
+    assert.match(h.sent.at(-1).text,/meu canal/);
+    // Admin salva texto oficial e posta; gpnovo posta com link do grupo.
+    await h.api.robotReceived(h.msg('!divug Grupo novo de vendas, entra aí!',as('5562000000004','Admin')));
+    assert.match(h.sent.at(-1).text,/Grupo novo de vendas/);
+    await h.api.robotReceived(h.msg('!divug gpnovo',as('5562000000004','Admin')));
+    assert.match(h.sent.at(-1).text,/chat\.whatsapp\.com\/ABC123/);
+    // Dono liga: membro posta direto; dono desliga: volta o pedido.
+    await h.api.robotReceived(h.msg('!divug 1'));
+    assert.match(h.sent.at(-1).text,/liberada/);
+    await h.api.robotReceived(h.msg('!divug minha loja',as('5562000000002','Membro')));
+    assert.match(h.sent.at(-1).text,/DIVULGAÇÃO/);
+    await h.api.robotReceived(h.msg('!divug 0'));
+    assert.match(h.sent.at(-1).text,/fechada/);
+    await h.api.robotReceived(h.msg('!divug outro pedido',as('5562000000003','Outro')));
+    assert.match(h.sent.at(-1).text,/Pedido de divulgação/);
+    await h.api.robotReceived(h.msg('!divug recusar'));
+    assert.match(h.sent.at(-1).text,/recusado/);
+    await h.api.robotReceived(h.msg('!divug'));
+    assert.match(h.sent.at(-1).text,/Pedido esperando: nenhum/);
+    assert.match(h.sent.at(-1).text,/Grupo novo de vendas/);
+  }finally{h.cleanup();}
+});
+
 test('Motor compartilhado: IA, voz genérica, transcrever/OCR e avisos honestos (Takeshi .)',async()=>{
   const audio={isMedia:true,type:'audio',mimetype:'audio/ogg',bytes:Buffer.from('audio-bytes')};
   const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'},{quoted:audio});
