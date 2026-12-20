@@ -10,11 +10,17 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 
 const MAX_BYTES=16*1024*1024;
-const AUDIO_CMDS=new Set(['play','play2','play3','play4','playmp3','ytaudio','playaudio','ytmp3','tiktokaudio']);
-const VIDEO_CMDS=new Set(['playmp4','ytvideo','tiktok','tiktokvd','playvideo','ytmp4']);
+const AUDIO_CMDS=new Set(['play','play2','play3','play4','playmp3','ytaudio','playaudio','ytmp3','tiktokaudio','playvoz','buscar','busque','itunes','tiktok_audio','instagram_audio','instaaudio','facebook_audio','twitter_audio']);
+const VIDEO_CMDS=new Set(['playmp4','ytvideo','tiktok','tiktokvd','playvideo','ytmp4','tiktokvideo','tiktok_video','instagram_video','instavideo','facebook_video','twitter_video']);
 const DOWNLOAD_CMDS=new Set([...AUDIO_CMDS,...VIDEO_CMDS,'tomp3']);
 const YT_HOSTS=new Set(['youtube.com','www.youtube.com','m.youtube.com','music.youtube.com','youtu.be','www.youtu.be']);
 const TT_HOSTS=new Set(['tiktok.com','www.tiktok.com','vm.tiktok.com','vt.tiktok.com','m.tiktok.com']);
+const SOCIAL_HOSTS={
+ instagram:new Set(['instagram.com','www.instagram.com']),
+ facebook:new Set(['facebook.com','www.facebook.com','m.facebook.com','fb.watch']),
+ twitter:new Set(['twitter.com','www.twitter.com','x.com','www.x.com']),
+};
+const SOCIAL_CMDS={instagram_video:'instagram',instagram_audio:'instagram',instavideo:'instagram',instaaudio:'instagram',facebook_video:'facebook',facebook_audio:'facebook',twitter_video:'twitter',twitter_audio:'twitter'};
 
 function firstUrl(text){
   const m=String(text||'').match(/https?:\/\/[^\s]+/i);
@@ -31,14 +37,19 @@ function planDownload(cmd,text){
   const clean=String(text||'').trim();
   const url=firstUrl(clean);
   const kind=AUDIO_CMDS.has(cmd)||cmd==='tomp3'?'audio':'video';
-  if(cmd==='tiktok'||cmd==='tiktokvd'||cmd==='tiktokaudio'){
+  if(cmd==='tiktok'||cmd==='tiktokvd'||cmd==='tiktokaudio'||cmd==='tiktokvideo'||cmd==='tiktok_video'||cmd==='tiktok_audio'){
     if(!url)return {error:'usage',kind};
     if(!TT_HOSTS.has(hostOf(url)))return {error:'host',kind};
     return {cmd,kind,source:url,search:false};
   }
+  if(SOCIAL_CMDS[cmd]){
+    if(!url)return {error:'usage',kind};
+    if(!SOCIAL_HOSTS[SOCIAL_CMDS[cmd]].has(hostOf(url)))return {error:'host',kind};
+    return {cmd,kind,source:url,search:false};
+  }
   if(url){
     const host=hostOf(url);
-    if(!YT_HOSTS.has(host)&&!TT_HOSTS.has(host))return {error:'host',kind};
+    if(!YT_HOSTS.has(host)&&!TT_HOSTS.has(host)&&!Object.values(SOCIAL_HOSTS).some(h=>h.has(host)))return {error:'host',kind};
     return {cmd,kind,source:url,search:false};
   }
   if(!clean)return {error:'usage',kind};
@@ -62,10 +73,10 @@ function ytDlpArgs(plan,outTemplate){
   args.push(plan.source);
   return args;
 }
-function runProcess(command,args,timeoutMs,spawnImpl){
+function runProcess(command,args,timeoutMs,spawnImpl,input){
   return new Promise((resolve,reject)=>{
     let child;
-    try{child=(spawnImpl||spawn)(command,args,{stdio:['ignore','pipe','pipe']});}
+    try{child=(spawnImpl||spawn)(command,args,{stdio:[input===undefined?'ignore':'pipe','pipe','pipe']});if(input!==undefined&&child.stdin){child.stdin.end(input);}}
     catch(e){reject(e);return;}
     let out='',err='',done=false;
     const timer=setTimeout(()=>{
@@ -133,4 +144,37 @@ async function convertToMp3(buffer,opts={}){
     try{fs.rmSync(dir,{recursive:true,force:true});}catch{}
   }
 }
-module.exports={DOWNLOAD_CMDS,AUDIO_CMDS,VIDEO_CMDS,MAX_BYTES,planDownload,ytDlpArgs,downloadMedia,convertToMp3,firstUrl};
+
+// Falar (Sakura V6 !falar pt texto): voz local com espeak-ng + ffmpeg,
+// sem API/chave externa. Texto vai por stdin (nunca vira argumento/comando).
+const TTS_VOICES={pt:'pt-br',en:'en-us',es:'es',fr:'fr',de:'de',it:'it',ja:'ja'};
+function parseSpeech(text){
+  const clean=String(text||'').trim().replace(/^["“]|["”]$/g,'').trim();
+  const m=clean.match(/^(pt|en|es|fr|de|it|ja)\b[\s:,-]*(.*)$/i);
+  const lang=m?m[1].toLowerCase():'pt';
+  const spoken=(m?m[2]:clean).trim().replace(/^["“]|["”]$/g,'').trim().slice(0,300);
+  return {lang,voice:TTS_VOICES[lang],text:spoken};
+}
+async function synthesizeSpeech(text,opts={}){
+  const parsed=parseSpeech(text);
+  if(!parsed.text)throw Object.assign(Error('usage'),{code:'usage'});
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-tts-'));
+  try{
+    const wav=path.join(dir,'fala.wav'),mp3=path.join(dir,'fala.mp3');
+    try{
+      await runProcess(opts.espeak||'espeak-ng',
+        ['-v',parsed.voice,'-s','165','-p','55','-w',wav,'--stdin'],
+        opts.timeoutMs||30000,opts.spawnImpl,parsed.text);
+    }catch(e){
+      if(e&&e.code==='ENOENT')throw Object.assign(Error('tts-unavailable'),{code:'tts-unavailable'});
+      throw e;
+    }
+    await runProcess(opts.ffmpeg||'ffmpeg',
+      ['-y','-i',wav,'-vn','-codec:a','libmp3lame','-b:a','96k','-fs',String(MAX_BYTES),mp3],
+      opts.timeoutMs||30000,opts.spawnImpl);
+    const stat=fs.statSync(mp3);
+    if(stat.size<512)throw Object.assign(Error('empty'),{code:'empty'});
+    return {buffer:fs.readFileSync(mp3),size:stat.size,filename:'fala.mp3',mime:'audio/mpeg',lang:parsed.lang,text:parsed.text};
+  }finally{try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
+}
+module.exports={DOWNLOAD_CMDS,AUDIO_CMDS,VIDEO_CMDS,MAX_BYTES,planDownload,ytDlpArgs,downloadMedia,convertToMp3,firstUrl,parseSpeech,synthesizeSpeech,TTS_VOICES};

@@ -1,12 +1,12 @@
 """Supervisor de contas adicionais. Sessões por ID; falhas isoladas do serviço principal."""
-import os,signal,subprocess,sys,time
+import os,shutil,signal,subprocess,sys,time
 from pathlib import Path
 import httpx
 ROOT=Path(__file__).resolve().parents[1]
 BASE=os.getenv('BACKEND_URL','http://127.0.0.1:8000').rstrip('/')
 AUTH={'Authorization':'Bearer '+os.environ['WORKER_TOKEN']}
 def main():
- children={};versions={};retry={};stopping=False
+ children={};versions={};retry={};seen_accounts=set();stopping=False
  def stop(*_):
   nonlocal stopping
   stopping=True
@@ -16,7 +16,25 @@ def main():
    while not stopping:
     try:
      response=client.get(BASE+'/internal/accounts',headers=AUTH);response.raise_for_status()
-     for r in response.json():
+     rows=response.json();current_ids={r['id'] for r in rows}
+     # Robô apagado no painel: encerra só o worker dele e limpa só
+     # accounts/<id>. Nunca mexe no volume inteiro nem em outra conta.
+     for absent_id in list(children):
+      if absent_id in current_ids or absent_id not in seen_accounts:continue
+      proc=children.pop(absent_id,None);versions.pop(absent_id,None);retry.pop(absent_id,None)
+      try:
+       if proc and proc.poll() is None:
+        proc.terminate()
+        try:proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:proc.kill();proc.wait(timeout=5)
+      except Exception:pass
+      try:
+       accounts_dir=(Path(os.environ.get('DATA_DIR',str(ROOT/'data')))/'accounts').resolve()
+       target=(accounts_dir/str(absent_id)).resolve()
+       if target.parent==accounts_dir and target.exists():shutil.rmtree(target)
+      except Exception:pass
+     seen_accounts.update(current_ids)
+     for r in rows:
       id=r['id'];p=children.get(id)
       if p and p.poll() is None and versions.get(id)!=r['worker_epoch']:
        p.terminate()

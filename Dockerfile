@@ -1,6 +1,6 @@
 FROM node:22-bookworm-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PUPPETEER_SKIP_DOWNLOAD=true CHROME_BIN=/usr/bin/chromium WA_DOCKER=true DATA_DIR=/app/data PATH=/opt/venv/bin:$PATH
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv chromium ca-certificates fonts-liberation tini ffmpeg && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-venv chromium ca-certificates fonts-liberation tini ffmpeg espeak-ng espeak-ng && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN python3 -m venv /opt/venv
 COPY requirements.txt .

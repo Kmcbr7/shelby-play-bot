@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),vm=require('node:vm');
 function harness(robot,opts={}){
-  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[],files=[];
+  const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-robots-')),sent=[],calls=[],unread=[],files=[],voices=[];
   const source=fs.readFileSync(path.join(__dirname,'../index.js'),'utf8')
     .replace(/setInterval\(control,\d+\);setInterval\(poll,2000\);control\(\);/,'')
     +'\nmodule.exports={robotReceived,robotUnreadScan,received,setup:(c,r)=>{client=c;robot=r;enabled=true;status="connected";}};';
@@ -11,7 +11,8 @@ function harness(robot,opts={}){
       downloadMedia:async plan=>({buffer:Buffer.from('midia-'+plan.kind),size:11,
         filename:plan.kind==='audio'?'audio.mp3':'video.mp4',
         mime:plan.kind==='audio'?'audio/mpeg':'video/mp4'}),
-      convertToMp3:async()=>({buffer:Buffer.from('mp3'),size:3,filename:'audio.mp3',mime:'audio/mpeg'})}
+      convertToMp3:async()=>({buffer:Buffer.from('mp3'),size:3,filename:'audio.mp3',mime:'audio/mpeg'}),
+      synthesizeSpeech:async text=>({buffer:Buffer.from('voz:'+text),size:10,filename:'falar.ogg',mime:'audio/ogg'})}
     :require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9'},on:()=>{}},__dirname:path.join(__dirname,'..'),
     console,AbortSignal,Date,Buffer,setInterval:()=>{},setTimeout,clearTimeout,
@@ -32,6 +33,7 @@ function harness(robot,opts={}){
     getAllUnreadMessages:async()=>unread,
     sendSeen:async(peer)=>{calls.push(['seen',peer]);},
     sendFile:async(peer,data,filename,caption)=>{files.push({peer,data,filename,caption});},
+    sendVoice:async(peer,data)=>{voices.push({peer,data});},
     getMessageById:async id=>opts.quoted||null,
     decryptFile:async()=>Buffer.from('video-bytes'),
   };
@@ -39,7 +41,7 @@ function harness(robot,opts={}){
   const msg=(body,extra={})=>({from:'120363000000000001@g.us',author:'5562000000001@c.us',
     body,type:'chat',isGroupMsg:true,id:{_serialized:'m'+Math.random()},
     sender:{pushname:'Dono',id:{_serialized:'5562000000001@c.us'}},...extra});
-  return {api:sandbox.module.exports,sent,calls,unread,files,msg,client,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
+  return {api:sandbox.module.exports,sent,calls,unread,files,voices,msg,client,cleanup:()=>fs.rmSync(tmp,{recursive:true,force:true})};
 }
 const base={groups:['120363000000000001@g.us'],state:'running',antilink:true,welcome:true,
   antispam:false,interactions:true,owner_number:'5562000000001',settings:{}};
@@ -602,4 +604,50 @@ test('Aleatory/Takeshi antigos/custom respondem o menu original',async()=>{
   try{await a.api.robotReceived(a.msg('!menu'));assert.match(a.sent[0].text,/Aleatory Bot/);}finally{a.cleanup();}
   const t=harness({...base,profile:'custom',name:'Takeshi Bot',source_name:'takeshi-bot.zip',prefix:'!'});
   try{await t.api.robotReceived(t.msg('/menu'));assert.match(t.sent[0].text,/Takeshi Bot/);}finally{t.cleanup();}
+});
+
+
+test('Sakura Bot V6 original responde menus ! em balão único, falar em áudio e sakura conversando',async()=>{
+  const h=harness({...base,profile:'sakura_v6',name:'Sakura Bot V6',prefix:'!',owner_name:'Dono Teste',owner_number:'5562000000001'});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,1,'menu original em um balão só');
+    assert.match(h.sent[0].text,/Sakura Bot V6|SAKURA/i);
+    assert.match(h.sent[0].text,/!falar/);
+    assert.match(h.sent[0].text,/!sakura/);
+    assert.doesNotMatch(h.sent[0].text,/cassino|pornhub|seradm|transmitir|puxadados|gerarcpf|hentai|Shelby/i);
+    await h.api.robotReceived(h.msg('!menuadm'));
+    assert.match(h.sent.at(-1).text,/!antilink/);
+    await h.api.robotReceived(h.msg('!menulider'));
+    assert.match(h.sent.at(-1).text,/!servip|!addvip|!numero-dono/i);
+    assert.doesNotMatch(h.sent.at(-1).text,/transmitir|bcgp|seradm/i);
+    await h.api.robotReceived(h.msg('!menuplay'));
+    assert.match(h.sent.at(-1).text,/play|download/i);
+    await h.api.robotReceived(h.msg('!figurinhas'));
+    assert.match(h.sent.at(-1).text,/figurinha|sticker/i);
+    await h.api.robotReceived(h.msg('!menulogos'));
+    assert.match(h.sent.at(-1).text,/logo/i);
+    await h.api.robotReceived(h.msg('!menuvip'));
+    assert.match(h.sent.at(-1).text,/!Delete|!Lerfoto|!ping/i); assert.doesNotMatch(h.sent.at(-1).text,/!roubar/i);
+    await h.api.robotReceived(h.msg('!antilink 1'));
+    assert.match(h.sent.at(-1).text,/ativado|Ja esta ativado/i);
+    await h.api.robotReceived(h.msg('!falar pt oi, tudo bem?'));
+    assert.equal(h.voices.length,1,'falar soltou áudio de voz');
+    assert.match(h.voices[0].data,/^data:audio\/ogg;base64,/);
+    await h.api.robotReceived(h.msg('!sakura oi'));
+    assert.match(h.sent.at(-1).text,/Sakura|menu/i);
+    await h.api.robotReceived(h.msg('!playvoz teste'));
+    assert.match(h.sent.at(-1).text,/Baixando|áudio|audio/i);
+    assert.equal(h.files.at(-1).filename,'audio.mp3');
+  }finally{h.cleanup();}
+});
+
+test('Sakura V6 antiga/custom do Scheyot responde o menu original dela',async()=>{
+  const h=harness({...base,profile:'custom',name:'Sakura Bot V6',source_name:'sakura-botv6.9.5.zip',prefix:'!'});
+  try{
+    await h.api.robotReceived(h.msg('!menu'));
+    assert.equal(h.sent.length,1);
+    assert.match(h.sent[0].text,/!falar|!menulider|SAKURA/i);
+    assert.doesNotMatch(h.sent[0].text,/modobrincadeira|Robô de grupos Shelby/i);
+  }finally{h.cleanup();}
 });

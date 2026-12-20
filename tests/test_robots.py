@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'sakura', 'zapgram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'zapgram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -541,7 +541,7 @@ def test_aleatory_takeshi_catalog_create_and_upload_recognition():
         h = admin(client)
         catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
         assert [c['profile'] for c in client.get('/api/robots').json()['catalog']] == [
-            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'aleatory', 'takeshi', 'zapgram']
+            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'zapgram']
         ale = catalog['aleatory']
         assert ale['name'] == 'Aleatory Bot' and ale['channel'] == 'whatsapp'
         assert ale['prefix'] == '!'  # prefixo original (dono/settings.json)
@@ -565,3 +565,90 @@ def test_aleatory_takeshi_catalog_create_and_upload_recognition():
         assert uploaded['name'] == 'Aleatory Bot'
         assert uploaded['config']['profile'] == 'aleatory'
         assert uploaded['config']['prefix'] == '!'
+
+
+def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
+    import io
+    import zipfile
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        data = client.get('/api/robots').json()
+        catalog = {c['profile']: c for c in data['catalog']}
+        assert [c['profile'] for c in data['catalog']] == [
+            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6',
+            'aleatory', 'takeshi', 'zapgram']
+        v6 = catalog['sakura_v6']
+        assert v6['name'] == 'Sakura Bot V6' and v6['channel'] == 'whatsapp'
+        assert v6['prefix'] == '!'  # prefixo original (dono/settings.json V6.9.5)
+        assert len(v6['commands']) >= 400
+        for cmd in ('menu', 'menuadm', 'menulider', 'menuplay', 'figurinhas',
+                    'menulogos', 'menuvip', 'infomestre', 'falar', 'sakura',
+                    'antilink', 'playvoz'):
+            assert cmd in v6['commands']
+        for forbidden in ('seradm', 'transmitir', 'puxadados', 'gerarcpf',
+                          'cassino', 'pornhub', 'hentai', 'banghost'):
+            assert forbidden not in v6['commands']
+        # A Sakura atual continua intacta, separada da original V6.
+        assert catalog['sakura']['name'] == 'Sakura Bot'
+        assert catalog['sakura']['prefix'] == '.'
+        created = client.post('/api/robots', headers=h,
+                              json={'profile': 'sakura_v6'}).json()
+        assert created['name'] == 'Sakura Bot V6'
+        assert created['config']['profile'] == 'sakura_v6'
+        assert created['config']['prefix'] == '!'
+        # Troca sem desconectar para a V6 no mesmo número.
+        other = client.post('/api/robots', headers=h,
+                            json={'profile': 'sakura'}).json()
+        client.post(f"/internal/accounts/{other['id']}/heartbeat", headers=worker,
+                    json={'status': 'connected', 'identity': '5562999998888@c.us',
+                          'detail': ''})
+        switched = client.post(f"/api/robots/{other['id']}/switch", headers=h,
+                               json={'profile': 'sakura_v6'}).json()
+        assert switched['id'] == other['id']
+        assert switched['name'] == 'Sakura Bot V6'
+        assert switched['status'] == 'connected'
+        assert switched['config']['profile'] == 'sakura_v6'
+        assert switched['config']['prefix'] == '!'
+        # Upload da base original é reconhecido como V6, não como a atual.
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, 'w') as z:
+            z.writestr('sakura-botv6.9.5/dono/settings.json',
+                       '{"prefix":"!","nomeBot":"SAKURA-BOT V6.9.5"}')
+            z.writestr('sakura-botv6.9.5/menus/menu.js',
+                       '// Scheyot menulider menuplay infomestre figurinhas falar sakura')
+        uploaded = client.post('/api/robots/upload', headers=h,
+                               files={'file': ('sakura-botv6.9.5.zip',
+                                               buffer.getvalue(),
+                                               'application/zip')}).json()
+        assert uploaded['name'] == 'Sakura Bot V6'
+        assert uploaded['config']['profile'] == 'sakura_v6'
+        assert uploaded['config']['prefix'] == '!'
+        # Gerenciar/deletar: nome errado não apaga; online não apaga.
+        wrong = client.post(f"/api/robots/{created['id']}/delete", headers=h,
+                            json={'confirm_name': 'outro nome'})
+        assert wrong.status_code == 422
+        online = client.post(f"/api/robots/{other['id']}/delete", headers=h,
+                             json={'confirm_name': 'Sakura Bot V6'})
+        assert online.status_code == 409
+        # ZapGram usando este robô como envio bloqueia a exclusão.
+        zap = client.post('/api/robots', headers=h, json={
+            'profile': 'zapgram',
+            'token': '123456789:AAEexemploDeTokenParaTeste1234567890'}).json()
+        client.put(f"/api/robots/{zap['id']}/config", headers=h,
+                   json={'zapgram': {'whatsapp_account_id': created['id']}})
+        blocked = client.post(f"/api/robots/{created['id']}/delete", headers=h,
+                              json={'confirm_name': 'Sakura Bot V6'})
+        assert blocked.status_code == 409
+        client.put(f"/api/robots/{zap['id']}/config", headers=h,
+                   json={'zapgram': {'whatsapp_account_id': 0}})
+        # Agora apaga só o robô salvo; catálogo e os outros continuam.
+        deleted = client.post(f"/api/robots/{created['id']}/delete", headers=h,
+                              json={'confirm_name': 'sakura bot v6'})
+        assert deleted.status_code == 200, deleted.text
+        assert deleted.json()['ok'] is True
+        after = client.get('/api/robots').json()
+        assert len(after['catalog']) == 9
+        ids = [r['id'] for r in after['robots']]
+        assert created['id'] not in ids
+        assert other['id'] in ids and uploaded['id'] in ids and zap['id'] in ids
