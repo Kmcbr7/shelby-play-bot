@@ -597,20 +597,20 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         assert created['name'] == 'Sakura Bot V6'
         assert created['config']['profile'] == 'sakura_v6'
         assert created['config']['prefix'] == '!'
-        # !divug salva por grupo (ligado, texto oficial e pedido) e
-        # sobrevive ao deploy pelo settings do robô.
+        # !divug: só o dono divulga; o texto oficial salva por grupo
+        # e sobrevive ao deploy pelo settings do robô. Sem liberação
+        # para membros nem pedido/aprovação (divug_on/pend limpos).
         group = '120363000000000001'
         client.post(f"/internal/accounts/{created['id']}/robot-config",
                     headers=worker, json={'settings': {
-                        f'divug_on_{group}': True,
                         f'divug_text_{group}': 'Grupo novo, entra aí!',
-                        f'divug_pend_{group}': '{"by":"5562000000002",'
-                                               '"text":"meu canal","at":1}'}})
+                        f'divug_on_{group}': False,
+                        f'divug_pend_{group}': ''}})
         listed = {r['id']: r for r in client.get('/api/robots').json()['robots']}
         saved_settings = listed[created['id']]['config']['settings']
-        assert saved_settings[f'divug_on_{group}'] is True
         assert saved_settings[f'divug_text_{group}'] == 'Grupo novo, entra aí!'
-        assert 'meu canal' in saved_settings[f'divug_pend_{group}']
+        assert saved_settings[f'divug_on_{group}'] is False
+        assert saved_settings[f'divug_pend_{group}'] == ''
         # Troca sem desconectar para a V6 no mesmo número.
         other = client.post('/api/robots', headers=h,
                             json={'profile': 'sakura'}).json()

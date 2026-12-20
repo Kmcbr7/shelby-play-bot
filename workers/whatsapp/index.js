@@ -1324,105 +1324,52 @@ async function robotCommand(message,peer,sender,parsed){
   // sticker/mídia, pesquisas seguras) pelos nomes originais de cada base.
   if(await robotSharedEngine(message,peer,sender,parsed,{prefix,owner,isAdmin,settings,groupKey,profile}))return true;
   // ----- Divug (Sakura Bot V6, menuadm > Configurar-GP) -----
-  // Na base original o comando fica no menu de admin, ao lado de
-  // fotogp/descgp/nomegp/novolik, com o exemplo !divug "gpnovo": é a
-  // divulgação do grupo, configurada pelo admin. Aqui funciona de
-  // verdade, só neste grupo (nada de transmissão em massa):
-  // admin liga/desliga, salva e posta o texto oficial; membro pede
-  // autorização e o admin aprova/recusa com o mesmo comando.
+  // Divulgação do grupo, só neste grupo (nada de transmissão em
+  // massa) e só o dono configurado do robô divulga/configura —
+  // pedido do Káryston em 2026-12-20: "só eu divulgo". Admin comum
+  // e admin autorizado NÃO divulgam por aqui; identity.owner inclui
+  // admin autorizado, por isso a conferência é isRobotOwner direto
+  // nos IDs resolvidos (LID -> telefone).
   if(['divug','divulgar','divulgacao'].includes(cmd)){
-    const onKey='divug_on_'+groupKey,textKey='divug_text_'+groupKey,pendKey='divug_pend_'+groupKey;
-    const enabled=settings[onKey]===true||settings[onKey]==='1';
+    const textKey='divug_text_'+groupKey;
     const saved=String(settings[textKey]||'');
-    let pending=null;try{pending=JSON.parse(String(settings[pendKey]||''));}catch{}
-    if(pending&&(!pending.text||Date.now()-Number(pending.at||0)>86400000))pending=null;
-    const senderNum=String(sender).replace(/\D/g,'');
-    const postDivug=async(body,who)=>{
-      await robotSay(peer,'📣 *DIVULGAÇÃO*\n\n'+body+(who?'\n\n— @'+who:''),who?[who+'@c.us']:undefined);
-    };
+    await resolveRobotIdentity(identity);
+    const trueOwner=identity.ids.some(id=>isRobotOwner(id));
+    const postDivug=async body=>{await robotSay(peer,'📣 *DIVULGAÇÃO*\n\n'+body);};
     const statusText=()=> '📣 *Divulgação do grupo*\n\n'+
-      'Status: '+(enabled?'✅ liberada para os membros':'🔒 só com autorização dos admins')+'\n'+
       'Texto oficial: '+(saved?saved:'(nenhum salvo ainda)')+'\n'+
-      'Pedido esperando: '+(pending?('@'+pending.by+' — '+pending.text):'nenhum')+'\n\n'+
-      (isAdmin
-        ? 'Admin usa assim:\n'+prefix+'divug 1 — libera divulgação dos membros\n'+
-          prefix+'divug 0 — volta a pedir autorização\n'+
-          prefix+'divug texto ou link — salva e posta a divulgação oficial\n'+
-          prefix+'divug gpnovo — posta a divulgação com o link do grupo\n'+
-          (pending?prefix+'divug aprovar — posta o pedido esperando\n'+prefix+'divug recusar — apaga o pedido\n':'')+
-          prefix+'divug apagar — limpa texto oficial e pedido'
-        : 'Membro usa assim:\n'+prefix+'divug texto ou link — '+
-          (enabled?'posta sua divulgação aqui no grupo':'pede autorização aos admins'));
+      'Só o dono divulga neste grupo.'+
+      (trueOwner?'\n\nDono usa assim:\n'+
+        prefix+'divug texto ou link — salva e posta a divulgação oficial\n'+
+        prefix+'divug gpnovo — posta a divulgação com o link do grupo\n'+
+        prefix+'divug apagar — limpa o texto oficial':'');
     if(!text||['status','info','ajuda'].includes(arg)){await robotSay(peer,statusText());return true;}
-    if(['1','on','ativar','liberar'].includes(arg)){
-      if(!isAdmin)return denyAdmin();
-      await robotSave({settings:{[onKey]:true}});
-      await robotSay(peer,'✅ Divulgação liberada neste grupo. Membro posta com '+prefix+'divug texto ou link.');
-      return true;
-    }
-    if(['0','off','desativar','fechar'].includes(arg)){
-      if(!isAdmin)return denyAdmin();
-      await robotSave({settings:{[onKey]:false}});
-      await robotSay(peer,'🔒 Divulgação fechada. Agora membro pede autorização com '+prefix+'divug texto ou link e um admin aprova com '+prefix+'divug aprovar.');
-      return true;
-    }
-    if(['aprovar','aprovado','aceitar'].includes(arg)){
-      if(!isAdmin)return denyAdmin();
-      if(!pending){await robotSay(peer,'📣 Nenhum pedido de divulgação esperando. Membro pede com '+prefix+'divug texto ou link.');return true;}
-      await robotSave({settings:{[pendKey]:''}});
-      await postDivug(pending.text,pending.by);
-      return true;
-    }
-    if(['recusar','recusado','negar'].includes(arg)){
-      if(!isAdmin)return denyAdmin();
-      if(!pending){await robotSay(peer,'📣 Nenhum pedido de divulgação esperando.');return true;}
-      await robotSave({settings:{[pendKey]:''}});
-      await robotSay(peer,'⛔ Pedido de divulgação de @'+pending.by+' recusado.',[pending.by+'@c.us']);
-      return true;
+    if(!trueOwner){await robotSay(peer,'⛔ Só o dono divulga neste grupo.');return true;}
+    // Sem liberação para membros nem pedido/aprovação: 1/0/aprovar/
+    // recusar não fazem mais nada além de mostrar como o dono usa.
+    if(['1','0','on','off','ativar','liberar','desativar','fechar',
+        'aprovar','aprovado','aceitar','recusar','recusado','negar'].includes(arg)){
+      await robotSay(peer,statusText());return true;
     }
     if(['apagar','limpar','reset'].includes(arg)){
-      if(!isAdmin)return denyAdmin();
-      await robotSave({settings:{[textKey]:'',[pendKey]:''}});
-      await robotSay(peer,'🗑️ Texto oficial e pedido de divulgação apagados.');
+      await robotSave({settings:{[textKey]:'',
+        ['divug_on_'+groupKey]:false,['divug_pend_'+groupKey]:''}});
+      await robotSay(peer,'🗑️ Divulgação oficial apagada.');
       return true;
     }
     const body=text.trim().slice(0,500);
-    if(isAdmin){
-      if(normCmd(body)==='gpnovo'){
-        const link=await callGroup(['getGroupInviteLink','getInviteLink','groupInviteCode'],[peer]);
-        const code=typeof link==='string'?link.replace('https://chat.whatsapp.com/',''):'';
-        const invite=code?'https://chat.whatsapp.com/'+code:'';
-        const official=(saved?saved+'\n\n':'')+(invite?'Entre no grupo: '+invite:'');
-        if(!official){await robotSay(peer,'📣 Salva primeiro o texto com '+prefix+'divug texto ou link. Não consegui pegar o link do grupo (o robô precisa ser admin).');return true;}
-        await postDivug(official);
-        return true;
-      }
-      await robotSave({settings:{[textKey]:body}});
-      await postDivug(body);
+    if(normCmd(body)==='gpnovo'){
+      const link=await callGroup(['getGroupInviteLink','getInviteLink','groupInviteCode'],[peer]);
+      const code=typeof link==='string'?link.replace('https://chat.whatsapp.com/',''):'';
+      const invite=code?'https://chat.whatsapp.com/'+code:'';
+      const official=(saved?saved+'\n\n':'')+(invite?'Entre no grupo: '+invite:'');
+      if(!official){await robotSay(peer,'📣 Salva primeiro o texto com '+prefix+'divug texto ou link. Não consegui pegar o link do grupo (o robô precisa ser admin).');return true;}
+      await postDivug(official);
       return true;
     }
-    // Membro comum: liberado posta uma vez (com espera anti-spam);
-    // fechado vira pedido registrado, marcando os admins.
-    if(enabled){
-      const cooldowns=globalThis.__divugCooldowns||(globalThis.__divugCooldowns=new Map());
-      const coolKey=groupKey+':'+senderNum,last=Number(cooldowns.get(coolKey)||0);
-      if(Date.now()-last<600000){
-        await robotSay(peer,'⏳ Calma aí: divulgação de novo só daqui a '+
-          Math.max(1,Math.ceil((600000-(Date.now()-last))/60000))+' min, pra não virar spam.');
-        return true;
-      }
-      cooldowns.set(coolKey,Date.now());
-      await postDivug(body,senderNum);return true;
-    }
-    if(pending&&pending.by!==senderNum){
-      await robotSay(peer,'⏳ Já tem um pedido de divulgação esperando o admin decidir. Espera ele aprovar ou recusar.');
-      return true;
-    }
-    await robotSave({settings:{[pendKey]:JSON.stringify({by:senderNum,text:body,at:Date.now()})}});
-    const adminIds=await robotAdmins(peer);
-    await robotSay(peer,'📣 Pedido de divulgação de @'+senderNum+' registrado:\n\n'+body+
-      '\n\nAdmin aprova com '+prefix+'divug aprovar ou recusa com '+prefix+'divug recusar.',
-      [sender,...adminIds]);
+    await robotSave({settings:{[textKey]:body,
+      ['divug_on_'+groupKey]:false,['divug_pend_'+groupKey]:''}});
+    await postDivug(body);
     return true;
   }
   if(cmd==='calcular'){
