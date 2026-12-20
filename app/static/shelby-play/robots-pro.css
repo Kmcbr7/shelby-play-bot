@@ -278,3 +278,16 @@
  .rb-side{position:static;width:100%;height:auto;transform:none}
  .rb-layout{margin-top:10px}
 }
+
+/* Gerenciar robôs: apagar com confirmação, sem apertar o celular */
+.rb-manage-card{display:flex;align-items:center;gap:12px;width:100%;box-sizing:border-box;padding:12px;margin-top:10px;border:1px solid rgba(212,175,55,.22);border-radius:16px;background:rgba(255,255,255,.035)}
+.rb-manage-card .rb-info{flex:1;min-width:0}
+.rb-manage-actions{display:flex;flex-direction:column;gap:8px;flex:0 0 auto}
+.rb-manage-actions .rb-mini{min-height:42px;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.rb-manage-actions .rb-mini svg{width:17px;height:17px}
+@media (max-width:640px){
+  .rb-manage-card{align-items:flex-start;flex-wrap:wrap}
+  .rb-manage-card .rb-info{flex:1 1 calc(100% - 64px)}
+  .rb-manage-actions{flex:1 1 100%;flex-direction:row}
+  .rb-manage-actions .rb-mini{flex:1;min-height:48px}
+}
