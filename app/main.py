@@ -220,6 +220,8 @@ from .studio import register as register_studio
 register_studio(app,require_admin)
 from .client_area import register as register_client_area
 register_client_area(app,require_admin,templates)
+from .robot_client import register as register_robot_client
+register_robot_client(app,require_admin)
 from .email_smtp import register as register_email
 register_email(app,require_admin)
 

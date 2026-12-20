@@ -73,6 +73,8 @@ def init_db():
         from .robots import SCHEMA as ROBOT_SCHEMA, upgrade as robot_upgrade
         c.executescript(ROBOT_SCHEMA)
         robot_upgrade(c)
+        from .robot_client import upgrade as robot_client_upgrade
+        robot_client_upgrade(c)
         _account_columns={r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}
         for _col,_definition in [("pair_code","TEXT DEFAULT ''"),("pair_created","REAL DEFAULT 0")]:
             if _col not in _account_columns:

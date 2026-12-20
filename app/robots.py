@@ -253,9 +253,19 @@ def robot_logs(c, account_id, limit=80):
 
 
 def worker_robot(c, account_id):
-    """Configuração que o worker recebe: interruptores + grupos protegidos."""
+    """Configuração que o worker recebe: interruptores + grupos protegidos.
+
+    Robô de cliente com plano vencido/suspenso chega pausado ao worker,
+    mesmo sem o cliente abrir a área dele. Robô do Master não muda."""
     row = c.execute("SELECT name FROM service_accounts WHERE id=?", (account_id,)).fetchone()
-    return {**config_of(c, account_id), "name": row[0] if row else "",
+    cfg = config_of(c, account_id)
+    try:
+        from .robot_client import subscription_allows
+        if not subscription_allows(c, account_id):
+            cfg = {**cfg, "state": "paused", "subscription_suspended": True}
+    except Exception:
+        pass
+    return {**cfg, "name": row[0] if row else "",
             "groups": protected_peers(c, account_id)}
 
 
@@ -513,6 +523,7 @@ def register(app, admin, worker):
                     ("account_commands", "account_id=?"),
                     ("marketing_groups", "account_id=?"),
                     ("robot_groups", "account_id=?"),
+                    ("robot_ownership", "account_id=?"),
                     ("robot_logs", "account_id=?"),
                     ("robot_configs", "account_id=?")):
                 if table in tables:
