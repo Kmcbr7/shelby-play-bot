@@ -7,4 +7,4 @@ python-multipart==0.0.32
 pyotp==2.10.0
 python-dotenv==1.2.4
 tzdata==2026.5
-yt-dlp==2026.12.12
+yt-dlp[default,curl-cffi]==2026.12.12

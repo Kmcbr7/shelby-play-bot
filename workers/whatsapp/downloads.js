@@ -31,9 +31,27 @@ function hostMatches(host,bases){return bases.some(b=>host===b||host.endsWith('.
 function classifyDownloadError(e){
   const raw=String((e&&e.stderr)||(e&&e.stdout)||(e&&e.message)||e||'').toLowerCase();
   if(e&&e.code==='timeout')return 'timeout';
-  if(/login|log in|sign in|cookies|authentication|private|privado|not available|unavailable|blocked|403|forbidden|rate.?limit|too many requests/.test(raw))return 'login';
+  if(/does not pass filter/.test(raw))return 'too-long';
   if(/file is larger|max-filesize|too large/.test(raw))return 'too-big';
+  if(/requested format is not available|no video formats|format is not available|impersonate/.test(raw))return 'format';
+  if(/private|privado|login required|log in|sign in|cookies|authentication|age-restricted|not available|unavailable/.test(raw))return 'login';
+  if(/certificate|ssl|timed out|timeout|connection|network|eof occurred|403|forbidden|rate.?limit|too many requests|blocked/.test(raw))return 'network';
   return (e&&e.code)||'exit';
+}
+// Limpa rastreio do link sem quebrar o código do post/reel/share.
+function normalizeSocialUrl(platform,url){
+  try{
+    const u=new URL(url);
+    if(platform==='instagram'){
+      u.protocol='https:';u.hostname='www.'+D('instagram','com');
+      u.pathname=u.pathname.replace(/\/+$/,'')+'/';u.search='';u.hash='';
+      return u.toString();
+    }
+    for(const k of [...u.searchParams.keys()])
+      if(/^(utm_|igsh|fbclid|gclid|si$|feature$|_rdr|_t$)/.test(k))u.searchParams.delete(k);
+    u.hash='';
+    return u.toString();
+  }catch{return url;}
 }
 const SOCIAL_CMDS={instagram:'instagram',instagram_video:'instagram',instagram_audio:'instagram',instavideo:'instagram',instaaudio:'instagram',facebook:'facebook',facebook_video:'facebook',facebook_audio:'facebook',xtwitter:'twitter',twitter:'twitter',twitter_video:'twitter',twitter_audio:'twitter',pinterest:'pinterest',pinterestvid:'pinterest',pintereste:'pinterest',threads:'threads',threads_audio:'threads',kwai:'kwai',kwai_audio:'kwai',soundcloud:'soundcloud',mediafire:'mediafire',googledrive:'googledrive',mega:'mega'};
 
@@ -55,43 +73,62 @@ function planDownload(cmd,text){
   if(['tiktok','tiktokvd','tiktokaudio','tiktokvideo','tiktok_video','tiktok_audio','tiktokad','baixartiktok'].includes(cmd)){
     if(!url)return {error:'usage',kind,platform:'tiktok'};
     if(!hostMatches(hostOf(url),SOCIAL_HOSTS.tiktok))return {error:'host',kind,platform:'tiktok'};
-    return {cmd,kind,source:url,search:false,platform:'tiktok'};
+    return {cmd,kind,source:normalizeSocialUrl('tiktok',url),search:false,platform:'tiktok'};
   }
   if(SOCIAL_CMDS[cmd]){
     const platform=SOCIAL_CMDS[cmd];
     if(!url)return {error:'usage',kind,platform};
     if(!hostMatches(hostOf(url),SOCIAL_HOSTS[platform]))return {error:'host',kind,platform};
-    return {cmd,kind,source:url,search:false,platform};
+    return {cmd,kind,source:normalizeSocialUrl(platform,url),search:false,platform};
   }
   if(cmd==='multidl'){
     if(!url)return {error:'usage',kind,platform:'social'};
     const host=hostOf(url);
     const platform=Object.keys(SOCIAL_HOSTS).find(k=>hostMatches(host,SOCIAL_HOSTS[k]));
     if(!platform&&!YT_HOSTS.has(host))return {error:'host',kind,platform:'social'};
-    return {cmd,kind,source:url,search:false,platform:platform||'youtube'};
+    return {cmd,kind,source:normalizeSocialUrl(platform||'youtube',url),search:false,platform:platform||'youtube'};
   }
   if(url){
     const host=hostOf(url);
     const platform=Object.keys(SOCIAL_HOSTS).find(k=>hostMatches(host,SOCIAL_HOSTS[k]));
     if(!YT_HOSTS.has(host)&&!platform)return {error:'host',kind,platform:'youtube'};
-    return {cmd,kind,source:url,search:false,platform:platform||'youtube'};
+    return {cmd,kind,source:normalizeSocialUrl(platform||'youtube',url),search:false,platform:platform||'youtube'};
   }
   if(!clean)return {error:'usage',kind};
   // play/ytaudio/ytvideo aceitam nome da música/vídeo (busca no YouTube).
   return {cmd,kind,source:'ytsearch1:'+clean.slice(0,120),search:true,query:clean.slice(0,120)};
 }
-function ytDlpArgs(plan,outTemplate){
+const BROWSER_UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+function ytDlpArgs(plan,outTemplate,variant='fit',opts={}){
   const maxDuration=plan.kind==='audio'?900:600;
-  const args=['--no-playlist','--no-warnings','--no-progress',
-    '--socket-timeout','15','--retries','2','--fragment-retries','2',
-    '--js-runtimes','node',
-    '--max-filesize',String(MAX_BYTES),
-    '--match-filter','duration <= '+maxDuration,
+  const social=plan.platform&&plan.platform!=='youtube';
+  const args=['--no-playlist','--no-warnings','--no-progress','--no-mtime',
+    '--socket-timeout','20','--retries','3','--fragment-retries','3',
+    '--concurrent-fragments','1','--js-runtimes','node',
+    '--max-filesize',String(variant==='any'?64*1024*1024:MAX_BYTES),
     '-o',outTemplate];
+  // Rede social (Instagram/Facebook/X/...): o metadado muitas vezes vem
+  // SEM duration e o --match-filter rejeita o vídeo (yt-dlp sai 0 sem
+  // baixar nada). Duração é conferida depois, com ffprobe.
+  if(!social)args.push('--match-filter','duration <= '+maxDuration);
+  if(social){
+    args.push('--user-agent',BROWSER_UA,
+      '--add-header','Accept-Language:pt-BR,pt;q=0.9,en;q=0.8');
+    const root={instagram:'https://www.'+D('instagram','com')+'/',facebook:'https://www.'+D('facebook','com')+'/'};
+    if(root[plan.platform])args.push('--add-header','Referer:'+root[plan.platform]);
+    if(opts.impersonate)args.push('--impersonate','chrome');
+  }
   if(plan.kind==='audio'){
-    args.push('-f','bestaudio/best','-x','--audio-format','mp3','--audio-quality','128K');
+    args.push('-f',variant==='small'?'worstaudio/bestaudio/best':'bestaudio/best',
+      '-x','--audio-format','mp3','--audio-quality','128K');
+  }else if(variant==='small'){
+    // Reel vertical: largura é a medida certa (720x1280 tem height 1280).
+    args.push('-f','b[ext=mp4][width<=480]/b[ext=mp4][height<=480]/bv*[width<=480][ext=mp4]+ba[ext=m4a]/worst[ext=mp4]/worst',
+      '--merge-output-format','mp4');
+  }else if(variant==='any'){
+    args.push('-f','b[ext=mp4]/b/worst[ext=mp4]/worst','--merge-output-format','mp4');
   }else{
-    args.push('-f','bv*[height<=480][ext=mp4]+ba[ext=m4a]/b[height<=480][ext=mp4]/b[height<=480]/b',
+    args.push('-f','b[ext=mp4][vcodec^=avc1][width<=720]/b[ext=mp4][vcodec^=avc1]/b[ext=mp4][width<=720]/b[ext=mp4][height<=720]/b[ext=mp4]/bv*[width<=720][ext=mp4]+ba[ext=m4a]/bv*[height<=720][ext=mp4]+ba[ext=m4a]/b',
       '--merge-output-format','mp4');
   }
   args.push(plan.source);
@@ -122,28 +159,70 @@ function runProcess(command,args,timeoutMs,spawnImpl,input){
 // Baixa com yt-dlp para pasta temporária e devolve {buffer,filename,mime}.
 // spawnImpl é injetável para teste; em produção usa o yt-dlp do venv
 // (python -m yt_dlp) ou o binário yt-dlp, o que existir.
+async function probeMedia(file,opts={}){
+  try{
+    const {out}=await runProcess(opts.ffprobe||'ffprobe',
+      ['-v','error','-select_streams','v:0','-show_entries','stream=codec_name',
+       '-show_entries','format=duration','-of','csv=p=0',file],15000,opts.spawnImpl);
+    const parts=out.trim().split(/\s+/);
+    const d=parseFloat(parts[parts.length-1]);
+    return {duration:Number.isFinite(d)?d:0,codec:parts[0]||''};
+  }catch{return {duration:0,codec:''};}
+}
 async function downloadMedia(plan,opts={}){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shelby-dl-'));
   try{
     const template=path.join(dir,'media.%(ext)s');
-    const args=ytDlpArgs(plan,template);
-    const runners=opts.runners||[['yt-dlp',args],['python3',['-m','yt_dlp',...args]],['python',['-m','yt_dlp',...args]]];
-    let lastErr=null;
-    for(const [command,cmdArgs] of runners){
-      try{await runProcess(command,cmdArgs,opts.timeoutMs||120000,opts.spawnImpl);lastErr=null;break;}
-      catch(e){
-        lastErr=e;
-        if(e&&e.code!=='ENOENT')break; // achou o programa; erro é do download
+    // Tentativas progressivas: formato que cabe -> menor -> qualquer um
+    // (transcodifica pra caber). Instagram/Facebook tentam impersonate
+    // de navegador primeiro; se não estiver disponível, cai pro normal.
+    const attempts=[];
+    if(plan.platform==='instagram'||plan.platform==='facebook')
+      attempts.push({variant:'fit',impersonate:true});
+    attempts.push({variant:'fit'},{variant:'small'});
+    if(plan.kind==='video')attempts.push({variant:'any'});
+    let lastErr=null,file=null;
+    for(const att of attempts){
+      for(const f of fs.readdirSync(dir))try{fs.rmSync(path.join(dir,f),{force:true});}catch{}
+      const args=ytDlpArgs(plan,template,att.variant,att);
+      const runners=opts.runners||[['yt-dlp',args],['python3',['-m','yt_dlp',...args]],['python',['-m','yt_dlp',...args]]];
+      let err=null,stdout='';
+      for(const [command,cmdArgs] of runners){
+        try{const r=await runProcess(command,cmdArgs,opts.timeoutMs||120000,opts.spawnImpl);stdout=(r&&r.out)||'';err=null;break;}
+        catch(e){err=e;if(e&&e.code!=='ENOENT')break;}
       }
+      if(!err){
+        const files=fs.readdirSync(dir).filter(f=>f.startsWith('media.')&&!f.endsWith('.part'));
+        if(files.length){file=path.join(dir,files.sort()[0]);lastErr=null;break;}
+        // yt-dlp sai 0 sem baixar quando o filtro de duração rejeita.
+        err=Object.assign(Error('empty'),{code:'empty',stdout});
+      }
+      lastErr=Object.assign(err,{code:classifyDownloadError(err)});
+      if(lastErr.code==='too-long')break;
+      if(lastErr.code==='login'&&!att.impersonate)break; // privado/login: não adianta insistir
+      if(lastErr.code==='timeout')break;
     }
-    if(lastErr)throw Object.assign(lastErr,{code:classifyDownloadError(lastErr)});
-    const files=fs.readdirSync(dir).filter(f=>f.startsWith('media.'));
-    if(!files.length)throw Object.assign(Error('empty'),{code:'empty'});
-    const file=path.join(dir,files[0]);
-    const stat=fs.statSync(file);
-    if(stat.size>MAX_BYTES)throw Object.assign(Error('too-big'),{code:'too-big'});
+    if(!file)throw lastErr||Object.assign(Error('empty'),{code:'empty'});
+    let stat=fs.statSync(file);
     if(stat.size<1024)throw Object.assign(Error('empty'),{code:'empty'});
-    const ext=path.extname(files[0]).toLowerCase();
+    const {duration,codec}=await probeMedia(file,opts);
+    const maxDuration=plan.kind==='audio'?900:600;
+    if(duration>maxDuration)throw Object.assign(Error('too-long'),{code:'too-long'});
+    let ext=path.extname(file).toLowerCase();
+    if(plan.kind==='video'&&(stat.size>MAX_BYTES||ext!=='.mp4'||(codec&&codec!=='h264'))){
+      // Transcodifica pra MP4 H.264 que o WhatsApp aceita e que caiba.
+      const out=path.join(dir,'video.mp4');
+      try{
+        await runProcess(opts.ffmpeg||'ffmpeg',
+          ['-y','-i',file,'-vf',"scale='trunc(min(720,iw)/2)*2':-2",
+           '-c:v','libx264','-preset','veryfast','-crf','28',
+           '-c:a','aac','-b:a','96k','-fs',String(MAX_BYTES),
+           '-movflags','+faststart',out],opts.timeoutMs||120000,opts.spawnImpl);
+        const st=fs.statSync(out);
+        if(st.size>=1024&&st.size<=MAX_BYTES){file=out;stat=st;ext='.mp4';}
+      }catch{}
+    }
+    if(stat.size>MAX_BYTES)throw Object.assign(Error('too-big'),{code:'too-big'});
     return {buffer:fs.readFileSync(file),size:stat.size,
       filename:plan.kind==='audio'?'audio.mp3':'video'+(ext||'.mp4'),
       mime:plan.kind==='audio'?'audio/mpeg':'video/mp4'};
@@ -399,4 +478,4 @@ async function searchYoutube(query,opts={}){
   throw lastErr||Object.assign(Error('empty'),{code:'empty'});
 }
 
-module.exports={DOWNLOAD_CMDS,AUDIO_CMDS,VIDEO_CMDS,MAX_BYTES,planDownload,ytDlpArgs,downloadMedia,convertToMp3,firstUrl,parseSpeech,synthesizeSpeech,TTS_VOICES,VOICE_PROFILES,IMAGE_EFFECTS,AUDIO_EFFECTS,transformImage,transformAudio,transformVideo,generateTextArt,searchYoutube,wrapText,SOCIAL_CMDS,classifyDownloadError};
+module.exports={normalizeSocialUrl,DOWNLOAD_CMDS,AUDIO_CMDS,VIDEO_CMDS,MAX_BYTES,planDownload,ytDlpArgs,downloadMedia,convertToMp3,firstUrl,parseSpeech,synthesizeSpeech,TTS_VOICES,VOICE_PROFILES,IMAGE_EFFECTS,AUDIO_EFFECTS,transformImage,transformAudio,transformVideo,generateTextArt,searchYoutube,wrapText,SOCIAL_CMDS,classifyDownloadError};

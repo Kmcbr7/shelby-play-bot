@@ -630,12 +630,16 @@ async function robotDownload(message,peer,cmd,text,prefix){
   }catch(e){
     const code=e&&e.code;
     await robotSay(peer,code==='too-big'
-      ?'⚠️ Esse arquivo passa do limite de 16 MB. Tenta um mais curto.'
-      :code==='timeout'
-        ?'⚠️ Demorou demais e cancelei. Tenta de novo daqui a pouco.'
-        :code==='login'
-          ?'⚠️ A rede bloqueou ou exigiu login nesse link. Só baixo link público, sem conta/cookie — tenta outro link público.'
-          :'⚠️ Não consegui baixar agora. Confira se o link é público e tenta de novo.');
+      ?'⚠️ Esse arquivo passa do limite de 16 MB mesmo no formato menor. Tenta um mais curto.'
+      :code==='too-long'
+        ?'⚠️ Esse '+(plan.kind==='audio'?'áudio passa de 15 min':'vídeo passa de 10 min')+'. Tenta um mais curto.'
+        :code==='timeout'||code==='network'
+          ?'⚠️ A rede demorou ou bloqueou agora. Tenta de novo daqui a pouco com o mesmo link público.'
+          :code==='login'
+            ?'⚠️ Esse link é privado ou a rede exigiu login. Só baixo link público, sem conta/cookie — confere se o perfil/post é público e tenta outro link.'
+            :code==='format'
+              ?'⚠️ Não achei formato de vídeo baixável nesse link. Se for foto/carrossel, manda o link do reel/vídeo.'
+              :'⚠️ Não consegui baixar agora. Confira se o link é público e tenta de novo.');
     robotLog('error','Download '+cmd+' falhou: '+(code||'erro'));
   }finally{robotDownloadBusy=false;}
   return true;

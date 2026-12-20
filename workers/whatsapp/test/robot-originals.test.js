@@ -500,7 +500,10 @@ test('Downloads: plano, limites e comandos play/tiktok/tomp3 ligados',async()=>{
   assert.ok(args.some(a=>/duration <= 900/.test(a)));
   assert.ok(args.includes('--audio-format')&&args.includes('mp3'));
   const vargs=dl.ytDlpArgs(dl.planDownload('tiktokvd','https://www.tiktok.com/@a/video/1'),'/tmp/media.%(ext)s');
-  assert.ok(vargs.some(a=>/duration <= 600/.test(a)));
+  // Rede social sem duration no metadado: nada de --match-filter
+  // (era ele que rejeitava reel do Instagram e saía sem baixar).
+  assert.ok(!vargs.some(a=>/duration <=/.test(a)));
+  assert.ok(vargs.some(a=>/width<=720/.test(a)));
   // downloadMedia com processo falso que cria o arquivo de saída
   const {EventEmitter}=require('node:events');
   const fakeSpawn=(command,cmdArgs)=>{
@@ -737,6 +740,34 @@ test('Downloads sociais: Facebook, Instagram, TikTok, X, Pinterest (link públic
   assert.equal(dl.planDownload('facebook','sem link').error,'usage');
   assert.equal(dl.planDownload('facebook',u(['instagram','com'].join('.')+'/reel/abc/')).error,'host');
   assert.equal(dl.classifyDownloadError({stderr:'ERROR: login required, use cookies'}),'login');
+  assert.equal(dl.classifyDownloadError({stderr:'ERROR: This account is private'}),'login');
+  assert.equal(dl.classifyDownloadError({stderr:'ERROR: Requested format is not available'}),'format');
+  assert.equal(dl.classifyDownloadError({stderr:'ERROR: File is larger than max-filesize'}),'too-big');
+  // Instagram: reel/post/tv/share, rastreio fora, shortcode intacto.
+  const ig=host=>u(host);
+  assert.equal(dl.planDownload('instagram',ig('www.'+['instagram','com'].join('.')+'/reel/ABC123/?igsh=xyz&utm_source=share')).source,
+    ig('www.'+['instagram','com'].join('.')+'/reel/ABC123/'));
+  assert.equal(dl.planDownload('instavideo',ig(['instagram','com'].join('.')+'/share/rXYZ/')).platform,'instagram');
+  assert.equal(dl.planDownload('instagram',ig('www.'+['instagram','com'].join('.')+'/p/ABC/')).kind,'video');
+  const igArgs=dl.ytDlpArgs(dl.planDownload('instagram',ig('www.'+['instagram','com'].join('.')+'/reel/ABC/')),'/tmp/media.%(ext)s','fit',{impersonate:true});
+  assert.ok(!igArgs.some(a=>/duration <=/.test(a)));
+  assert.ok(igArgs.includes('--impersonate')&&igArgs.includes('--user-agent'));
+  assert.ok(igArgs.some(a=>/width<=720/.test(a)&&/avc1/.test(a)));
+  const smallArgs=dl.ytDlpArgs(dl.planDownload('instagram',ig('www.'+['instagram','com'].join('.')+'/reel/ABC/')),'/tmp/media.%(ext)s','small');
+  assert.ok(smallArgs.some(a=>/width<=480/.test(a)));
+  // Retry: formato grande demais -> tenta menor e entrega.
+  const {EventEmitter}=require('node:events');let tries=0;
+  const retrySpawn=(command,cmdArgs)=>{
+    const child=new EventEmitter();child.stdout=new EventEmitter();child.stderr=new EventEmitter();
+    tries++;
+    if(cmdArgs[0]==='-v'){setImmediate(()=>{child.stdout.emit('data','30\n');child.emit('close',0);});return child;}
+    if(tries===1){setImmediate(()=>{child.stderr.emit('data','ERROR: File is larger than max-filesize');child.emit('close',1);});return child;}
+    const template=cmdArgs[cmdArgs.indexOf('-o')+1];
+    fs.writeFileSync(template.replace('%(ext)s','mp4'),Buffer.alloc(4096,2));
+    setImmediate(()=>child.emit('close',0));return child;
+  };
+  const retried=await dl.downloadMedia(dl.planDownload('instagram',ig('www.'+['instagram','com'].join('.')+'/reel/ABC/')),{spawnImpl:retrySpawn});
+  assert.equal(retried.filename,'video.mp4');assert.ok(tries>=2);
   const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'});
   try{
     await h.api.robotReceived(h.msg('.facebook '+u('www.'+['facebook','com'].join('.')+'/watch/?v=1')));
