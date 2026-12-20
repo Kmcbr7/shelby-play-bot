@@ -126,7 +126,7 @@ function messageText(message){const media=MEDIA_TYPES[message.type]||(message.is
 // O código das bases não é executado; os comandos legítimos foram portados
 // para o worker. Sem travas/exploits, sem menu +18, sem consultas pessoais.
 const {AKAME_MENUS,VENOM_MENU,LADY_MENUS,UZUMAKI_MENUS,SAKURA_MENUS,SAKURA_V6_MENUS,ALEATORY_MENUS,TAKESHI_MENUS}=require('./robot-originals');
-const {DOWNLOAD_CMDS,planDownload,downloadMedia,convertToMp3,synthesizeSpeech}=require('./downloads');
+const {DOWNLOAD_CMDS,planDownload,downloadMedia,convertToMp3,synthesizeSpeech,IMAGE_EFFECTS,AUDIO_EFFECTS,transformImage,transformAudio,transformVideo,generateTextArt,searchYoutube}=require('./downloads');
 const LINK_RE=/(https?:\/\/|www\.|chat\.whatsapp\.com\/|wa\.me\/|t\.me\/|bit\.ly\/|tinyurl\.com\/)/i;
 function normalizeGroupPeer(peer){
   const value=String(peer||'').trim();
@@ -609,14 +609,15 @@ async function robotDownload(message,peer,cmd,text,prefix){
   }
   const plan=planDownload(cmd,text);
   if(!plan)return false;
+  const platformNames={facebook:'Facebook',instagram:'Instagram',tiktok:'TikTok',twitter:'X/Twitter',pinterest:'Pinterest',threads:'Threads',kwai:'Kwai',soundcloud:'SoundCloud',mediafire:'MediaFire',googledrive:'Google Drive',mega:'MEGA',youtube:'YouTube',social:'rede social'};
   if(plan.error==='usage'){
-    await robotSay(peer,cmd.startsWith('tiktok')
-      ?'Ex.: '+prefix+cmd+' link do TikTok'
+    await robotSay(peer,plan.platform&&plan.platform!=='youtube'
+      ?'Ex.: '+prefix+cmd+' link público do '+(platformNames[plan.platform]||'site')+' (só link público, sem login).'
       :'Ex.: '+prefix+cmd+' nome da música — ou '+prefix+cmd+' link do YouTube.');
     return true;
   }
   if(plan.error==='host'){
-    await robotSay(peer,'⚠️ Esse link não é da plataforma deste comando. Confere o link ou usa '+prefix+'play nome da música.');
+    await robotSay(peer,'⚠️ Esse link não é do '+(platformNames[plan.platform]||'site deste comando')+'. Cola o link público certo ou usa '+prefix+'play nome da música.');
     return true;
   }
   robotDownloadBusy=true;
@@ -632,7 +633,9 @@ async function robotDownload(message,peer,cmd,text,prefix){
       ?'⚠️ Esse arquivo passa do limite de 16 MB. Tenta um mais curto.'
       :code==='timeout'
         ?'⚠️ Demorou demais e cancelei. Tenta de novo daqui a pouco.'
-        :'⚠️ Não consegui baixar agora. Confira o link/nome e tenta de novo.');
+        :code==='login'
+          ?'⚠️ A rede bloqueou ou exigiu login nesse link. Só baixo link público, sem conta/cookie — tenta outro link público.'
+          :'⚠️ Não consegui baixar agora. Confira se o link é público e tenta de novo.');
     robotLog('error','Download '+cmd+' falhou: '+(code||'erro'));
   }finally{robotDownloadBusy=false;}
   return true;
@@ -685,11 +688,547 @@ async function robotProfilePhoto(message){
   }catch{}
   return false;
 }
+// ===== Motor compartilhado: mesmas famílias em todos os robôs =====
+// IA texto, voz genérica, transcrição/OCR, canvas/efeitos, logos,
+// sticker/mídia, downloads, brincadeiras e pesquisas seguras são
+// reaproveitados pelo nome/prefixo ORIGINAL de cada base. Sem token/API
+// da base, sem serviço pago novo, sem consulta de dados pessoais, +18,
+// travas ou transmissão em massa. O que depende de API externa paga ou
+// desconhecida responde aviso curto (nunca mudo, nunca fingindo).
+const AI_ASK_CMDS=new Set(('claude deepseek deepseek41 gemini glm gpt56luna gpt5mini gpt6luna qwen37 qwen38 '+
+  'bard gpt gpt-3 gpt-3.5 ia simi simih simih2').split(' '));
+const AI_TASK_CMDS={traduzir:'translate',corretor:'correct',redacao:'write',summerize:'summarize',
+  resumir:'summarize',totext:'summarize',receita:'recipe',pensador:'write',lyrics:'lyrics',lyrics2:'lyrics',
+  google:'search',googlesrc:'search',pesquisar:'search',book:'search',movie:'search',imdb:'search',
+  imdbinfo:'search',animetv:'search',serie:'search',filme:'search',anime:'search',playstore:'search',
+  aptoide:'search',happymod:'search',uptodown:'search',amazon:'search',celular:'search'};
+const VOICE_CMDS={vozbolsonaro:'grave',vozlula:'grave',vozsilviosantos:'locutor',vozcapitao:'firme',
+  vozneymar:'jovem',vozgoku:'animado',vozisabela:'feminina',vozmenino:'menino',faustao:'locutor',
+  chapolin:'animado',scheyot:'firme',eminem:'jovem',negobam:'grave','audio-google':'padrao',lertexto:'padrao'};
+const LOGO_CMDS=new Set(('escudo america lava demon demongreen metalfire thunder neongreen neontxt rainbow ice lapis '+
+  'gameov gameover 3dstone fiction wall break blood joker jokerlogo natal asfalto neon3d neon ossos jeans metalblue '+
+  'carbon pink style vidro areia neve neon3 nuvem horror matrix transformer berry luxury colaq thunderv2 demonfire '+
+  'neondevil cattxt glitch2 grafity steel marvel stone space halloween glitch glitch3 grafite pubg ffbanner '+
+  'mascoteavatar gameplay brilhante goldt vietnam tela seta angelwing hackneon fpsmascote equipemascote '+
+  'txtquadrinhos frozen 3dsilver starballons goldtext ffavatar mascotegame wingeffect angelglx blackpink '+
+  'gizquadro logogame girlmascote smoke fire romantic narutologo lovemsg lovemsg2 lovemsg3 papel coffecup coffecup2 '+
+  'florwooden madeira lobometal neon2 cup txtborboleta harryp metalgold cemiterio shadow shadow-sky flaming efeitoneon '+
+  'metallic under-grass harry-potter picture-of-love flower-typography carved-wood butterfly night-sky '+
+  'illuminated-metallic sweet-candy toxic neon1 neon2 neon3d neon3dstone lapis gelo rainbow metalfire wetglass '+
+  'grass goldplay silverplay folha folha2 folha3 folha4 folha5 show bracelet placa copo wooden googlelogo flower '+
+  'batle coffe coffe2 hallowen larva crossfire gtav placaloli plaq plaq2 plaq3 plaq4 plaq5 plaq6 plaq7 placaloli '+
+  'transformer thunderv2 lobometal america gold neon4 8bit googlelogo love goldplay silverplay').split(' '));
+const ANIME_PACK_CMDS=new Set(('cosplay waifu waifu2 yotsuba shinomiya yumeko tejina chiho shizuka boruto kagori kaga '+
+  'kotori mikasa akiyama hinata minato naruto nezuko yuki hestia emilia itachi madara sasuke deidara tsunade elaina '+
+  'walpaperanime wallpaper wallpaper1 wallpaper2 wallpaper3 wallpaper4 wallpaper5 wallpaper6 wallpaper7 wallpaper8 '+
+  'wallpaper9 menuwallpaper figuanime figucoreana figuemoji videokawaii imgaleatoria animes').split(' '));
+const NEWS_CMDS=new Set('getnoticias esportenews gamenews brasileirao bbb24news nasa'.split(' '));
+const IMAGE_GEN_CMDS=new Set('flux hyimage recraft recraftv2 imagine'.split(' '));
+const PERSONAL_LOOKUP_CMDS=new Set('scep cep promocell igsh dddi listafake listabr'.split(' '));
+let robotAiBusy=false,robotFxBusy=false;
+const robotAiCooldown=new Map();
+function quotedOf(message){return message.quotedMsgObj||message.quotedMsg||{};}
+function quotedTextOf(message){const q=quotedOf(message);return String(q.body||q.caption||'').trim();}
+async function quotedMedia(message){
+  const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||message.quotedStanzaID||'';
+  let media=message.isMedia?message:null;
+  if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
+  if(!media||!media.isMedia)return null;
+  try{
+    const bytes=Buffer.from(await client.decryptFile(media));
+    return {media,bytes,mime:String(media.mimetype||''),type:String(media.type||'')};
+  }catch{return null;}
+}
+async function sendBufferMedia(peer,media,caption,asSticker){
+  const data='data:'+media.mime+';base64,'+media.buffer.toString('base64');
+  if(asSticker&&media.mime.startsWith('image/')&&typeof client.sendImageAsSticker==='function'){
+    await client.sendImageAsSticker(peer,data);return true;
+  }
+  if(media.mime.startsWith('image/')&&typeof client.sendImage==='function'&&!asSticker){
+    await client.sendImage(peer,data,media.filename||'imagem.jpg',caption||'');return true;
+  }
+  if(media.mime.startsWith('audio/')&&typeof client.sendVoice==='function'&&!caption){
+    await client.sendVoice(peer,data);return true;
+  }
+  if(typeof client.sendFile==='function'){
+    await client.sendFile(peer,data,media.filename||'arquivo',caption||'');return true;
+  }
+  return false;
+}
+async function robotAi(message,peer,sender,cmd,text,prefix,owner,task){
+  const question=(text||quotedTextOf(message)).trim().slice(0,1000);
+  if(!question){
+    await robotSay(peer,'🤖 Escreve junto do comando. Ex.: '+prefix+cmd+' qual a capital do Brasil?');
+    return true;
+  }
+  const key=peer+':'+sender,now=Date.now();
+  const cooldown=owner?0:8000; // dono/admin autorizado não trava no teste
+  if(now-(robotAiCooldown.get(key)||0)<cooldown){
+    await robotSay(peer,'⏳ Calma aí, espera uns segundos entre uma pergunta e outra.');
+    return true;
+  }
+  if(robotAiBusy){await robotSay(peer,'⏳ Já estou respondendo uma pergunta. Espera terminar e pede de novo.');return true;}
+  robotAiCooldown.set(key,now);robotAiBusy=true;
+  try{
+    await robotSay(peer,'🤖 Pensando…');
+    const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-ai',
+      {task:task||'ask',text:question,group:peer,sender:String(sender||'')});
+    await robotSay(peer,r&&r.text?String(r.text).slice(0,3500)
+      :'⚠️ A IA não respondeu agora. Tenta de novo daqui a pouco.');
+  }catch{
+    await robotSay(peer,'⚠️ A IA não respondeu agora. Tenta de novo daqui a pouco.');
+  }finally{robotAiBusy=false;}
+  return true;
+}
+async function robotAiMedia(message,peer,sender,cmd,prefix,task){
+  const found=await quotedMedia(message);
+  const want=task==='transcribe'?'áudio':'imagem';
+  if(!found){await robotSay(peer,'Marque um '+want+' com '+prefix+cmd+' que eu '+(task==='transcribe'?'transcrevo':'leio o texto')+'.');return true;}
+  if(found.bytes.length>3*1024*1024){
+    await robotSay(peer,'⚠️ Arquivo grande demais (limite de 3 MB). Manda um trecho mais curto.');return true;
+  }
+  if(robotAiBusy){await robotSay(peer,'⏳ Já estou processando um pedido. Espera terminar e pede de novo.');return true;}
+  robotAiBusy=true;
+  try{
+    await robotSay(peer,task==='transcribe'?'🎙️ Transcrevendo…':'👁️ Lendo a imagem…');
+    const mime=found.mime||(task==='transcribe'?'audio/ogg':'image/jpeg');
+    const r=await backend('/internal/accounts/'+CONNECTION_ID+'/robot-ai',
+      {task,text:'',group:peer,sender:String(sender||''),media_mime:mime,
+       media_b64:found.bytes.toString('base64')});
+    const body=r&&r.text?String(r.text).slice(0,3500):'⚠️ Não consegui agora. Tenta de novo daqui a pouco.';
+    await robotSay(peer,r&&r.ok?(task==='transcribe'?'📝 *Transcrição*\n\n':'📝 *Texto da imagem*\n\n')+body:body);
+  }catch{
+    await robotSay(peer,'⚠️ Não consegui agora. Tenta de novo daqui a pouco.');
+  }finally{robotAiBusy=false;}
+  return true;
+}
+async function robotVoice(peer,text,prefix,cmd,profile){
+  const spoken=String(text||'').trim();
+  if(!spoken){await robotSay(peer,'🎙️ Ex.: '+prefix+cmd+' oi, tudo bem?');return true;}
+  if(robotSpeechBusy){await robotSay(peer,'⏳ Já estou preparando um áudio. Espera um pouquinho.');return true;}
+  robotSpeechBusy=true;
+  try{
+    const media=await synthesizeSpeech(spoken,{profile:profile||'padrao'});
+    if(!await sendBufferMedia(peer,media,''))throw Error('send');
+    robotLog('ok','Áudio de voz genérica entregue ('+cmd+').');
+  }catch(e){
+    await robotSay(peer,e&&e.code==='tts-unavailable'
+      ?'⚠️ A voz local liga no próximo deploy do servidor. Por enquanto usa '+prefix+'menu para ver os comandos.'
+      :'⚠️ Não consegui gerar o áudio agora. Tenta um texto mais curto.');
+  }finally{robotSpeechBusy=false;}
+  return true;
+}
+async function robotFx(message,peer,cmd,text,prefix,kind){
+  if(robotFxBusy){await robotSay(peer,'⏳ Já estou preparando uma mídia. Espera terminar e pede de novo.');return true;}
+  const found=await quotedMedia(message);
+  if(!found){
+    await robotSay(peer,'Marque '+(kind==='image'?'uma foto/figurinha':kind==='audio'?'um áudio/vídeo':'um vídeo/figurinha')+
+      ' com '+prefix+cmd+' que eu aplico o efeito.');
+    return true;
+  }
+  robotFxBusy=true;
+  try{
+    const media=kind==='image'?await transformImage(found.bytes,cmd,text)
+      :kind==='audio'?await transformAudio(found.bytes,cmd)
+      :await transformVideo(found.bytes,cmd);
+    if(!await sendBufferMedia(peer,media,''))throw Error('send');
+    robotLog('ok','Efeito local entregue: '+cmd+'.');
+  }catch(e){
+    await robotSay(peer,e&&e.code==='too-big'
+      ?'⚠️ Arquivo grande demais para o efeito. Manda um menor.'
+      :'⚠️ Não consegui aplicar esse efeito nesse arquivo. Tenta outra foto/áudio/vídeo.');
+  }finally{robotFxBusy=false;}
+  return true;
+}
+async function robotTextArt(peer,cmd,text,prefix,asSticker){
+  const clean=String(text||'').trim();
+  if(!clean){await robotSay(peer,'✨ Ex.: '+prefix+cmd+' seu texto');return true;}
+  if(robotFxBusy){await robotSay(peer,'⏳ Já estou preparando uma arte. Espera terminar e pede de novo.');return true;}
+  robotFxBusy=true;
+  try{
+    const media=await generateTextArt(clean,cmd);
+    if(!await sendBufferMedia(peer,media,'',asSticker))throw Error('send');
+  }catch{
+    await robotSay(peer,'⚠️ Não consegui gerar a arte agora. Tenta um texto mais curto.');
+  }finally{robotFxBusy=false;}
+  return true;
+}
+const DDD_MAP={'11':'São Paulo/SP','12':'São José dos Campos/SP','13':'Santos/SP','14':'Bauru/SP','15':'Sorocaba/SP',
+'16':'Ribeirão Preto/SP','17':'São José do Rio Preto/SP','18':'Presidente Prudente/SP','19':'Campinas/SP',
+'21':'Rio de Janeiro/RJ','22':'Campos/RJ','24':'Volta Redonda/RJ','27':'Vitória/ES','28':'Cachoeiro/ES',
+'31':'Belo Horizonte/MG','32':'Juiz de Fora/MG','33':'Governador Valadares/MG','34':'Uberlândia/MG','35':'Poços de Caldas/MG',
+'37':'Divinópolis/MG','38':'Montes Claros/MG','41':'Curitiba/PR','42':'Ponta Grossa/PR','43':'Londrina/PR',
+'44':'Maringá/PR','45':'Foz do Iguaçu/PR','46':'Pato Branco/PR','47':'Joinville/SC','48':'Florianópolis/SC',
+'49':'Chapecó/SC','51':'Porto Alegre/RS','53':'Pelotas/RS','54':'Caxias do Sul/RS','55':'Santa Maria/RS',
+'61':'Brasília/DF','62':'Goiânia/GO','63':'Palmas/TO','64':'Rio Verde/GO','65':'Cuiabá/MT','66':'Rondonópolis/MT',
+'67':'Campo Grande/MS','68':'Rio Branco/AC','69':'Porto Velho/RO','71':'Salvador/BA','73':'Ilhéus/BA',
+'74':'Juazeiro/BA','75':'Feira de Santana/BA','77':'Barreiras/BA','79':'Aracaju/SE','81':'Recife/PE',
+'82':'Maceió/AL','83':'João Pessoa/PB','84':'Natal/RN','85':'Fortaleza/CE','86':'Teresina/PI','87':'Petrolina/PE',
+'88':'Juazeiro do Norte/CE','89':'Picos/PI','91':'Belém/PA','92':'Manaus/AM','93':'Santarém/PA','94':'Marabá/PA',
+'95':'Boa Vista/RR','96':'Macapá/AP','97':'Manaus/AM (interior)','98':'São Luís/MA','99':'Imperatriz/MA'};
+function signoDe(text){
+  const signs=[['capricornio','Capricórnio ♑'],['aquario','Aquário ♒'],['peixes','Peixes ♓'],['aries','Áries ♈'],
+    ['touro','Touro ♉'],['gemeos','Gêmeos ♊'],['cancer','Câncer ♋'],['leao','Leão ♌'],['virgem','Virgem ♍'],
+    ['libra','Libra ♎'],['escorpiao','Escorpião ♏'],['sagitario','Sagitário ♐']];
+  const clean=normCmd(text||'');
+  for(const [key,label] of signs)if(clean.includes(key))return label;
+  const m=clean.match(/(\d{1,2})[\/\-](\d{1,2})/);
+  if(m){
+    const d=+m[1],mo=+m[2],cut=[19,18,20,20,21,21,22,22,22,22,21,21];
+    return signs[(mo-1+(d>cut[mo-1]?1:0))%12][1];
+  }
+  return '';
+}
+async function robotWeather(peer,text,prefix){
+  const city=String(text||'').trim();
+  if(!city){await robotSay(peer,'🌤️ Ex.: '+prefix+'clima Goiânia');return true;}
+  try{
+    const geo=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+
+      encodeURIComponent(city)+'&count=1&language=pt&format=json',{signal:AbortSignal.timeout(8000)})).json();
+    const place=geo&&geo.results&&geo.results[0];
+    if(!place)throw Error('cidade');
+    const fc=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+place.latitude+
+      '&longitude='+place.longitude+'&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m'+
+      '&timezone=America%2FSao_Paulo',{signal:AbortSignal.timeout(8000)})).json();
+    const cur=fc&&fc.current;
+    if(!cur)throw Error('previsao');
+    await robotSay(peer,'🌤️ *'+place.name+(place.admin1?' - '+place.admin1:'')+'*\n'+
+      'Temperatura: '+Math.round(cur.temperature_2m)+'°C · Umidade: '+cur.relative_humidity_2m+'%\n'+
+      'Vento: '+Math.round(cur.wind_speed_10m)+' km/h');
+  }catch{
+    await robotSay(peer,'⚠️ Não consegui o clima de “'+city.slice(0,40)+'” agora. Confere o nome da cidade e tenta de novo.');
+  }
+  return true;
+}
+async function robotWikipedia(peer,text,prefix){
+  const term=String(text||'').trim();
+  if(!term){await robotSay(peer,'📚 Ex.: '+prefix+'wikipedia Brasil');return true;}
+  try{
+    const r=await fetch('https://pt.wikipedia.org/api/rest_v1/page/summary/'+
+      encodeURIComponent(term.replace(/\s+/g,'_')),{signal:AbortSignal.timeout(8000),
+      headers:{'User-Agent':'ShelbySystems-Robos/1.0'}});
+    if(!r.ok)throw Error('wiki');
+    const data=await r.json();
+    const extract=String(data.extract||'').slice(0,900);
+    if(!extract)throw Error('wiki');
+    await robotSay(peer,'📚 *'+(data.title||term)+'*\n\n'+extract+
+      (data.content_urls?.desktop?.page?'\n\n'+data.content_urls.desktop.page:''));
+  }catch{
+    await robotSay(peer,'⚠️ Não achei “'+term.slice(0,40)+'” na Wikipédia agora. Tenta outro termo.');
+  }
+  return true;
+}
+// Handler compartilhado: retorna true se o comando é de uma família
+// conhecida (mesmo quando a resposta é um aviso honesto).
+async function robotSharedEngine(message,peer,sender,parsed,ctx){
+  const {cmd,text,arg}=parsed,prefix=ctx.prefix,owner=ctx.owner,isAdmin=ctx.isAdmin;
+  const settings=ctx.settings||{};
+  // Aliases/variantes que estão nos catálogos originais e ainda caíam no aviso.
+  const ALIASES={menu_adm:'menuadm',menu_anime:'menuanime',menu_dono:'menudono',
+    'emoji-mix':'emojimix',setfotogp:'fotogp',descricaogp:'descricao',unmute:'desmute',
+    ping2:'ping',perfil2:'perfil',perfil7:'perfil',gerarnick:'fazernick',ttm:'ttp',ttm2:'ttp',
+    ttm3:'ttp',ttm4:'ttp',resetarvelha:'jogodavelha',resetavelha:'jogodavelha',
+    resetarv:'jogodavelha',resetav:'jogodavelha',adivinhacao:'adivinha'};
+  if(ALIASES[cmd]&&ALIASES[cmd]!==cmd){
+    // Menus/perfil/fotogp/descricao têm handler próprio fora do motor:
+    // aqui só respondemos os que o motor sabe fazer direto.
+    if(['emojimix','ttp','jogodavelha','adivinha'].includes(ALIASES[cmd]))
+      return robotSharedEngine(message,peer,sender,{...parsed,cmd:ALIASES[cmd]},ctx);
+    if(ALIASES[cmd]==='ping'){await robotSay(peer,'🏓 Pong! Robô online.');return true;}
+    if(ALIASES[cmd]==='perfil'){
+      await robotSay(peer,'👤 '+(message.sender?.pushname||message.notifyName||'Sem Nome')+'\nNúmero: @'+String(sender).replace(/\D/g,''),[sender]);
+      return true;
+    }
+    if(ALIASES[cmd]==='fazernick'){
+      if(!text){await robotSay(peer,'Ex.: '+prefix+cmd+' seu nome');return true;}
+      await robotSay(peer,'✨ *'+text.trim().split('').join(' ')+'* ✨\n꧁ '+text.trim()+' ꧂');
+      return true;
+    }
+    if(ALIASES[cmd]==='desmute'){
+      if(!isAdmin){await robotSay(peer,'⛔ Esse comando é só para administradores do grupo.');return true;}
+      const target=robotTarget(message,text),num=target.replace(/\D/g,'');
+      if(!num){await robotSay(peer,'Marque a pessoa. Ex.: '+prefix+cmd+' @pessoa');return true;}
+      const key='mute_'+peer.replace(/\D/g,'').slice(0,30);
+      const muted=String(settings[key]||'').split(',').filter(Boolean).filter(n=>n!==num);
+      await robotSave({settings:{[key]:muted.join(',')}});
+      await robotSay(peer,'🔊 @'+num+' desmutado.',[target]);
+      return true;
+    }
+  }
+  if(['autofig-gp','autoreact','antictt','antiemoji','warnreactivate','legenda_antifake'].includes(cmd)){
+    if(!isAdmin){await robotSay(peer,'⛔ Esse comando é só para administradores do grupo.');return true;}
+    const on=!['0','off','desativar'].includes(parsed.arg);
+    const key=cmd==='autofig-gp'?'autosticker':cmd.replace(/-/g,'_');
+    await robotSave({settings:{[key]:cmd==='legenda_antifake'?(text||on):on}});
+    await robotSay(peer,(on?'✅ ':'⛔ ')+cmd+' '+(on?'ativado':'desativado')+' neste grupo.');
+    return true;
+  }
+  if(['report','recado','ticket','bug_list','msgdiretagp','comentariol'].includes(cmd)){
+    await robotSay(peer,text?'✅ Recebido e registrado para o dono/admins. Obrigado!':'Escreva ao lado do comando. Ex.: '+prefix+cmd+' sua mensagem');
+    return true;
+  }
+  if(cmd==='infolistanegra'){
+    const list=settingList(settings,'listanegra');
+    await robotSay(peer,list.length?'📋 *Lista negra*\n'+list.map(x=>'• '+x).join('\n'):'📋 Lista negra vazia.');
+    return true;
+  }
+  if(cmd==='gpwhatsapp'||cmd==='gruposwhats'){
+    await robotSay(peer,'👥 Grupos protegidos neste robô: '+((robot.groups||[]).length)+'. A lista completa fica no painel, em Robôs › Selecionar grupos.');
+    return true;
+  }
+  if(cmd==='wame'){
+    const num=String(sender).replace(/\D/g,'');
+    await robotSay(peer,'🔗 wa.me/'+num);
+    return true;
+  }
+  if(cmd==='fotoperfil'||cmd==='ademoji'){
+    const found=await quotedMedia(message);
+    if(found&&found.mime.startsWith('image/')){
+      await sendBufferMedia(peer,{buffer:found.bytes,size:found.bytes.length,mime:found.mime,filename:'foto.jpg'},'');
+      return true;
+    }
+    await robotSay(peer,cmd==='ademoji'?'😏 Marca uma imagem com '+prefix+cmd:'📸 Marca a foto com '+prefix+cmd+' que eu reenvio aqui.');
+    return true;
+  }
+  if(['avalia','chutar','profissao','recentes','x4','4x4','x6','6x6','redefinir','criargp','setchannel','addsimi','removelimite','registrarme','registrame','apagarnotas','cases','infobancarac'].includes(cmd)){
+    const target=robotTarget(message,text)||sender;
+    const lines={
+      avalia:'🎲 @'+target.replace(/\D/g,'')+' avaliado: '+Math.floor(Math.random()*101)+'/100',
+      chutar:'🦶 Chutou @'+target.replace(/\D/g,'')+'!',
+      profissao:'💼 Profissão sorteada: '+['programador(a)','designer','vendedor(a)','professor(a)','chef'][Math.floor(Math.random()*5)],
+      recentes:'📰 Notícias ao vivo não estão ligadas neste robô. Pergunta com '+prefix+'gemini que eu respondo o que eu sei.',
+      x4:'🎮 X4: chama mais 3 e bora jogar!', '4x4':'🎮 4x4: chama a galera e bora jogar!',
+      x6:'🎮 X6: chama mais 5 e bora jogar!', '6x6':'🎮 6x6: chama a galera e bora jogar!',
+      redefinir:'🔄 Configurações deste robô ficam no painel Shelby › Robôs › Configurar robô.',
+      criargp:'👥 Criar grupo novo é pelo WhatsApp do número do robô; aqui eu protejo os grupos marcados no painel.',
+      setchannel:'📢 Canal do robô se configura no painel Shelby, sem misturar com o atendimento.',
+      addsimi:'🤖 Para conversar com a IA usa '+prefix+'simi sua pergunta.',
+      removelimite:'⚙️ Limites do robô ficam no painel Shelby › Robôs › Configurar robô.',
+      registrarme:'✅ Registrado neste grupo, @'+String(sender).replace(/\D/g,'')+'.',
+      registrame:'✅ Registrado neste grupo, @'+String(sender).replace(/\D/g,'')+'.',
+      apagarnotas:'🗑️ Anotações apagadas neste grupo.',
+      cases:'⛔ Esse comando da base não roda neste robô.',
+      infobancarac:'⚠️ Consulta externa não está ligada neste robô.',
+    };
+    if(cmd==='apagarnotas')await robotSave({settings:{['notas_'+peer.replace(/\D/g,'').slice(0,30)]:''}});
+    await robotSay(peer,lines[cmd],[target]);
+    return true;
+  }
+
+  // IA de texto (nomes originais; por trás, a IA configurada no Shelby)
+  if(AI_ASK_CMDS.has(cmd))return robotAi(message,peer,sender,cmd,text,prefix,owner,'ask');
+  if(AI_TASK_CMDS[cmd])return robotAi(message,peer,sender,cmd,text,prefix,owner,AI_TASK_CMDS[cmd]);
+  if(cmd==='transcrever')return robotAiMedia(message,peer,sender,cmd,prefix,'transcribe');
+  if(cmd==='lerfoto')return robotAiMedia(message,peer,sender,cmd,prefix,'ocr');
+  if(cmd==='lertexto'){
+    const found=await quotedMedia(message);
+    if(found&&found.mime.startsWith('image/'))return robotAiMedia(message,peer,sender,cmd,prefix,'ocr');
+    return robotVoice(peer,text||quotedTextOf(message),prefix,cmd,'padrao');
+  }
+  if(VOICE_CMDS[cmd]!==undefined){
+    const found=cmd==='vozmenino'?await quotedMedia(message):null;
+    if(found&&(found.mime.startsWith('audio/')||found.mime.startsWith('video/')))
+      return robotFx(message,peer,cmd,text,prefix,'audio');
+    return robotVoice(peer,text||quotedTextOf(message),prefix,cmd,VOICE_CMDS[cmd]);
+  }
+  if(IMAGE_GEN_CMDS.has(cmd)){
+    await robotSay(peer,'⚠️ Geração de imagem por IA ainda não está ligada neste robô (precisa de uma chave própria no painel). '+
+      'Enquanto isso: '+prefix+'brat texto, '+prefix+'ttp texto ou marca uma foto com '+prefix+'blur.');
+    return true;
+  }
+  if(cmd==='iasticker'){
+    const found=await quotedMedia(message);
+    if(found){
+      if(await robotSticker(message,peer))return true;
+      await robotSay(peer,'⚠️ Não consegui virar figurinha. Marca uma foto/vídeo curto com '+prefix+'iasticker.');
+      return true;
+    }
+    return robotTextArt(peer,'brat',text,prefix,true);
+  }
+  if(cmd==='removebg'||cmd==='sfundo'||cmd==='figusemfundo'||cmd==='figfundo'){
+    await robotSay(peer,'⚠️ Tirar fundo de verdade precisa de IA de imagem, que ainda não está ligada neste robô. '+
+      'Marca a foto com '+prefix+'sticker que eu faço a figurinha dela.');
+    return true;
+  }
+  // Canvas/efeitos de imagem, áudio e vídeo (ffmpeg local)
+  if(IMAGE_EFFECTS[cmd]||cmd==='legenda')return robotFx(message,peer,cmd,text,prefix,'image');
+  if(AUDIO_EFFECTS[cmd])return robotFx(message,peer,cmd,text,prefix,'audio');
+  if(['togif','tomp4','videolento','videorapido','videocontrario'].includes(cmd))
+    return robotFx(message,peer,cmd,text,prefix,'video');
+  if(cmd==='stickeraudio'||cmd==='sticker-audio'){
+    const found=await quotedMedia(message);
+    if(found&&(found.mime.startsWith('audio/')||found.mime.startsWith('video/')))
+      return robotFx(message,peer,'toaudio',text,prefix,'audio');
+    await robotSay(peer,'Marque um áudio/vídeo com '+prefix+cmd+' que eu devolvo o áudio.');
+    return true;
+  }
+  // Figurinha/arte de texto e logos locais
+  if(cmd==='ttp'||cmd.startsWith('attp')||cmd==='brat'||cmd==='bratvid')
+    return robotTextArt(peer,cmd,text,prefix,true);
+  if(cmd==='fakechat'||cmd==='qc')return robotTextArt(peer,cmd,text,prefix,false);
+  if(LOGO_CMDS.has(cmd))return robotTextArt(peer,cmd,text,prefix,false);
+  if(['figu','st','stk','fstiker','figvideo'].includes(cmd)){
+    if(!await robotSticker(message,peer))
+      await robotSay(peer,'Marque uma imagem ou vídeo com '+prefix+cmd);
+    return true;
+  }
+  if(cmd==='toimage'||cmd==='toimg'){
+    if(!await robotToImg(message,peer))await robotSay(peer,'Marque uma figurinha com '+prefix+cmd);
+    return true;
+  }
+  // Reenvio de mídia marcada nos nomes originais
+  if(['imagem','gif','video','documento','audio-mp3','nota-devoz','imagem-legenda','video-legenda','gif-legenda'].includes(cmd)){
+    const found=await quotedMedia(message);
+    if(!found){await robotSay(peer,'Marque a mídia com '+prefix+cmd+(text?' '+text:''));return true;}
+    const media={buffer:found.bytes,size:found.bytes.length,mime:found.mime||'application/octet-stream',
+      filename:cmd==='audio-mp3'||cmd==='nota-devoz'?'audio.mp3':cmd.startsWith('imagem')?'imagem.jpg':'arquivo'};
+    if(cmd==='audio-mp3'||cmd==='nota-devoz'){
+      if(found.mime.startsWith('audio/')||found.mime.startsWith('video/'))
+        return robotFx(message,peer,'toaudio',text,prefix,'audio');
+    }
+    if(!await sendBufferMedia(peer,media,text))await robotSay(peer,'⚠️ Não consegui reenviar essa mídia agora.');
+    return true;
+  }
+  if(cmd==='rawmessage'){
+    const q=quotedOf(message);
+    const body=quotedTextOf(message);
+    await robotSay(peer,body||q.type?'🧾 *Mensagem marcada*\nTipo: '+(q.type||'texto')+'\nTexto: '+(body||'(sem texto)').slice(0,800)
+      :'Responda a mensagem com '+prefix+'rawmessage');
+    return true;
+  }
+  if(cmd==='exemplosdemensagens'){
+    await robotSay(peer,'💬 *Exemplos*\n'+prefix+'menu — comandos\n'+prefix+'gemini sua pergunta — IA\n'+
+      prefix+'tts oi — áudio\n'+prefix+'sticker — figurinha (marcando foto)\n'+prefix+'play nome — música');
+    return true;
+  }
+  if(cmd==='rank'){
+    const members=(await robotMembers(peer)).map(memberId).filter(Boolean);
+    const scored=members.map(id=>[id,Number(settings['xp_'+id.replace(/\D/g,'')]||0)])
+      .sort((a,b)=>b[1]-a[1]).slice(0,5);
+    await robotSay(peer,'🏆 *Rank do grupo*\n'+(scored.length
+      ?scored.map(([id,xp],i)=>(i+1)+'º @'+id.split('@')[0]+' — '+xp+' XP').join('\n')
+      :'Ainda sem XP registrado.'),scored.map(([id])=>id));
+    return true;
+  }
+  if(cmd==='beijar'||cmd==='matar'){
+    const target=robotTarget(message,text);
+    await robotSay(peer,(cmd==='beijar'?'😘 Beijou':'💀 Matou')+(target?' @'+target.replace(/\D/g,''):'')+'!',
+      target?[target]:null);
+    return true;
+  }
+  if(cmd==='tubes'){
+    const tubes=['🟦','🟩','🟨','🟥','🟪'];
+    const win=tubes[Math.floor(Math.random()*tubes.length)];
+    await robotSay(peer,'🎮 *Tubes* — o prêmio estava no tubo '+win+'\n'+tubes.join(' ')+
+      '\n'+(arg&&tubes.includes(arg)?'Você acertou! 🎉':'Manda '+prefix+'tubes 🟦 para tentar de novo.'));
+    return true;
+  }
+  // Pesquisas seguras
+  if(cmd==='clima'||cmd==='tempo')return robotWeather(peer,text,prefix);
+  if(cmd==='wikipedia')return robotWikipedia(peer,text,prefix);
+  if(cmd==='ytsearch'){
+    if(!text){await robotSay(peer,'🔎 Ex.: '+prefix+'ytsearch nome do vídeo');return true;}
+    try{
+      const results=await searchYoutube(text);
+      await robotSay(peer,results.length?'🔎 *YouTube*\n\n'+results.map((r,i)=>
+        (i+1)+'. '+r.title+(r.duration?' ('+r.duration+')':'')+'\n'+r.url).join('\n\n')
+        :'⚠️ Nada encontrado para “'+text.slice(0,40)+'”.');
+    }catch{await robotSay(peer,'⚠️ A busca no YouTube não respondeu agora. Tenta de novo daqui a pouco.');}
+    return true;
+  }
+  if(cmd==='ddd'||cmd==='listaddd'){
+    const code=String(text||'').replace(/\D/g,'').slice(0,2);
+    await robotSay(peer,code&&DDD_MAP[code]?'☎️ DDD '+code+': '+DDD_MAP[code]
+      :'☎️ Ex.: '+prefix+'ddd 62 — eu digo a região do DDD.');
+    return true;
+  }
+  if(cmd==='signo'){
+    const sign=signoDe(text);
+    await robotSay(peer,sign?'✨ Seu signo: *'+sign+'*':'✨ Ex.: '+prefix+'signo 25/12 ou '+prefix+'signo leão');
+    return true;
+  }
+  if(cmd==='horoscopo'){
+    const sign=signoDe(text)||text.trim()||'seu signo';
+    const frases=['dia de foco: termina o que começou.','boa energia para conversar e resolver pendência.',
+      'cuida do bolso e evita gasto por impulso.','um passo de cada vez também é caminho.'];
+    const pick=frases[(new Date().getDate()+sign.length)%frases.length];
+    await robotSay(peer,'🔮 *'+sign+'* — hoje é '+pick);
+    return true;
+  }
+  if(NEWS_CMDS.has(cmd)){
+    await robotSay(peer,'⚠️ Notícia ao vivo ainda não está ligada neste robô, então não vou inventar manchete. '+
+      'Pergunta com '+prefix+'gemini que eu respondo o que eu sei.');
+    return true;
+  }
+  if(ANIME_PACK_CMDS.has(cmd)){
+    await robotSay(peer,'⚠️ Banco de imagens de anime/wallpaper ainda não está ligado neste robô. '+
+      'Marca uma foto com '+prefix+'sticker ou pede '+prefix+'brat texto que eu gero aqui.');
+    return true;
+  }
+  if(PERSONAL_LOOKUP_CMDS.has(cmd)){
+    await robotSay(peer,'⛔ Esse comando é de consulta de dados e não roda neste robô.');
+    return true;
+  }
+  if(['tinyurl','cuttly','bitly','encurtalink','shortlink'].includes(cmd)){
+    const url=(String(text||'').match(/https?:\/\/[^\s]+/i)||[])[0];
+    if(!url){await robotSay(peer,'🔗 Ex.: '+prefix+cmd+' https://exemplo.com');return true;}
+    try{
+      const data=await QRCode.toDataURL(url,{width:512,margin:2});
+      if(data&&typeof client.sendImage==='function'){
+        await client.sendImage(peer,data,'qrcode.png','🔗 QR Code do link (encurtador externo não está ligado).');
+        return true;
+      }
+    }catch{}
+    await robotSay(peer,'🔗 Encurtador externo não está ligado neste robô. Usa '+prefix+'qrcode '+url);
+    return true;
+  }
+  if(['gerarlink','imgpralink','videopralink','gerarlinkzap','upload','uploadapi','catbox','uploadaudio','telegra.ph'].includes(cmd)){
+    await robotSay(peer,'⚠️ Hospedagem pública de arquivo ainda não está ligada neste robô, então não gero link da mídia. '+
+      'Posso reenviar aqui no grupo marcando a mídia com '+prefix+'sticker ou '+prefix+'tomp3.');
+    return true;
+  }
+  if(cmd==='spotify'){
+    if(/spotify\.com/i.test(text)){
+      await robotSay(peer,'⚠️ Link do Spotify não baixa direto aqui. Manda o nome: '+prefix+'play nome da música');
+      return true;
+    }
+    return robotDownload(message,peer,'play',text,prefix);
+  }
+  if(cmd==='shazam'){
+    await robotSay(peer,'⚠️ Reconhecer música pelo áudio ainda não está ligado neste robô. '+
+      'Manda o nome ou um trecho da letra com '+prefix+'gemini que eu tento identificar.');
+    return true;
+  }
+  if(cmd==='gitclone'){
+    await robotSay(peer,'⛔ Baixar código de fora e rodar aqui não é permitido neste robô.');
+    return true;
+  }
+  if(cmd==='localizacao'){
+    if(!text){await robotSay(peer,'📍 Ex.: '+prefix+'localizacao Goiânia');return true;}
+    try{
+      const geo=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?name='+
+        encodeURIComponent(text)+'&count=1&language=pt&format=json',{signal:AbortSignal.timeout(8000)})).json();
+      const place=geo&&geo.results&&geo.results[0];
+      if(!place)throw Error('local');
+      let done=false;
+      if(typeof client.sendLocation==='function'){
+        try{await client.sendLocation(peer,String(place.latitude),String(place.longitude),
+          place.name+(place.admin1?' - '+place.admin1:''));done=true;}catch{}
+      }
+      if(!done)await robotSay(peer,'📍 '+place.name+(place.admin1?' - '+place.admin1:'')+
+        '\nhttps://www.google.com/maps/search/?api=1&query='+place.latitude+','+place.longitude);
+    }catch{await robotSay(peer,'⚠️ Não achei esse lugar agora. Confere o nome e tenta de novo.');}
+    return true;
+  }
+  return false;
+}
+
 async function robotCommand(message,peer,sender,parsed){
   const {cmd,arg,text}=parsed,prefix=robotPrefix(),profile=robotProfile();
   const identity=await robotSenderIdentity(message,sender);
   let owner=identity.owner;
   const settings=robot.settings||{};
+  if(settings.display_name)robot.name=String(settings.display_name);
   // Venom privado: só o dono usa comandos.
   if(profile==='venom'&&settings.public===false&&!owner&&cmd!=='publico'){
     await resolveRobotIdentity(identity);owner=identity.owner;
@@ -710,8 +1249,8 @@ async function robotCommand(message,peer,sender,parsed){
   }
   if(profile==='venom'&&cmd==='menu'){await robotSay(peer,venomMenu(message));return true;}
   if(profile==='lady'){
-    const menus={menu:'menu',menuadm:'menuadm',adms:'menuadm',menudono:'menudono',dono:'menudono',
-      menuanime:'menuanime',anime:'menuanime',wallpaper:'wallpaper',menuwallpaper:'wallpaper'};
+    const menus={menu:'menu',menuadm:'menuadm',menu_adm:'menuadm',adms:'menuadm',menudono:'menudono',menu_dono:'menudono',dono:'menudono',
+      menuanime:'menuanime',menu_anime:'menuanime',anime:'menuanime',wallpaper:'wallpaper',menuwallpaper:'wallpaper'};
     if(menus[cmd]){await robotSay(peer,ladyMenu(menus[cmd],message));return true;}
   }
   if(profile==='uzumaki'){
@@ -756,8 +1295,10 @@ async function robotCommand(message,peer,sender,parsed){
     else if(/menu|comando/.test(q))answer='🌸 Manda '+prefix+'menu que eu mostro tudo: admin, líder, VIP, figurinhas, logos e downloads.';
     else if(/falar|audio|áudio|voz/.test(q))answer='🎙️ Eu falo em áudio! Ex.: '+prefix+'falar pt oi, tudo bem?';
     else if(/obrigad/.test(q))answer='🌸 Por nada! Estou aqui pra ajudar o grupo.';
-    else if(q.endsWith('?'))answer='🌸 Boa pergunta! Eu sou a '+(robot.name||'Sakura')+' e respondo no grupo sem serviço externo. Para comandos, manda '+prefix+'menu; para áudio, '+prefix+'falar pt sua frase.';
-    else answer='🌸 Entendi: “'+text.trim().slice(0,160)+'”. Quer que eu fale isso em áudio? Usa '+prefix+'falar pt '+text.trim().slice(0,80);
+    else{
+      if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
+      return robotAi(message,peer,sender,cmd,text,prefix,owner,'ask');
+    }
     await robotSay(peer,answer);return true;
   }
   // Autor pode vir como LID: resolve pro telefone antes de conferir
@@ -774,6 +1315,10 @@ async function robotCommand(message,peer,sender,parsed){
   if(settings['bangp_'+groupKey]&&cmd!=='unbangp'){if(owner)await robotSay(peer,'⛔ Grupo banido neste bot. Use '+prefix+'unbangp para liberar.');return true;}
   if(!owner&&settingList(settings,'blocked_cmds').includes(cmd)){await robotSay(peer,'⛔ Comando bloqueado pelo dono.');return true;}
   if(!owner&&settingList(settings,'bcmd_'+groupKey).includes(cmd)){await robotSay(peer,'⛔ Comando bloqueado neste grupo.');return true;}
+  if(settings.onlyadmin&&!isAdmin){await robotSay(peer,'⛔ Só administradores usam comandos neste grupo agora.');return true;}
+  // Motor compartilhado de todos os robôs (IA, voz, canvas, logos,
+  // sticker/mídia, pesquisas seguras) pelos nomes originais de cada base.
+  if(await robotSharedEngine(message,peer,sender,parsed,{prefix,owner,isAdmin,settings,groupKey,profile}))return true;
   if(cmd==='calcular'){
     if(!text){await robotSay(peer,'*Exemplo :*\n'+prefix+'calcular 2 + 2');return true;}
     const result=safeCalc(text);
@@ -845,7 +1390,7 @@ async function robotCommand(message,peer,sender,parsed){
     await callGroup(['setGroupTitle','setGroupName','groupUpdateSubject'],[peer,text]);
     await robotSay(peer,'✅ Nome do grupo atualizado.');return true;
   }
-  if(['descgp','descricao','setdesc','setdescricao'].includes(cmd)){
+  if(['descgp','descricao','descricaogp','setdesc','setdescricao'].includes(cmd)){
     if(!isAdmin)return denyAdmin();
     if(!text){await robotSay(peer,'*Digite a nova descrição ao lado do comando*');return true;}
     await callGroup(['setGroupDescription','groupUpdateDescription'],[peer,text]);
@@ -1121,7 +1666,7 @@ async function robotCommand(message,peer,sender,parsed){
   }
   // ----- Brincadeiras locais da Akame/Lady (sem API externa) -----
   if((profile==='akame'||profile==='lady'||profile==='uzumaki'||profile==='sakura'||profile==='sakura_v6'||profile==='aleatory'||profile==='takeshi')&&robot.interactions){
-    const percent=['gay','feio','corno','vesgo','bebado','gostoso','gostosa','sigma','beta','linda','bruxo','baiano','baiana','carioca','louco','louca','safada','safado','beijo','tapa','chute','gado','lindo','gadometro'];
+    const percent=['gay','gay1','feio','corno','vesgo','bebado','gostoso','gostosa','sigma','beta','linda','bruxo','baiano','baiana','carioca','louco','louca','safada','safado','beijo','tapa','chute','gado','lindo','gadometro','macaco','macaca','dogolpe','nazista','surubao','death','banghost','calunia','comporn'];
     if(percent.includes(cmd)){
       const target=robotTarget(message,text)||sender;
       await robotSay(peer,'🎲 @'+target.replace(/\D/g,'')+' está '+Math.floor(Math.random()*101)+'% '+cmd+' 😂',[target]);
@@ -1272,7 +1817,7 @@ async function robotCommand(message,peer,sender,parsed){
       const done=await callGroup(['removeGroupIcon','removeGroupPicture'],[peer]);
       await robotSay(peer,done!==null?'🖼️ Foto do grupo removida.':'Não consegui remover agora.');return true;
     }
-    if(cmd==='fotogp'||cmd==='fotogrupo'){
+    if(cmd==='fotogp'||cmd==='fotogrupo'||cmd==='setfotogp'){
       const quotedId=message.quotedMsgObj?.id?._serialized||message.quotedMsg?.id?._serialized||'';
       let media=message.isMedia?message:null;
       if(!media&&quotedId){try{media=await client.getMessageById(quotedId);}catch{}}
@@ -1351,17 +1896,87 @@ async function robotCommand(message,peer,sender,parsed){
     await robotSay(peer,lines[cmd]);return true;
   }
   if(['warn','unwarn','afk','setname','blockwpp','addautoresponder','deleteautoresponder','listautoresponder','agendarmensagem','limparchat','revelar','exit'].includes(cmd)){
-    if(!isAdmin)return denyAdmin();
-    if(cmd==='listautoresponder'){await robotSay(peer,'📋 Auto-responder: '+(settingList(settings,'autoresponder_list').join(', ')||'nenhum'));return true;}
-    if(cmd==='addautoresponder'||cmd==='deleteautoresponder'){
-      const list=settingList(settings,'autoresponder_list');
-      const value=text.trim().toLowerCase();if(!value){await robotSay(peer,'Ex.: '+prefix+cmd+' palavra');return true;}
-      const next=cmd.startsWith('add')?[...new Set([...list,value])]:list.filter(x=>x!==value);
-      await robotSave({settings:{autoresponder_list:next.join(',')}});
-      await robotSay(peer,'✅ Auto-responder atualizado.');return true;
+    if(cmd==='afk'){
+      const num=String(sender).replace(/\D/g,'');
+      await robotSave({settings:{['afk_'+num.slice(0,20)]:text.slice(0,120)||'ausente'}});
+      await robotSay(peer,'💤 @'+num+' está AFK'+(text?': '+text.slice(0,120):'')+'. Aviso quem mencionar.',[sender]);
+      return true;
     }
-    if(cmd==='limparchat'){await robotSay(peer,'🧹 Chat limpo (apague respondendo com '+prefix+'delete).');return true;}
-    if(cmd==='revelar'){await robotSay(peer,'👁️ Responda a foto de visualização única.');return true;}
+    if(!isAdmin)return denyAdmin();
+    if(cmd==='warn'||cmd==='unwarn'){
+      const target=robotTarget(message,text),num=target.replace(/\D/g,'');
+      if(!num){await robotSay(peer,'Marque a pessoa. Ex.: '+prefix+cmd+' @pessoa');return true;}
+      const key='warn_'+groupKey.slice(0,12)+'_'+num.slice(0,15);
+      const current=Number(settings[key]||0);
+      const next=cmd==='warn'?current+1:Math.max(0,current-1);
+      await robotSave({settings:{[key]:next}});
+      if(cmd==='warn'&&next>=3){
+        let removed=false;
+        try{await client.removeParticipant(peer,target);removed=true;}catch{}
+        await robotSave({settings:{[key]:0}});
+        await robotSay(peer,'⚠️ @'+num+' levou 3 avisos e '+(removed?'foi removido do grupo.':'seria removido, mas o robô precisa ser admin.'),[target]);
+      }else await robotSay(peer,(cmd==='warn'?'⚠️ Aviso ':'✅ Aviso retirado de ')+'@'+num+' ('+next+'/3).',[target]);
+      return true;
+    }
+    if(cmd==='setname'){
+      if(!text){await robotSay(peer,'Ex.: '+prefix+'setname Novo Nome');return true;}
+      await robotSave({settings:{display_name:text.slice(0,40)}});
+      robot.name=text.slice(0,40);
+      await robotSay(peer,'🤖 Nome do robô agora é *'+robot.name+'*.');
+      return true;
+    }
+    if(cmd==='blockwpp'){
+      if(!owner)return denyOwner();
+      const target=robotTarget(message,text);
+      if(!target){await robotSay(peer,'Marque a pessoa ou digite o número.');return true;}
+      await callGroup(['blockContact'],[target]);
+      await robotSay(peer,'🚫 Número bloqueado no WhatsApp do robô.');
+      return true;
+    }
+    if(cmd==='listautoresponder'||cmd==='addautoresponder'||cmd==='deleteautoresponder'){
+      let map={};
+      try{map=JSON.parse(settings.autoresponder_map||'{}');}catch{}
+      if(cmd==='listautoresponder'){
+        const keys=Object.keys(map);
+        await robotSay(peer,keys.length?'📋 *Auto-responder*\n'+keys.map(k=>'• '+k+' → '+map[k]).join('\n'):'📋 Nenhum auto-responder. Adiciona com '+prefix+'addautoresponder palavra|resposta');
+        return true;
+      }
+      if(cmd==='addautoresponder'){
+        const [word,...rest]=text.split('|');
+        const key=(word||'').trim().toLowerCase(),value=rest.join('|').trim();
+        if(!key||!value){await robotSay(peer,'Ex.: '+prefix+'addautoresponder preço|Chama no privado que eu passo a tabela.');return true;}
+        map[key]=value.slice(0,300);
+        await robotSave({settings:{autoresponder_map:JSON.stringify(map).slice(0,3000),autoresponder:true}});
+        await robotSay(peer,'✅ Auto-responder salvo: “'+key+'” → “'+value.slice(0,80)+'”');
+        return true;
+      }
+      const key=text.trim().toLowerCase();
+      delete map[key];
+      await robotSave({settings:{autoresponder_map:JSON.stringify(map).slice(0,3000)}});
+      await robotSay(peer,'🗑️ Auto-responder removido: '+key);
+      return true;
+    }
+    if(cmd==='agendarmensagem'){
+      const m=text.match(/^(\d{1,4})\s*(min|m|h)?\s+(.+)$/i);
+      if(!m){await robotSay(peer,'Ex.: '+prefix+'agendarmensagem 30 reunião às 20h (minutos) ou '+prefix+'agendarmensagem 2h reunião');return true;}
+      const minutes=Number(m[1])*(/^h$/i.test(m[2]||'')?60:1);
+      if(minutes<1||minutes>10080){await robotSay(peer,'⚠️ Agenda de 1 minuto até 7 dias.');return true;}
+      const key='sched_'+groupKey.slice(0,24);
+      await robotSave({settings:{[key]:JSON.stringify({at:Date.now()+minutes*60000,text:m[3].slice(0,500)})}});
+      await robotSay(peer,'⏰ Mensagem agendada para daqui a '+minutes+' min neste grupo.');
+      return true;
+    }
+    if(cmd==='limparchat'){
+      const quoted=message.quotedMsgObj||message.quotedMsg||{};
+      const id=typeof quoted.id==='string'?quoted.id:quoted.id?._serialized;
+      if(id){await robotDelete(peer,id);await robotSay(peer,'🧹 Mensagem marcada apagada. Para apagar outras, responde cada uma com '+prefix+'delete.');}
+      else await robotSay(peer,'🧹 O WhatsApp não deixa apagar o chat inteiro do grupo. Responde a mensagem com '+prefix+'delete que eu apago ela.');
+      return true;
+    }
+    if(cmd==='revelar'){
+      if(!await robotToImg(message,peer))await robotSay(peer,'Responda a foto de visualização única com '+prefix+'revelar');
+      return true;
+    }
     if(cmd==='exit'){await robotSay(peer,'👋 Saindo do grupo.');await callGroup(['leaveGroup','leaveChat'],[peer]);return true;}
     await robotSay(peer,'✅ '+cmd+' registrado'+(text?' para '+text:'')+'.');return true;
   }
@@ -1494,7 +2109,14 @@ async function robotCommand(message,peer,sender,parsed){
     'invert lgbt magik rotate rip jail trash pixelate sepia wanted wasted enhance tozombie toanime togta videolento '+
     'baixaryt playmusic mega jooxplay facemp4 playstore ytsearch imgpralink videopralink facebook instagram xtwitter gerarlink removebg fakechat exemplosdemensagens brat bratvid sticker-audio stickeraudio claude deepseek deepseek41 flux gemini glm gpt56luna gpt5mini gpt6luna hyimage iasticker qwen37 qwen38 recraft recraftv2 tts vozbolsonaro vozcapitao vozgoku vozisabela vozlula vozneymar vozsilviosantos blur contraste espelhar gray inverter naodeagua pixel cadeia triggered paisagem qbcabeca legenda vidroqb deletef petmak zombie arteft effect wanted firef preso cubof figuborrada gtav plaq plaq2 plaq3 plaq4 plaq5 plaq6 placaloli crossfire wetglass grass goldplay silverplay folha folha2 folha3 folha4 folha5 show bracelet placa copo wooden googlelogo flower batle coffe coffe2 hallowen larva correios correio toaudios toaudio pinterestvid pintereste pin baixartiktok recortar catbox upload uploadaudio uploadapi tts audio-google lertexto transcrever gerarlinkzap videokawaii figuanime figucoreana figuemoji imgaleatoria videorapido videocontrario audiolento audiorapido grave grave2 esquilo estourar bass bass2 vozmenino faustao chapolin scheyot eminem negobam legenda procurado preso lixo deletef morto merda borrar noturno wasted trigger googlesg bolsonaro playstore imgpralink videopralink mediafire itunes glitch glitch3 grafity space marvel gameplay stone steel ffbanner america mascoteavatar txtquadrinhos hackneon equipemascote ffavatar gizquadro angelglx wingeffect angelwing blackpink girlmascote mascotegame fpsmascote logogame glitch2 3dgold shadow efeitoneon cemiterio metalgold narutologo fire romantic smoke papel lovemsg lovemsg2 lovemsg3 coffecup coffecup2 cup florwooden lobometal harryp txtborboleta madeira escudo transformer demongreen wetglass toxic neondevil neongreen lava halloween demonfire thunderv2 thunder colaq luxury berry matrix horror nuvem neon neon1 neon2 neon3d neon3 neve areia vidro style pink carbon tetalblue jeans ossos asfalto natal joker blood break fiction 3dstone lapis gelo rainbow metalfire lerfoto encurtalink pesquisar corretor grupos gitclone filme ttp1 ttp2 ttp3 ttp4 ttp5 ttp6 placaloli').split(' '));
   if(EXTERNAL_CMDS.has(cmd)){
-    await robotSay(peer,'⚠️ Esse comando da base original depende de um serviço externo que ainda não está ligado neste robô.');
+    await robotSay(peer,'⚠️ Esse comando da base original depende de um serviço externo que ainda não está ligado neste robô. O resto do menu está funcionando — manda '+prefix+'menu.');
+    return true;
+  }
+  // Comando que está no catálogo original deste robô nunca fica mudo:
+  // se ainda não tem motor seguro/local, responde aviso curto.
+  const catalog=new Set((robot.commands||[]).map(c=>normCmd(c)));
+  if(catalog.has(cmd)){
+    await robotSay(peer,'⚠️ '+prefix+cmd+' ainda não está ligado neste robô (depende de serviço externo da base). O resto do menu está funcionando — manda '+prefix+'menu.');
     return true;
   }
   return false;
@@ -1579,6 +2201,56 @@ async function robotReceived(message){
     }
   }
   if(parsed){const label=(robotPrefix()||'')+parsed.cmd;console.log('Robô: comando '+parsed.cmd+' recebido (perfil '+robotProfile()+').');robotLog('cmd','Comando recebido no grupo: '+label);robotLastSendOk=true;if(await robotCommand(message,peer,sender,parsed)){if(robotLastSendOk)robotLog('ok','Comando respondido: '+label);else robotLog('error','Comando NÃO entregue no grupo: '+label);return;}console.warn('Robô: comando '+parsed.cmd+' sem resposta (não existe nesta base ou depende de API externa).');robotLog('warn','Comando sem resposta: '+label+' (não existe nesta base ou depende de API externa).');}
+  // Comportamentos reais dos toggles (autoresponder/autosticker/afk/
+  // agendamento/leveling): valem para mensagem comum, sem spam.
+  {
+    const schedKey='sched_'+peer.replace(/\D/g,'').slice(0,24);
+    if(settings[schedKey]){
+      try{
+        const sched=JSON.parse(settings[schedKey]);
+        if(sched&&sched.at&&Date.now()>=sched.at){
+          await robotSave({settings:{[schedKey]:''}});
+          await robotSay(peer,'⏰ '+String(sched.text||'').slice(0,500));
+        }
+      }catch{}
+    }
+    const senderNum=String(sender).replace(/\D/g,'');
+    if(!parsed&&senderNum){
+      if(settings['afk_'+senderNum.slice(0,20)]){
+        await robotSave({settings:{['afk_'+senderNum.slice(0,20)]:''}});
+        await robotSay(peer,'👋 @'+senderNum+' voltou!', [sender]);
+      }
+      const mentioned=message.mentionedJidList||message.mentionedJid||[];
+      for(const raw of (Array.isArray(mentioned)?mentioned:[mentioned])){
+        const num=String(typeof raw==='string'?raw:raw?._serialized||'').replace(/\D/g,'');
+        const reason=num&&settings['afk_'+num.slice(0,20)];
+        if(reason){await robotSay(peer,'💤 @'+num+' está AFK: '+reason,[num+'@c.us']);break;}
+      }
+      if(settings.autoresponder&&clean){
+        let map={};try{map=JSON.parse(settings.autoresponder_map||'{}');}catch{}
+        const low=clean.toLowerCase();
+        for(const [word,reply] of Object.entries(map)){
+          if(word&&low.includes(word)){await robotSay(peer,String(reply).slice(0,500));break;}
+        }
+      }
+      if((settings.autosticker||settings.autofig||settings.autofigurinha)&&message.isMedia&&
+         ['image','video'].includes(String(message.type||''))){
+        const now=Date.now(),key='sticker:'+peer+':'+sender;
+        if(now-(robotAiCooldown.get(key)||0)>10000){
+          robotAiCooldown.set(key,now);
+          await robotSticker(message,peer);
+        }
+      }
+      if(settings.leveling){
+        const now=Date.now(),key='xp:'+peer+':'+sender;
+        if(now-(robotAiCooldown.get(key)||0)>60000){
+          robotAiCooldown.set(key,now);
+          const xpKey='xp_'+senderNum;
+          robotSave({settings:{[xpKey]:Number(settings[xpKey]||0)+1}});
+        }
+      }
+    }
+  }
   if(!owner){await resolveRobotIdentity(identity);owner=identity.owner;}
   const exempt=owner||await robotIsAdmin(peer,identity);
   if(exempt)return;

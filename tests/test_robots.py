@@ -652,3 +652,51 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         ids = [r['id'] for r in after['robots']]
         assert created['id'] not in ids
         assert other['id'] in ids and uploaded['id'] in ids and zap['id'] in ids
+
+
+def test_robot_ai_shared_engine_limits_and_media(monkeypatch):
+    """IA compartilhada dos robôs: reusa Assistente IA, com limite diário,
+    dono sem cota, aviso claro desligada e transcrição só com Gemini."""
+    from app import support_ai
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'takeshi'}).json()
+        rid = robot['id']
+        client.put(f'/api/robots/{rid}/config', headers=h,
+                   json={'owner_number': '5562999998888'})
+        url = f'/internal/accounts/{rid}/robot-ai'
+        # IA desligada/sem chave: aviso claro, sem fingir resposta.
+        off = client.post(url, headers=worker, json={
+            'task': 'ask', 'text': 'oi', 'group': 'g1', 'sender': '5562000000002'}).json()
+        assert off['ok'] is False and off['code'] == 'ai-off'
+        assert 'Assistente IA' in off['text']
+        # Sem token do worker: negado.
+        assert client.post(url, json={'task': 'ask', 'text': 'oi'}).status_code in (401, 403)
+        # IA ligada (provedor simulado): responde; limite por usuário vale.
+        monkeypatch.setattr(support_ai, 'enabled', lambda c: True)
+        monkeypatch.setattr(support_ai, 'call_model',
+                            lambda c, messages: 'resposta simulada')
+        with db() as c:
+            c.execute("INSERT OR REPLACE INTO settings VALUES('robot_ai_user_daily_limit','1')")
+        first = client.post(url, headers=worker, json={
+            'task': 'ask', 'text': 'oi', 'group': 'g1', 'sender': '5562000000002'}).json()
+        assert first == {'ok': True, 'code': 'ok', 'text': 'resposta simulada'}
+        second = client.post(url, headers=worker, json={
+            'task': 'ask', 'text': 'oi de novo', 'group': 'g1',
+            'sender': '5562000000002'}).json()
+        assert second['ok'] is False and second['code'] == 'limit'
+        # Dono não consome cota e continua testando.
+        owner = client.post(url, headers=worker, json={
+            'task': 'ask', 'text': 'teste do dono', 'group': 'g1',
+            'sender': '5562999998888'}).json()
+        assert owner['ok'] is True
+        # Transcrição com provedor não-Gemini: aviso claro para trocar.
+        monkeypatch.setattr(support_ai, 'provider', lambda c: 'openai')
+        import base64
+        media = client.post(url, headers=worker, json={
+            'task': 'transcribe', 'text': '', 'group': 'g1',
+            'sender': '5562999998888', 'media_mime': 'audio/ogg',
+            'media_b64': base64.b64encode(b'audio').decode()}).json()
+        assert media['ok'] is False and media['code'] == 'ai-provider'
+        assert 'Gemini' in media['text']

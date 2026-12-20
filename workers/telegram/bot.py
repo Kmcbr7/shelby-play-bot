@@ -184,8 +184,16 @@ def main():
         text=(message.get('text') or message.get('caption') or '').strip()
         prefix=robot.get('prefix') or '!'
         low=text.lower()
-        if low.startswith(prefix.lower()) and low[len(prefix):].split('@')[0].split()[0:1] in (['menuencaminhar'],['menu'],['encaminhar']):
-            telegram('sendMessage',{'chat_id':peer,'text':'🔁 ZapGram — encaminhador\n\nOrigem: '+('configurada ✅' if cfg.get('source') else 'não configurada')+'\nDestinos Telegram: '+str(len(cfg.get('telegram_dests') or []))+'\nDestinos WhatsApp: '+str(len(cfg.get('whatsapp_dests') or []))+'\n\nConfigure origem, destinos, filtros, topo e rodapé no painel Shelby › Robôs de grupos › ZapGram.'})
+        cmd=(low[len(prefix):].split('@')[0].split() or [''])[0] if low.startswith(prefix.lower()) else ''
+        if cmd in ('menuencaminhar','menu','encaminhar','ping','origem','destinos'):
+            if cmd=='ping':
+                telegram('sendMessage',{'chat_id':peer,'text':'🏓 Pong! ZapGram online.'})
+            elif cmd=='origem':
+                telegram('sendMessage',{'chat_id':peer,'text':'🔁 Origem do ZapGram: '+('configurada ✅ (este grupo)' if str(cfg.get('source') or '')==peer else 'configurada em outro grupo' if cfg.get('source') else 'não configurada — escolha no painel Shelby › Robôs › ZapGram')})
+            elif cmd=='destinos':
+                telegram('sendMessage',{'chat_id':peer,'text':'🔁 Destinos do ZapGram\nTelegram: '+str(len(cfg.get('telegram_dests') or []))+' grupo(s)\nWhatsApp: '+str(len(cfg.get('whatsapp_dests') or []))+' grupo(s)\n\nMarque os destinos no painel Shelby › Robôs › ZapGram.'})
+            else:
+                telegram('sendMessage',{'chat_id':peer,'text':'🔁 ZapGram — encaminhador\n\nOrigem: '+('configurada ✅' if cfg.get('source') else 'não configurada')+'\nDestinos Telegram: '+str(len(cfg.get('telegram_dests') or []))+'\nDestinos WhatsApp: '+str(len(cfg.get('whatsapp_dests') or []))+'\n\nComandos: '+prefix+'ping · '+prefix+'origem · '+prefix+'destinos\nConfigure origem, destinos, filtros, topo e rodapé no painel Shelby › Robôs de grupos › ZapGram.'})
             return
         if robot.get('state') not in (None,'','running'):
             return

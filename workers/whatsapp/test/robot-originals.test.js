@@ -12,11 +12,23 @@ function harness(robot,opts={}){
         filename:plan.kind==='audio'?'audio.mp3':'video.mp4',
         mime:plan.kind==='audio'?'audio/mpeg':'video/mp4'}),
       convertToMp3:async()=>({buffer:Buffer.from('mp3'),size:3,filename:'audio.mp3',mime:'audio/mpeg'}),
-      synthesizeSpeech:async text=>({buffer:Buffer.from('voz:'+text),size:10,filename:'falar.ogg',mime:'audio/ogg'})}
+      searchYoutube:async q=>[{title:'Video '+q,url:'https://youtu.be/abc',duration:'3:00'}],
+      synthesizeSpeech:async (text,opts)=>({buffer:Buffer.from('voz:'+((opts&&opts.profile)||'padrao')+':'+text),size:10,filename:'falar.ogg',mime:'audio/ogg'})}
     :require(n),
     process:{env:{WORKER_DATA:tmp,CONNECTION_ID:'9'},on:()=>{}},__dirname:path.join(__dirname,'..'),
     console,AbortSignal,Date,Buffer,setInterval:()=>{},setTimeout,clearTimeout,
-    fetch:async(url,options)=>({ok:true,json:async()=>({ok:true,config:{}})})};
+    fetch:async(url,options)=>{
+      const u=String(url);
+      if(u.includes('/robot-ai')){
+        const body=JSON.parse(options.body||'{}');
+        return {ok:true,json:async()=>({ok:true,code:'ok',
+          text:body.task==='transcribe'?'texto do audio':body.task==='ocr'?'texto da imagem':'resposta da IA: '+body.text})};
+      }
+      if(u.includes('geocoding-api'))return {ok:true,json:async()=>({results:[{name:'Goiania',admin1:'Goias',latitude:-16.68,longitude:-49.25}]})};
+      if(u.includes('api.open-meteo'))return {ok:true,json:async()=>({current:{temperature_2m:31,relative_humidity_2m:40,weather_code:0,wind_speed_10m:10}})};
+      if(u.includes('wikipedia'))return {ok:true,json:async()=>({title:'Brasil',extract:'Pais da America do Sul.',content_urls:{desktop:{page:'https://pt.wikipedia.org/wiki/Brasil'}}})};
+      return {ok:true,json:async()=>({ok:true,config:{}})};
+    }};
   vm.runInNewContext(source,sandbox);
   const client={
     sendText:async(peer,text,opts)=>{sent.push({peer,text,opts});},
@@ -35,7 +47,11 @@ function harness(robot,opts={}){
     sendFile:async(peer,data,filename,caption)=>{files.push({peer,data,filename,caption});},
     sendVoice:async(peer,data)=>{voices.push({peer,data});},
     getMessageById:async id=>opts.quoted||null,
-    decryptFile:async()=>Buffer.from('video-bytes'),
+    decryptFile:async media=>(media&&media.bytes)||Buffer.from('video-bytes'),
+    sendImage:async(peer,data,filename,caption)=>{files.push({peer,data,filename,caption});},
+    sendImageAsSticker:async(peer,data)=>{files.push({peer,data,filename:'sticker.webp'});},
+    sendVideoAsSticker:async(peer,data)=>{files.push({peer,data,filename:'sticker-video.webp'});},
+    sendLocation:async(peer,lat,lon,title)=>{calls.push(['location',peer,lat,lon,title]);},
   };
   sandbox.module.exports.setup(client,robot);
   const msg=(body,extra={})=>({from:'120363000000000001@g.us',author:'5562000000001@c.us',
@@ -508,7 +524,7 @@ test('Downloads: plano, limites e comandos play/tiktok/tomp3 ligados',async()=>{
     await h.api.robotReceived(h.msg('!tiktokvd https://vm.tiktok.com/abc/'));
     assert.equal(h.files.at(-1).filename,'video.mp4');
     await h.api.robotReceived(h.msg('!tiktok'));
-    assert.match(h.sent.at(-1).text,/link do TikTok/);
+    assert.match(h.sent.at(-1).text,/link público do TikTok/);
     await h.api.robotReceived(h.msg('!tomp3',{quotedMsgObj:{id:{_serialized:'q1'}}}));
     assert.match(h.sent.at(-1).text,/Convertendo para MP3/);
     assert.equal(h.files.at(-1).filename,'audio.mp3');
@@ -537,7 +553,7 @@ test('Sakura Bot responde menus originais com prefixo . em balão único e rápi
     await h.api.robotReceived(h.msg('.piada'));
     assert.match(h.sent.at(-1).text,/matemática/);
     await h.api.robotReceived(h.msg('.baixaryt teste'));
-    assert.match(h.sent.at(-1).text,/serviço externo/);
+    assert.match(h.sent.at(-1).text,/Baixando o áudio/);
   }finally{h.cleanup();}
 });
 
@@ -572,7 +588,7 @@ test('Aleatory responde menus originais com prefixo ! em balão único',async()=
     await h.api.robotReceived(h.msg('!bateria'));
     assert.match(h.sent.at(-1).text,/online/);
     await h.api.robotReceived(h.msg('!playstore teste'));
-    assert.match(h.sent.at(-1).text,/serviço externo/);
+    assert.match(h.sent.at(-1).text,/resposta da IA/);
   }finally{h.cleanup();}
 });
 
@@ -595,7 +611,7 @@ test('Takeshi responde menus originais com prefixo / em balão único',async()=>
     await h.api.robotReceived(h.msg('/dado'));
     assert.match(h.sent.at(-1).text,/Saiu/);
     await h.api.robotReceived(h.msg('/gemini teste'));
-    assert.match(h.sent.at(-1).text,/serviço externo/);
+    assert.match(h.sent.at(-1).text,/resposta da IA: teste/);
   }finally{h.cleanup();}
 });
 
@@ -649,5 +665,145 @@ test('Sakura V6 antiga/custom do Scheyot responde o menu original dela',async()=
     assert.equal(h.sent.length,1);
     assert.match(h.sent[0].text,/!falar|!menulider|SAKURA/i);
     assert.doesNotMatch(h.sent[0].text,/modobrincadeira|Robô de grupos Shelby/i);
+  }finally{h.cleanup();}
+});
+
+test('Motor compartilhado: IA, voz genérica, transcrever/OCR e avisos honestos (Takeshi .)',async()=>{
+  const audio={isMedia:true,type:'audio',mimetype:'audio/ogg',bytes:Buffer.from('audio-bytes')};
+  const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'},{quoted:audio});
+  try{
+    for(const cmd of ['claude','deepseek','gemini','gpt5mini','qwen37']){
+      await h.api.robotReceived(h.msg('.'+cmd+' qual a capital do Brasil?'));
+      assert.match(h.sent.at(-1).text,/resposta da IA: qual a capital/);
+    }
+    await h.api.robotReceived(h.msg('.transcrever',{quotedMsgObj:{id:{_serialized:'q1'}}}));
+    assert.match(h.sent.at(-1).text,/Transcrição[\s\S]*texto do audio/);
+    await h.api.robotReceived(h.msg('.flux um gato astronauta'));
+    assert.match(h.sent.at(-1).text,/Geração de imagem por IA ainda não está ligada/);
+    await h.api.robotReceived(h.msg('.removebg'));
+    assert.match(h.sent.at(-1).text,/Tirar fundo/);
+    await h.api.robotReceived(h.msg('.vozbolsonaro oi pessoal'));
+    await h.api.robotReceived(h.msg('.vozisabela oi pessoal'));
+    const voices=h.voices.map(v=>Buffer.from(v.data.split(',')[1],'base64').toString());
+    assert.ok(voices.some(v=>v.includes('grave:oi pessoal')),'voz grave genérica');
+    assert.ok(voices.some(v=>v.includes('feminina:oi pessoal')),'voz feminina genérica');
+    await h.api.robotReceived(h.msg('.tts oi, tudo bem?'));
+    assert.ok(h.voices.length>=3);
+  }finally{h.cleanup();}
+});
+
+test('Motor compartilhado: canvas, logo, brat/ttp, sticker e pesquisas',async()=>{
+  const {execFileSync}=require('node:child_process');
+  const img=execFileSync('ffmpeg',['-y','-f','lavfi','-i','testsrc=s=320x240:d=1','-frames:v','1','-f','image2pipe','-vcodec','mjpeg','-'],{maxBuffer:1e7,stdio:['ignore','pipe','ignore']});
+  const quoted={isMedia:true,type:'image',mimetype:'image/jpeg',bytes:img};
+  const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'},{quoted});
+  try{
+    await h.api.robotReceived(h.msg('.blur',{quotedMsgObj:{id:{_serialized:'q1'}}}));
+    assert.equal(h.files.at(-1).filename,'efeito.jpg');
+    await h.api.robotReceived(h.msg('.rip',{quotedMsgObj:{id:{_serialized:'q1'}}}));
+    assert.equal(h.files.at(-1).filename,'efeito.jpg');
+    await h.api.robotReceived(h.msg('.lerfoto',{quotedMsgObj:{id:{_serialized:'q1'}}}));
+    assert.match(h.sent.at(-1).text,/Texto da imagem[\s\S]*texto da imagem/);
+    await h.api.robotReceived(h.msg('.brat Shelby'));
+    assert.equal(h.files.at(-1).filename,'sticker.webp');
+    await h.api.robotReceived(h.msg('.ttp Shelby'));
+    assert.equal(h.files.at(-1).filename,'sticker.webp');
+    await h.api.robotReceived(h.msg('.fakechat oi gente'));
+    assert.equal(h.files.at(-1).filename,'arte.jpg');
+    await h.api.robotReceived(h.msg('.iasticker Shelby'));
+    assert.equal(h.files.at(-1).filename,'sticker.webp');
+    await h.api.robotReceived(h.msg('.clima Goiania'));
+    assert.match(h.sent.at(-1).text,/31°C/);
+    await h.api.robotReceived(h.msg('.wikipedia Brasil'));
+    assert.match(h.sent.at(-1).text,/America do Sul/);
+    await h.api.robotReceived(h.msg('.ytsearch musica teste'));
+    assert.match(h.sent.at(-1).text,/Video musica teste/);
+    await h.api.robotReceived(h.msg('.ddd 62'));
+    assert.match(h.sent.at(-1).text,/Goiania|Goiânia/);
+    await h.api.robotReceived(h.msg('.horoscopo leao'));
+    assert.match(h.sent.at(-1).text,/Leão|leao/);
+  }finally{h.cleanup();}
+});
+
+test('Downloads sociais: Facebook, Instagram, TikTok, X, Pinterest (link público)',async()=>{
+  const dl=require('../downloads');
+  const u=host=>'https://'+host;
+  assert.equal(dl.planDownload('facebook',u('www.'+['facebook','com'].join('.')+'/watch/?v=1')).platform,'facebook');
+  assert.equal(dl.planDownload('instagram',u('www.'+['instagram','com'].join('.')+'/reel/abc/')).kind,'video');
+  assert.equal(dl.planDownload('instagram_audio',u(['instagram','com'].join('.')+'/reel/abc/')).kind,'audio');
+  assert.equal(dl.planDownload('xtwitter',u(['x','com'].join('.')+'/a/status/1')).platform,'twitter');
+  assert.equal(dl.planDownload('pinterest',u('br.'+['pinterest','com'].join('.')+'/pin/1/')).platform,'pinterest');
+  assert.equal(dl.planDownload('tiktokaudio',u('vm.'+['tiktok','com'].join('.')+'/abc/')).kind,'audio');
+  assert.equal(dl.planDownload('facebook','sem link').error,'usage');
+  assert.equal(dl.planDownload('facebook',u(['instagram','com'].join('.')+'/reel/abc/')).error,'host');
+  assert.equal(dl.classifyDownloadError({stderr:'ERROR: login required, use cookies'}),'login');
+  const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'});
+  try{
+    await h.api.robotReceived(h.msg('.facebook '+u('www.'+['facebook','com'].join('.')+'/watch/?v=1')));
+    assert.equal(h.files.at(-1).filename,'video.mp4');
+    await h.api.robotReceived(h.msg('.instagram '+u('www.'+['instagram','com'].join('.')+'/reel/abc/')));
+    assert.equal(h.files.at(-1).filename,'video.mp4');
+    await h.api.robotReceived(h.msg('.xtwitter '+u(['x','com'].join('.')+'/a/status/1')));
+    assert.equal(h.files.at(-1).filename,'video.mp4');
+    await h.api.robotReceived(h.msg('.pinterest '+u('br.'+['pinterest','com'].join('.')+'/pin/1/')));
+    assert.equal(h.files.at(-1).filename,'video.mp4');
+    await h.api.robotReceived(h.msg('.instagram'));
+    assert.match(h.sent.at(-1).text,/link público do Instagram/);
+    await h.api.robotReceived(h.msg('.facebook '+u(['instagram','com'].join('.')+'/reel/abc/')));
+    assert.match(h.sent.at(-1).text,/não é do Facebook/);
+  }finally{h.cleanup();}
+});
+
+test('Mesmo motor em outros robôs e fallback sem ficar mudo',async()=>{
+  const akame=harness({...base,profile:'akame',name:'Akame',prefix:'.'});
+  try{
+    await akame.api.robotReceived(akame.msg('.gemini oi'));
+    assert.match(akame.sent.at(-1).text,/resposta da IA: oi/);
+    await akame.api.robotReceived(akame.msg('.scep 74000000'));
+    assert.match(akame.sent.at(-1).text,/consulta de dados/);
+  }finally{akame.cleanup();}
+  const lady=harness({...base,profile:'lady',name:'Lady V2',prefix:'#'});
+  try{
+    await lady.api.robotReceived(lady.msg('#clima Goiania'));
+    assert.match(lady.sent.at(-1).text,/31°C/);
+    await lady.api.robotReceived(lady.msg('#cosplay'));
+    assert.match(lady.sent.at(-1).text,/Banco de imagens/);
+  }finally{lady.cleanup();}
+  const sakura=harness({...base,profile:'sakura_v6',name:'Sakura Bot V6',prefix:'!'});
+  try{
+    await sakura.api.robotReceived(sakura.msg('!traduzir hello world'));
+    assert.match(sakura.sent.at(-1).text,/resposta da IA: hello world/);
+    await sakura.api.robotReceived(sakura.msg('!sakura qual a capital do Brasil?'));
+    assert.match(sakura.sent.at(-1).text,/resposta da IA/);
+  }finally{sakura.cleanup();}
+  const fallback=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.',commands:['comandoexterno']});
+  try{
+    await fallback.api.robotReceived(fallback.msg('.comandoexterno'));
+    assert.match(fallback.sent.at(-1).text,/ainda não está ligado/);
+  }finally{fallback.cleanup();}
+});
+
+test('Takeshi admin: warn, afk, autoresponder, agendar e setname',async()=>{
+  const h=harness({...base,profile:'takeshi',name:'Takeshi Bot',prefix:'.'});
+  try{
+    await h.api.robotReceived(h.msg('.warn 5562000000002'));
+    assert.match(h.sent.at(-1).text,/Aviso.*\(1\/3\)/);
+    await h.api.robotReceived(h.msg('.unwarn 5562000000002'));
+    assert.match(h.sent.at(-1).text,/\(0\/3\)/);
+    await h.api.robotReceived(h.msg('.addautoresponder preco|Chama no privado'));
+    assert.match(h.sent.at(-1).text,/Auto-responder salvo/);
+    await h.api.robotReceived(h.msg('qual o preco disso?',{author:'5562000000002@c.us',
+      sender:{pushname:'Membro',id:{_serialized:'5562000000002@c.us'}}}));
+    assert.ok(h.sent.some(x=>/Chama no privado/.test(x.text)));
+    await h.api.robotReceived(h.msg('.afk almoco'));
+    assert.match(h.sent.at(-1).text,/está AFK/);
+    await h.api.robotReceived(h.msg('cade voce?',{author:'5562000000002@c.us',
+      sender:{pushname:'Membro',id:{_serialized:'5562000000002@c.us'}},
+      mentionedJidList:['5562000000001@c.us']}));
+    assert.ok(h.sent.some(x=>/está AFK: almoco/.test(x.text)));
+    await h.api.robotReceived(h.msg('.agendarmensagem 30 reuniao as 20h'));
+    assert.match(h.sent.at(-1).text,/agendada para daqui a 30 min/);
+    await h.api.robotReceived(h.msg('.setname Takeshi Premium'));
+    assert.match(h.sent.at(-1).text,/Takeshi Premium/);
   }finally{h.cleanup();}
 });

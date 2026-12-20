@@ -872,6 +872,25 @@ def register(app, admin, worker):
                 log_robot(c, account_id, f"ZapGram: mensagem encaminhada para {queued} grupo(s) do WhatsApp.", "ok")
             return {"ok": True, "queued": queued}
 
+    @internal.post("/{account_id}/robot-ai")
+    def worker_robot_ai(account_id: int, body: dict):
+        """IA compartilhada dos robôs: reusa a Assistente IA do painel.
+
+        O worker manda só tarefa/pergunta (ou mídia marcada limitada);
+        a chave fica no backend e nunca vai para o grupo nem terminal.
+        """
+        with db() as c:
+            _robot(c, account_id)
+            current = config_of(c, account_id)
+        from .robot_ai import answer as robot_ai_answer
+        result = robot_ai_answer(current, body if isinstance(body, dict) else {})
+        with db() as c:
+            log_robot(c, account_id,
+                      "IA do robô: " + ("respondeu." if result.get("ok")
+                                         else "não respondeu (" + str(result.get("code") or "erro") + ")."),
+                      "ok" if result.get("ok") else "warn")
+        return result
+
     @internal.post("/{account_id}/robot-config")
     def worker_config(account_id: int, body: dict):
         """Comandos no grupo (!antilink on/off) salvam aqui e o painel reflete."""
