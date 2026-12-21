@@ -291,3 +291,8 @@
   .rb-manage-actions{flex:1 1 100%;flex-direction:row}
   .rb-manage-actions .rb-mini{flex:1;min-height:48px}
 }
+
+/* Opções do bot · arquivos seguros e exportar (só Master) */
+.rb-file-editor{margin-top:14px;padding-top:6px;border-top:1px solid rgba(212,175,55,.22)}
+.rb-file-editor textarea{width:100%;min-height:180px;resize:vertical;line-height:1.5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
+.rb-controls .rb-ctl{min-height:52px}
