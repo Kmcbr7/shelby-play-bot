@@ -318,11 +318,21 @@ def test_master_client_area_separate_from_robots_page():
     # robôs, estúdio, tutoriais, integrações, serviços e conexões.
     assert "pages: ['robots', 'studio', 'tutorials', 'integrations', 'services', 'connections']" in sidebar_js
     assert "label: 'Conteúdo e suporte'" not in sidebar_js
-    assert "pages: ['plans', 'trials', 'apps', 'portal']" in sidebar_js
+    assert "pages: ['plans', 'trials', 'apps']" in sidebar_js
+    assert "'portal'" not in sidebar_js
     assert "pages: ['settings', 'audit']" in sidebar_js
     assert panel.index('data-page="customers"') < panel.index('data-page="clientarea"') < panel.index('data-page="orders"')
     # Nada de planos/clientes pendurados na página dos bots.
     assert 'rb-wrap' not in plans_js
     assert 'window.shelbyClientAreaPage' in plans_js
-    for tab in ('planos', 'clientes', 'coins', 'avisos'):
+    for tab in ('planos', 'clientes', 'coins', 'avisos', 'portal'):
         assert f"tab === '{tab}'" in plans_js or f"['{tab}'" in plans_js
+    # Unificado: Portal de autoatendimento é aba da Área do cliente,
+    # sem item duplicado no menu; rodapé 2026–2027 em todas as páginas.
+    studio_js = (root / 'app/static/shelby-play/studio.js').read_text()
+    assert "add('portal'" not in studio_js
+    assert 'window.shelbyPortalPage' in studio_js
+    assert 'Portal de autoatendimento' in plans_js
+    for tpl in ('panel.html', 'login.html', 'cliente.html'):
+        html = (root / 'app/templates' / tpl).read_text()
+        assert html.count('© 2026–2027 Shelby Systems. Todos os direitos reservados.') == 1, tpl

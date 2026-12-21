@@ -3,10 +3,10 @@ icons.studio='M4 20h4L19 9l-4-4L4 16z M14 6l4 4 M3 3l2 2 M21 3l-2 2';
 icons.portal='M4 4h16v12H4z M8 20h8 M12 16v4 M9 9a3 3 0 1 0 6 0 3 3 0 0 0-6 0';
 pageIcons.studio='studio';pageIcons.portal='portal';
 titles.studio=['Estúdio do Bot','Edite textos e botões por etapa e por público, com publicação segura e histórico.'];
-titles.portal=['Área do Cliente','Portal com login por código, renovação via Pix e chamados de suporte.'];
+titles.portal=['Portal de autoatendimento','Portal com login por código, renovação via Pix e chamados de suporte.'];
 (()=>{const mk=document.querySelector('nav [data-page="marketing"]');if(!mk)return;
  const add=(id,label)=>{const b=document.createElement('button');b.dataset.page=id;b.innerHTML=svg(pageIcons[id])+`<span>${label}</span>`;return b;};
- const portal=add('portal','Área do Cliente');mk.after(portal);portal.before(add('studio','Estúdio do Bot'));})();
+ mk.after(add('studio','Estúdio do Bot'));})();
 
 const SB={data:null,cfg:{steps:{}},step:'welcome',scope:'todos',dirty:false,sim:null,simDraft:true};
 const SB_SCOPE_LABEL={todos:'Todos',novo:'Novo',ativo:'Ativo',vencido:'Vencido',teste:'Teste',whatsapp:'WhatsApp',telegram:'Telegram'};
@@ -66,10 +66,12 @@ async function sbSimStart(){const ch=$('#sb-sim-ch').value,seg=$('#sb-sim-seg').
 async function sbSimSend(text,action,label){if(!SB.sim)return sbSimStart();const r=await api('/api/studio/sim/'+SB.sim+'/send','POST',{text,action,config:SB.simDraft?SB.cfg:null});sbSimAppend(r.messages,label||text);if(r.paused)$('#sb-sim-chat').insertAdjacentHTML('beforeend','<p class="sb-sim-sys">Conversa transferida para atendente (bot pausado). Reinicie para testar de novo.</p>');}
 
 /* ---------- Área do Cliente (admin) */
-async function portalPage(){
+let portalHost=null;
+async function portalPage(host){
+ portalHost=host||portalHost;
  const d=await api('/api/client-area/tickets');const link=location.origin+'/cliente';
  const open=d.tickets.filter(t=>t.status==='open').length;
- $('#content').innerHTML=`<section class="sb-hero portal"><div><span class="ui-kicker">ÁREA DO CLIENTE</span><h3>Autoatendimento <b>24 horas</b></h3><p>O cliente entra com o telefone e um código de 6 dígitos enviado pelo bot (WhatsApp, ou Telegram como alternativa), acompanha plano e vencimento, renova pelo Pix e abre chamados.</p>
+ (portalHost&&document.contains(portalHost)?portalHost:$('#content')).innerHTML=`<section class="sb-hero portal"><div><span class="ui-kicker">PORTAL DE AUTOATENDIMENTO</span><h3>Autoatendimento <b>24 horas</b></h3><p>O cliente entra com o telefone e um código de 6 dígitos enviado pelo bot (WhatsApp, ou Telegram como alternativa), acompanha plano e vencimento, renova pelo Pix e abre chamados.</p>
  <div class="sb-status"><span class="sb-pill ${d.enabled?'live':'default'}">${d.enabled?'Portal ativo':'Portal desativado'}</span><span class="sb-pill draft">${open} chamado(s) aberto(s)</span></div>
  <div class="pa-link"><code>${esc(link)}</code><button class="ghost" data-pa-copy="${esc(link)}">Copiar link</button></div><p class="sb-note">No Estúdio do Bot, use a variável {link_area_cliente} para divulgar o portal nas mensagens.</p></div>
  <div class="sb-actions"><button class="${d.enabled?'ghost danger':'primary'}" id="pa-toggle" data-on="${d.enabled?'false':'true'}">${d.enabled?'Desativar portal':'Ativar portal'}</button>${d.enabled?`<a class="ghost pa-open" href="/cliente" target="_blank" rel="noopener">Abrir portal ↗</a>`:''}</div></section>
@@ -79,6 +81,7 @@ async function portalPage(){
  ${t.status==='open'?`<form class="pa-reply" data-pa-ticket="${t.id}"><textarea name="text" rows="2" maxlength="4000" placeholder="Responder ao cliente…" required></textarea><div><button class="primary">Responder</button><button type="button" class="ghost" data-pa-close="${t.id}">Encerrar</button></div></form>`:''}</article>`).join('')}</div>`:'<p class="ui-muted">Nenhum chamado aberto pelo portal ainda.</p>'}</section>`;
 }
 
+window.shelbyPortalPage=portalPage;
 const sbBaseTable=tablePage;
 tablePage=async function(){if(page==='studio'){await studioPage();return;}if(page==='portal'){await portalPage();return;}return sbBaseTable();};
 
@@ -97,7 +100,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button,[da
  else if(b.id==='sb-sim-start')await sbSimStart();
  else if(b.dataset.simAction)await sbSimSend('',b.dataset.simAction,b.dataset.simLabel);
  else if(b.dataset.paCopy){await navigator.clipboard.writeText(b.dataset.paCopy).catch(()=>{});toast('Link copiado.');}
- else if(b.id==='pa-toggle'){await api('/api/client-area/settings','PUT',{client_area_enabled:b.dataset.on});toast(b.dataset.on==='true'?'Área do Cliente ativada.':'Área do Cliente desativada.');await portalPage();}
+ else if(b.id==='pa-toggle'){await api('/api/client-area/settings','PUT',{client_area_enabled:b.dataset.on});toast(b.dataset.on==='true'?'Portal de autoatendimento ativado.':'Portal de autoatendimento desativado.');await portalPage();}
  else if(b.dataset.paClose){if(!confirm('Encerrar o chamado #'+b.dataset.paClose+'?'))return;await api('/api/tickets/'+b.dataset.paClose+'/action','POST',{action:'close'});toast('Chamado encerrado.');await portalPage();}
 }catch(err){toast(err.message);}});
 document.addEventListener('input',e=>{const t=e.target;if(!$('#sb-editor')||!$('#sb-editor').contains(t))return;

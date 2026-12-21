@@ -7,7 +7,7 @@
   const cents = v => Math.round(parseFloat(String(v).replace(',', '.')) * 100) || 0;
   const reais = v => (v / 100).toFixed(2).replace('.', ',');
   let data = null, loading = false, tab = 'planos';
-  const TABS = [['planos','Planos'],['clientes','Clientes'],['coins','Shelby Coins'],['avisos','Avisos e banners']];
+  const TABS = [['planos','Planos'],['clientes','Clientes'],['coins','Shelby Coins'],['avisos','Avisos e banners'],['portal','Portal de autoatendimento']];
 
   function toast(t) {
     const el = document.querySelector('#toast');
@@ -219,7 +219,12 @@
       <div class="rp-line"><span><b>${esc(n.title)}</b>
         <small>${n.customer_id ? 'para ' + esc(n.customer_name || 'cliente') : 'para todos'} · ${new Date(n.created * 1000).toLocaleDateString('pt-BR')}</small></span>
         <button type="button" class="rp-ghost small" data-rp-notice-off="${n.id}">Desativar</button></div>`).join('')}
-    </section>` : ''}`;
+    </section>` : ''}
+    ${tab === 'portal' ? '<div id="rp-portal"><p class="rp-muted">Carregando portal de autoatendimento…</p></div>' : ''}`;
+    if (tab === 'portal' && window.shelbyPortalPage) {
+      const host = document.querySelector('#rp-portal');
+      if (host) window.shelbyPortalPage(host).catch(e => toast(e.message));
+    }
   }
   async function load() {
     if (loading) return;

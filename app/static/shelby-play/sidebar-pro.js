@@ -4,7 +4,7 @@
 (() => {
   const MAIN = ['dashboard', 'customers', 'clientarea', 'orders', 'tickets', 'marketing'];
   const GROUPS = [
-    { id: 'catalogo', label: 'Catálogo e acesso', icon: '▦', pages: ['plans', 'trials', 'apps', 'portal'] },
+    { id: 'catalogo', label: 'Catálogo e acesso', icon: '▦', pages: ['plans', 'trials', 'apps'] },
     { id: 'automacoes', label: 'Automações', icon: '⚡', pages: ['robots', 'studio', 'tutorials', 'integrations', 'services', 'connections'] },
     { id: 'sistema', label: 'Sistema', icon: '⚙', pages: ['settings', 'audit'] },
   ];
