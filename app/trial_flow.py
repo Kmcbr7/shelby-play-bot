@@ -4,28 +4,22 @@ from .db import setting
 
 # Não presumir duração, classificação de conteúdo ou compatibilidade não declarada.
 CLIENT_TRIALS = {
-    'iptv_p2p': ('📺 TV + P2P · 3 horas', '3 horas'),
-    'adult': ('🔞 Completo com adultos · 18+', 'Conforme os dados de acesso enviados'),
-    'family': ('👨‍👩‍👧 Completo sem adultos', 'Conforme os dados de acesso enviados'),
-    'xc': ('📲 Modelo XC', 'Conforme os dados de acesso enviados'),
-    'smarters': ('📲 Smarters', 'Conforme os dados de acesso enviados'),
-    'dual': ('📺 2 telas + PixelP2 · 3h', '3 horas'),
-    'partners': ('🤝 Aplicativos parceiros', 'Conforme os dados de acesso enviados'),
-    'p2power': ('🔥 P2Power', 'Conforme os dados de acesso enviados'),
-    'pixelp2': ('🔥 PixelP2 · 3 horas', '3 horas'),
-    'music': ('🎵 Power Music · 12 horas', '12 horas'),
+    'adult': ('TESTE COMPLETO C/ ADULTOS 🔞 · SHELBY TV', 'Conforme os dados de acesso enviados'),
+    'family': ('TESTE COMPLETO S/ ADULTOS · SHELBY TV', 'Conforme os dados de acesso enviados'),
+    'p2p_adult': ('P2P | TESTE COMPLETO C/ ADULTOS 🔞 · SHELBY TV', 'Conforme os dados de acesso enviados'),
+    'p2p_family': ('P2P | TESTE COMPLETO S/ ADULTOS · SHELBY TV', 'Conforme os dados de acesso enviados'),
 }
 
 def available_trials(c,include_disabled=False):
     if not include_disabled and setting(c, 'trials_enabled') != 'true':
         return []
-    return [t['id'] for t in TRIAL_CATALOG + LEGACY_TRIAL_CATALOG
-            if setting(c, 'trial_url_' + t['id'])]
+    # Só as 4 modalidades Shelby TV aprovadas; as anteriores ficam
+    # preservadas no painel, fora da tela do cliente e da validação Master.
+    return [kind for kind in CLIENT_TRIALS
+            if setting(c, 'trial_url_' + kind)]
 
 def device_trials(device):
-    # Celular: escolha comercial expressamente definida pelo proprietário.
-    if device == 'mobile':
-        return ['p2power', 'pixelp2', 'iptv_p2p']
+    # Mesmas 4 opções Shelby TV em qualquer dispositivo.
     return list(CLIENT_TRIALS)
 
 PLATFORMS = {

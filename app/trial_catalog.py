@@ -1,16 +1,23 @@
-"""Catálogo administrativo de endpoints. Não realiza chamadas ao fornecedor."""
+"""Catálogo de testes Shelby TV. Não realiza chamadas ao fornecedor.
+
+Somente as 4 modalidades aprovadas aparecem para o cliente. As modalidades
+anteriores ficam preservadas em LEGACY_TRIAL_CATALOG (links guardados no
+painel, fora da tela do cliente) para reativar depois sem perder configuração.
+"""
 TRIAL_CATALOG = [
- {'id':'iptv_p2p','title':'IPTV + P2P · 3 horas','provider':'IPTV POWER','supplier_title':'⚡ IPTV + P2P - TESTE 3 HORAS','note':'Modalidade IPTV + P2P de 3 horas. Cadastre o link específico fornecido pelo painel.'},
- {'id':'adult','title':'Completo com adultos','provider':'IPTV POWER','supplier_title':'⚡ TESTE COMPLETO C/ ADULTO','note':'Teste completo com conteúdo adulto. Mantém o link já cadastrado nesta modalidade.'},
- {'id':'xc','title':'Modelo XC','provider':'IPTV POWER','supplier_title':'⚡ TESTE MODELO XC','note':'Endpoint próprio do modelo XC. Configure o link correspondente no fornecedor.'},
- {'id':'smarters','title':'Smarters','provider':'IPTV POWER','supplier_title':'⚡ TESTE SMARTERS','note':'Endpoint do teste Smarters. Mantenha separado do modelo XC.'},
- {'id':'dual','title':'IPTV 2 telas + PixelP2 2 telas · 3 horas','provider':'IPTV POWER','supplier_title':'⭐⭐ IPTV 2 TELAS + PIXELP2 2 TELAS ⭐⭐ - 3 HORAS','note':'Teste combinado de 3 horas. Confira os acessos e conexões retornados pelo fornecedor.'},
- {'id':'partners','title':'Aplicativos parceiros','provider':'IPTV POWER','supplier_title':'🤝 TESTE APLICATIVOS PARCEIROS 🤝','note':'Teste de aplicativos parceiros. Confirme compatibilidade e validade no fornecedor.'},
- {'id':'p2power','title':'P2Power','provider':'P2POWER','supplier_title':'🔥 P2POWER','note':'Link exclusivo do teste P2Power, independente do teste PixelP2.'},
- {'id':'pixelp2','title':'PixelP2 · 3 horas','provider':'PIXELP2','supplier_title':'🔥 PIXELP2 3H TESTE','note':'Teste PixelP2 de 3 horas, conforme modalidade do fornecedor.'},
- {'id':'music','title':'Power Music · 12 horas','provider':'POWER MUSIC','supplier_title':'🎵⚡ POWER MUSIC TESTE 12H','note':'Teste de música de 12 horas. Configure o respectivo endpoint do Power Music.'},
+ {'id':'adult','title':'TESTE COMPLETO C/ ADULTOS 🔞','provider':'SHELBY TV','supplier_title':'TESTE COMPLETO C/ ADULTOS 🔞 · SHELBY TV','note':'Opção ativa no listmenu. Mantém o link já cadastrado nesta modalidade; o cliente vê só SHELBY TV.'},
+ {'id':'family','title':'TESTE COMPLETO S/ ADULTOS','provider':'SHELBY TV','supplier_title':'TESTE COMPLETO S/ ADULTOS · SHELBY TV','note':'Opção ativa no listmenu. Mantém o link já cadastrado nesta modalidade; o cliente vê só SHELBY TV.'},
+ {'id':'p2p_adult','title':'P2P | TESTE COMPLETO C/ ADULTOS 🔞','provider':'SHELBY TV','supplier_title':'P2P | TESTE COMPLETO C/ ADULTOS 🔞 · SHELBY TV','note':'Opção ativa no listmenu. Cole aqui o link interno próprio do P2P com adultos; o cliente vê só SHELBY TV.'},
+ {'id':'p2p_family','title':'P2P | TESTE COMPLETO S/ ADULTOS','provider':'SHELBY TV','supplier_title':'P2P | TESTE COMPLETO S/ ADULTOS · SHELBY TV','note':'Opção ativa no listmenu. Cole aqui o link interno próprio do P2P sem adultos; o cliente vê só SHELBY TV.'},
 ]
 LEGACY_TRIAL_CATALOG = [
- {'id':'family','title':'Completo sem adultos · configuração anterior','provider':'IPTV POWER','supplier_title':'⚡ TESTE COMPLETO S/ ADULTO','note':'Link sem adultos preservado e disponível no fluxo de Smart TV quando configurado. Esta modalidade não corresponde a IPTV + P2P.'},
+ {'id':'iptv_p2p','title':'IPTV + P2P · 3 horas','provider':'SHELBY TV','supplier_title':'IPTV + P2P · 3 horas','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'xc','title':'Modelo XC','provider':'SHELBY TV','supplier_title':'Modelo XC','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'smarters','title':'Smarters','provider':'SHELBY TV','supplier_title':'Smarters','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'dual','title':'IPTV 2 telas + PixelP2 2 telas · 3 horas','provider':'SHELBY TV','supplier_title':'IPTV 2 telas + PixelP2 2 telas · 3 horas','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'partners','title':'Aplicativos parceiros','provider':'SHELBY TV','supplier_title':'Aplicativos parceiros','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'p2power','title':'P2Power','provider':'SHELBY TV','supplier_title':'P2Power','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'pixelp2','title':'PixelP2 · 3 horas','provider':'SHELBY TV','supplier_title':'PixelP2 · 3 horas','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
+ {'id':'music','title':'Power Music · 12 horas','provider':'SHELBY TV','supplier_title':'Power Music · 12 horas','note':'Configuração anterior preservada, fora da tela do cliente. Link guardado para reativar depois.'},
 ]
 KINDS = {item['id']:item['title'] for item in TRIAL_CATALOG + LEGACY_TRIAL_CATALOG}
