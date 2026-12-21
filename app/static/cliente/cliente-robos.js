@@ -326,12 +326,12 @@
     return `${back('Shelby Coins')}
     <section class="cr-box"><span class="cr-kicker">SEU SALDO</span>
       <h4>${data.credits || 0} Shelby Coins</h4>
-      <p class="cr-muted">Shelby Coins são só para extras. O plano mensal continua sendo a base.</p>
+      <p class="cr-muted">Shelby Coins são só para extras. O plano mensal continua sendo a base. Compra mínima: 250 Shelby Coins.</p>
       ${extraBtn('groups', `+${costs.groups_amount || 2} grupos`, costs.groups_cost || 5)}
       ${extraBtn('robots', '+1 robô ativo', costs.robot_cost || 10)}
       ${extraBtn('forwarding', 'Encaminhamento entre canais', costs.forwarding_cost || 10)}
     </section>
-    <div class="cr-plans">${(data.credit_packs || []).map(p => `
+    <div class="cr-plans">${(data.credit_packs || []).filter(p => p.coins >= 250).map(p => `
       <section class="cr-plan-card"><span class="cr-kicker">PACOTE</span>
         <strong>${p.coins}<small> Shelby Coins</small></strong>
         <p class="cr-muted">${money(p.price)}</p>

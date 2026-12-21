@@ -134,11 +134,11 @@
       </form>
     </section>
     <section class="rp-box">
-      <h4>Shelby Coins — pacotes e consumo dos extras</h4>
+      <h4>Shelby Coins — pacotes e consumo dos extras</h4><p class="rp-muted">Compra mínima do cliente: 250 Shelby Coins.</p>
       <div class="rp-plans">${(data.credit_packs || []).map(pk => `
         <form class="rp-plan" data-rp-pack="${pk.id}">
           <h4>${pk.coins} Shelby Coins</h4>
-          <label>Shelby Coins<input name="coins" type="number" min="1" value="${pk.coins}"></label>
+          <label>Shelby Coins<input name="coins" type="number" min="250" value="${pk.coins}"></label>
           <label>Preço (R$)<input name="price" inputmode="decimal" value="${reais(pk.price)}"></label>
           <label class="rp-check"><input type="checkbox" name="active" ${pk.active ? 'checked' : ''}>
             <span>Pacote ativo para vender</span></label>
@@ -146,7 +146,7 @@
         </form>`).join('')}
         <form class="rp-plan rp-new" id="rp-new-pack">
           <h4>Novo pacote</h4>
-          <label>Shelby Coins<input name="coins" type="number" min="1" value="10"></label>
+          <label>Shelby Coins<input name="coins" type="number" min="250" value="250"></label>
           <label>Preço (R$)<input name="price" inputmode="decimal" value="29,90"></label>
           <label class="rp-check"><input type="checkbox" name="active" checked><span>Pacote ativo</span></label>
           <button type="submit" class="rp-ghost">Criar pacote</button>
