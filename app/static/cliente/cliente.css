@@ -98,3 +98,10 @@ body.cl-login-mode main{max-width:520px;padding-top:28px}
 .cl-secure{text-align:center;color:#aebbd2;font-size:.85rem;margin:2px 0 0}
 .cl-login-card .cl-link{color:var(--gold)}
 @media(max-width:820px){body.cl-login-mode main{padding:18px 16px 32px}.cl-login-brand img{width:104px;height:104px}.cl-login-card{padding:22px 18px}}
+.cl-password-wrap{position:relative}.cl-password-wrap input{padding-right:52px!important;width:100%}
+.cl-eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);border:0;background:transparent;color:var(--gold);font-size:1.05rem;cursor:pointer;padding:8px}
+.cl-login-options{align-items:center;gap:12px}.cl-check{display:flex;align-items:center;gap:8px;color:#b9c6de;font-size:.92rem;cursor:pointer}
+.cl-check input{width:auto!important;accent-color:var(--gold)}.cl-check-alone{margin-top:14px}
+.cl-alt-login{width:100%;margin-top:12px}.cl-password-banner{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;border-color:#c9a24d}
+.cl-password-banner h3{margin:0 0 4px}.cl-password-banner .cl-primary{width:auto;margin:0;white-space:nowrap}
+@media(max-width:560px){.cl-password-banner{flex-direction:column;align-items:stretch}.cl-password-banner .cl-primary{width:100%}.cl-login-options{align-items:flex-start}}

@@ -1,11 +1,11 @@
-/* Shelby Systems · Área do Cliente 2.6.0 */
+/* Shelby Systems · Área do Cliente 2.7.0 */
 (()=>{
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=v=>'R$ '+(v/100).toFixed(2).replace('.',',');
 const app=$('#cl-app');
 if(!app||app.dataset.enabled!=='true')return;
-let me=null,countdown=null,poll=null,phone='';
+let me=null,countdown=null,poll=null,phone='',rememberPhone=true,knownEmail='',resetToken=new URLSearchParams(location.search).get('reset')||'';
 
 function toast(t){const el=$('#cl-toast');el.textContent=t;el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,4200);}
 async function api(path,method='GET',body,raw){
@@ -18,25 +18,59 @@ async function api(path,method='GET',body,raw){
 const fmtPhone=v=>{const d=v.replace(/\D/g,'').slice(0,13);if(d.length<=2)return d;if(d.length<=7)return `(${d.slice(0,2)}) ${d.slice(2)}`;if(d.length<=11)return `(${d.slice(0,2)}) ${d.slice(2,d.length-4)}-${d.slice(-4)}`;return '+'+d;};
 
 /* ------------------------------------------------ login */
-function showLogin(step='phone'){
+function showLogin(step='email'){
  clearInterval(countdown);clearInterval(poll);$('#cl-logout').hidden=true;document.body.classList.add('cl-login-mode');
- app.innerHTML=`<section class="cl-login">
- <div class="cl-login-brand"><img src="/static/shelby-play/login-robo.webp" alt="">
- <div class="cl-login-name"><b>SHELBY</b><span>SYSTEMS</span></div></div>
- <div class="cl-card cl-login-card">${step==='phone'?`
-  <h2>Bem-vindo de volta</h2><p class="cl-muted">Entre para cuidar do seu robô.</p>
+ const brand=`<div class="cl-login-brand"><img src="/static/shelby-play/login-robo.webp" alt="">
+ <div class="cl-login-name"><b>SHELBY</b><span>SYSTEMS</span></div></div>`;
+ const plans=`<div class="cl-divider"><span>ou</span></div>
+  <p class="cl-new-client">Ainda não é cliente?</p>
+  <button class="cl-ghost cl-plans-btn" id="cl-plans" type="button">Conhecer planos e assinar</button><div id="cl-plans-box"></div>`;
+ let body='';
+ if(step==='email')body=`<h2>Bem-vindo de volta</h2><p class="cl-muted">Entre para cuidar do seu robô.</p>
+  <form id="cl-email-form" novalidate><label for="cl-email">E-mail</label>
+  <input id="cl-email" type="email" autocomplete="email" placeholder="seu@email.com" value="${esc(knownEmail)}" required>
+  <label for="cl-password">Senha</label><div class="cl-password-wrap"><input id="cl-password" type="password" autocomplete="current-password" placeholder="Sua senha" required>
+  <button class="cl-eye" type="button" data-eye="cl-password" aria-label="Mostrar senha">👁</button></div>
+  <div class="cl-row cl-login-options"><label class="cl-check"><input type="checkbox" id="cl-remember" checked> Lembrar de mim</label>
+  <button class="cl-link" id="cl-forgot" type="button">Esqueci minha senha</button></div>
+  <button class="cl-primary" type="submit">Entrar</button></form>
+  <button class="cl-ghost cl-alt-login" id="cl-use-phone" type="button">Entrar com telefone e código</button>`;
+ else if(step==='phone')body=`<h2>Bem-vindo de volta</h2><p class="cl-muted">Entre para cuidar do seu robô.</p>
   <form id="cl-phone-form" novalidate><label for="cl-phone">Telefone com DDD</label><input id="cl-phone" inputmode="tel" autocomplete="tel" placeholder="(62) 99999-9999" value="${esc(fmtPhone(phone))}" required>
-  <button class="cl-primary" type="submit">Receber código</button></form>`:`
-  <h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Systems. Válido por 5 minutos.</p>
+  <label class="cl-check cl-check-alone"><input type="checkbox" id="cl-remember-phone" checked> Lembrar de mim</label>
+  <button class="cl-primary" type="submit">Receber código</button></form>
+  <button class="cl-ghost cl-alt-login" id="cl-use-email" type="button">Entrar com e-mail e senha</button>`;
+ else if(step==='code')body=`<h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Systems. Válido por 5 minutos.</p>
   <form id="cl-code-form" novalidate><label for="cl-code">Código de 6 dígitos</label><input id="cl-code" class="cl-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="••••••" required>
   <button class="cl-primary" type="submit">Entrar</button></form>
-  <div class="cl-row"><button class="cl-link" id="cl-change">Trocar número</button><button class="cl-link" id="cl-resend" disabled>Reenviar em <span>60</span>s</button></div>`}
-  <div class="cl-divider"><span>ou</span></div>
-  <p class="cl-new-client">Ainda não é cliente?</p>
-  <button class="cl-ghost cl-plans-btn" id="cl-plans" type="button">Conhecer planos e assinar</button><div id="cl-plans-box"></div></div>
+  <div class="cl-row"><button class="cl-link" id="cl-change">Trocar número</button><button class="cl-link" id="cl-resend" disabled>Reenviar em <span>60</span>s</button></div>`;
+ else if(step==='forgot')body=`<h2>Esqueci minha senha</h2><p class="cl-muted">Informe seu e-mail. Se ele estiver cadastrado, enviaremos um link seguro para definir uma nova senha.</p>
+  <form id="cl-forgot-form" novalidate><label for="cl-forgot-email">E-mail</label>
+  <input id="cl-forgot-email" type="email" autocomplete="email" placeholder="seu@email.com" value="${esc(knownEmail)}" required>
+  <button class="cl-primary" type="submit">Enviar link</button></form>
+  <button class="cl-ghost cl-alt-login" id="cl-use-email" type="button">Voltar para entrar</button>`;
+ else if(step==='reset')body=`<h2>Defina sua senha</h2><p class="cl-muted">Crie uma senha com pelo menos 8 caracteres para entrar com seu e-mail.</p>
+  <form id="cl-reset-form" novalidate><label for="cl-new-password">Nova senha</label>
+  <div class="cl-password-wrap"><input id="cl-new-password" type="password" autocomplete="new-password" required>
+  <button class="cl-eye" type="button" data-eye="cl-new-password" aria-label="Mostrar senha">👁</button></div>
+  <label for="cl-confirm-password">Confirmar senha</label>
+  <input id="cl-confirm-password" type="password" autocomplete="new-password" required>
+  <button class="cl-primary" type="submit">Salvar senha</button></form>`;
+ else body=`<h2>Defina sua senha</h2><p class="cl-muted">Primeiro acesso: crie sua senha para entrar depois com e-mail, de forma rápida e profissional.</p>
+  <form id="cl-set-password-form" novalidate><label for="cl-set-email">E-mail</label>
+  <input id="cl-set-email" type="email" autocomplete="email" placeholder="seu@email.com" value="${esc(knownEmail)}" required>
+  <label for="cl-set-password">Senha</label><div class="cl-password-wrap"><input id="cl-set-password" type="password" autocomplete="new-password" placeholder="Mínimo 8 caracteres" required>
+  <button class="cl-eye" type="button" data-eye="cl-set-password" aria-label="Mostrar senha">👁</button></div>
+  <label for="cl-set-confirm">Confirmar senha</label><input id="cl-set-confirm" type="password" autocomplete="new-password" required>
+  <button class="cl-primary" type="submit">Salvar e continuar</button></form>
+  <button class="cl-ghost cl-alt-login" id="cl-skip-password" type="button">Agora não</button>`;
+ app.innerHTML=`<section class="cl-login">${brand}
+ <div class="cl-card cl-login-card">${body}${plans}</div>
  <p class="cl-secure">Acesso seguro · Área do cliente</p></section>`;
- if(step==='phone'){const i=$('#cl-phone');i.oninput=()=>{i.value=fmtPhone(i.value);};i.focus();}
- else{$('#cl-code').focus();$('#cl-code').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)$('#cl-code-form').requestSubmit();};startResend();}
+ const focus={email:'#cl-email',phone:'#cl-phone',code:'#cl-code',forgot:'#cl-forgot-email',reset:'#cl-new-password','set-password':'#cl-set-email'}[step];
+ if(step==='phone'){const i=$('#cl-phone');i.oninput=()=>{i.value=fmtPhone(i.value);};}
+ if(step==='code'){$('#cl-code').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)$('#cl-code-form').requestSubmit();};startResend();}
+ const f=$(focus);if(f)f.focus();
 }
 function startResend(){let n=60;const b=$('#cl-resend');if(!b)return;b.disabled=true;const t=setInterval(()=>{n--;if(!document.body.contains(b))return clearInterval(t);if(n<=0){clearInterval(t);b.disabled=false;b.textContent='Reenviar código';}else b.querySelector('span').textContent=n;},1000);}
 async function requestCode(){const r=await api('/api/cliente/otp','POST',{phone});toast(r.message);showLogin('code');}
@@ -61,7 +95,7 @@ function view(tab){
  clearInterval(countdown);clearInterval(poll);
  const c=me.customer,[st,cls]=STATUS[c.status]||[c.status,'muted'];const v=$('#cl-view');
  if(tab==='inicio'){
-  v.innerHTML=`<div class="cl-grid"><section class="cl-card cl-plan"><div class="cl-plan-head"><div><span class="cl-label">PLANO</span><h2>${esc(c.plan||(c.status==='teste'?'Teste gratuito':'—'))}</h2><p class="cl-muted">📱 ${esc(c.devices||1)} dispositivo(s)</p></div><span class="cl-badge ${cls}">${st}</span></div>
+  v.innerHTML=`${me.customer.has_password?'':`<section class="cl-card cl-password-banner"><div><h3>Defina sua senha</h3><p class="cl-muted">Entre depois com e-mail e senha, sem esperar código.</p></div><button class="cl-primary" id="cl-define-password">Definir senha</button></section>`}<div class="cl-grid"><section class="cl-card cl-plan"><div class="cl-plan-head"><div><span class="cl-label">PLANO</span><h2>${esc(c.plan||(c.status==='teste'?'Teste gratuito':'—'))}</h2><p class="cl-muted">📱 ${esc(c.devices||1)} dispositivo(s)</p></div><span class="cl-badge ${cls}">${st}</span></div>
   <span class="cl-label">${c.expires_ts&&c.expires_ts<Date.now()/1000?'VENCEU EM':'VENCE EM'}</span><p class="cl-exp">${esc(c.expires||'A confirmar com a equipe')}</p>
   ${c.expires_ts?'<div class="cl-countdown" id="cl-countdown"></div>':''}
   <div class="cl-actions">${me.renew_plans.length?'<button class="cl-primary" data-tab-go="renovar">⚡ Renovar agora</button>':''}<button class="cl-ghost" data-tab-go="suporte">🛟 Preciso de ajuda</button>${me.support_group_url?`<a class="cl-ghost" href="${esc(me.support_group_url)}" target="_blank" rel="noopener">🤝 Grupo de suporte</a>`:''}</div></section>
@@ -108,16 +142,26 @@ document.addEventListener('click',async e=>{const b=e.target.closest('button');i
  else if(b.id==='cl-copy'){const t=$('#cl-copy-code');t.select();await navigator.clipboard.writeText(t.value).catch(()=>document.execCommand('copy'));toast('Código Pix copiado. Cole no app do seu banco.');}
  else if(b.id==='cl-copy-key'){await navigator.clipboard.writeText($('#cl-key').textContent).catch(()=>{});toast('Chave Pix copiada.');}
  else if(b.id==='cl-plans'){const box=$('#cl-plans-box');box.innerHTML='<p class="cl-muted">Carregando planos…</p>';try{const r=await api('/api/cliente/planos-robos');box.innerHTML=r.plans.map(p=>`<div class="cl-plan-mini"><b>${esc(p.name)}</b> · ${money(p.price_launch||p.price_base)}/mês<small>${p.max_robots} robô(s) · até ${p.max_groups} grupos${p.forwarding?' · encaminhamento incluso':''}</small></div>`).join('')+`<p class="cl-muted">Shelby Coins para extras: ${r.credit_packs.map(p=>p.coins+' por '+money(p.price)).join(' · ')}</p><p class="cl-fine">${esc(r.payment_note)} Para assinar, chame nosso bot no WhatsApp ou Telegram.</p>`;}catch(e){box.innerHTML='<p class="cl-muted">Planos indisponíveis agora. Chame nosso bot no WhatsApp ou Telegram.</p>';}}
+ else if(b.dataset.eye){const i=document.getElementById(b.dataset.eye);i.type=i.type==='password'?'text':'password';i.focus();}
+ else if(b.id==='cl-use-phone'){showLogin('phone');}
+ else if(b.id==='cl-use-email'){showLogin('email');}
+ else if(b.id==='cl-forgot'){knownEmail=$('#cl-email')?.value||knownEmail;showLogin('forgot');}
+ else if(b.id==='cl-define-password'){knownEmail=me?.customer?.email||knownEmail;showLogin('set-password');}
+ else if(b.id==='cl-skip-password'){await loadDashboard();}
  else if(b.id==='cl-change'){showLogin('phone');}
  else if(b.id==='cl-resend'){await requestCode();}
  else if(b.id==='cl-logout'){await api('/api/cliente/logout','POST',{});me=null;showLogin();}
 }catch(err){toast(err.message);}});
 document.addEventListener('submit',async e=>{const f=e.target;e.preventDefault();const btn=f.querySelector('button');if(btn)btn.disabled=true;try{
- if(f.id==='cl-phone-form'){phone=$('#cl-phone').value.replace(/\D/g,'');if(phone.length<10)throw Error('Informe o telefone com DDD.');await requestCode();}
- else if(f.id==='cl-code-form'){const code=$('#cl-code').value;if(code.length!==6)throw Error('Digite os 6 dígitos.');await api('/api/cliente/verify','POST',{phone,code});await loadDashboard();toast('Bem-vindo(a)!');}
+ if(f.id==='cl-email-form'){knownEmail=$('#cl-email').value.trim();const r=await api('/api/cliente/login','POST',{email:knownEmail,password:$('#cl-password').value,remember:$('#cl-remember').checked});knownEmail=r.email||knownEmail;await loadDashboard();toast('Bem-vindo(a)!');}
+ else if(f.id==='cl-forgot-form'){knownEmail=$('#cl-forgot-email').value.trim();const r=await api('/api/cliente/password-reset/request','POST',{email:knownEmail});toast(r.message);showLogin('email');}
+ else if(f.id==='cl-reset-form'){const r=await api('/api/cliente/password-reset/confirm','POST',{token:resetToken,password:$('#cl-new-password').value,confirm_password:$('#cl-confirm-password').value});resetToken='';toast(r.message);showLogin('email');}
+ else if(f.id==='cl-set-password-form'){const r=await api('/api/cliente/password','POST',{email:$('#cl-set-email').value.trim(),password:$('#cl-set-password').value,confirm_password:$('#cl-set-confirm').value});knownEmail=r.email||knownEmail;toast('Senha definida. Agora você entra com e-mail e senha.');await loadDashboard();}
+ else if(f.id==='cl-phone-form'){phone=$('#cl-phone').value.replace(/\D/g,'');rememberPhone=$('#cl-remember-phone').checked;if(phone.length<10)throw Error('Informe o telefone com DDD.');await requestCode();}
+ else if(f.id==='cl-code-form'){const code=$('#cl-code').value;if(code.length!==6)throw Error('Digite os 6 dígitos.');const r=await api('/api/cliente/verify','POST',{phone,code,remember:rememberPhone});knownEmail=r.email||knownEmail;if(!r.has_password){showLogin('set-password');toast('Bem-vindo(a)! Defina sua senha para o próximo acesso.');}else{await loadDashboard();toast('Bem-vindo(a)!');}}
  else if(f.id==='cl-ticket-form'){const r=await api('/api/cliente/tickets','POST',{subject:f.elements.subject.value,text:f.elements.text.value});toast('Chamado #'+r.id+' aberto. Responderemos por aqui.');me=await api('/api/cliente/me');view('suporte');}
  else if(f.dataset.ticket){await api('/api/cliente/tickets/'+f.dataset.ticket+'/messages','POST',{text:f.elements.text.value});me=await api('/api/cliente/me');view('suporte');}
  else if(f.id==='cl-proof'){const fd=new FormData(f);await api('/api/cliente/orders/'+f.dataset.order+'/proof','POST',fd,true);f.outerHTML='<p class="cl-wait ok">✅ Comprovante recebido. Avisaremos após a conferência.</p>';}
 }catch(err){toast(err.message);}finally{if(btn&&document.body.contains(btn))btn.disabled=false;}});
-loadDashboard();
+if(resetToken){history.replaceState(null,'',location.pathname);showLogin('reset');}else loadDashboard();
 })();
