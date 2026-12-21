@@ -1,4 +1,4 @@
-/* Shelby Systems · Área do Cliente 2.5.0 */
+/* Shelby Systems · Área do Cliente 2.6.0 */
 (()=>{
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -19,20 +19,22 @@ const fmtPhone=v=>{const d=v.replace(/\D/g,'').slice(0,13);if(d.length<=2)return
 
 /* ------------------------------------------------ login */
 function showLogin(step='phone'){
- clearInterval(countdown);clearInterval(poll);$('#cl-logout').hidden=true;
+ clearInterval(countdown);clearInterval(poll);$('#cl-logout').hidden=true;document.body.classList.add('cl-login-mode');
  app.innerHTML=`<section class="cl-login">
- <div class="cl-login-art"><span class="cl-kicker">ÁREA DO CLIENTE</span><h1>Seu acesso Shelby Systems, <b>na palma da mão</b></h1>
- <ul><li><i>⏳</i>Validade e contagem regressiva</li><li><i>⚡</i>Renovação por Pix em segundos</li><li><i>🛟</i>Suporte com histórico</li></ul></div>
+ <div class="cl-login-brand"><img src="/static/shelby-play/login-robo.webp" alt="">
+ <div class="cl-login-name"><b>SHELBY</b><span>SYSTEMS</span></div></div>
  <div class="cl-card cl-login-card">${step==='phone'?`
-  <h2>Entrar</h2><p class="cl-muted">Informe o número cadastrado. Enviaremos um código de 6 dígitos pelo nosso bot no WhatsApp (ou Telegram).</p>
+  <h2>Bem-vindo de volta</h2><p class="cl-muted">Entre para cuidar do seu robô.</p>
   <form id="cl-phone-form" novalidate><label for="cl-phone">Telefone com DDD</label><input id="cl-phone" inputmode="tel" autocomplete="tel" placeholder="(62) 99999-9999" value="${esc(fmtPhone(phone))}" required>
   <button class="cl-primary" type="submit">Receber código</button></form>`:`
   <h2>Digite o código</h2><p class="cl-muted">Enviado para <b>${esc(fmtPhone(phone))}</b>. Confira a conversa com o bot da Shelby Systems. Válido por 5 minutos.</p>
   <form id="cl-code-form" novalidate><label for="cl-code">Código de 6 dígitos</label><input id="cl-code" class="cl-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="\\d{6}" placeholder="••••••" required>
   <button class="cl-primary" type="submit">Entrar</button></form>
   <div class="cl-row"><button class="cl-link" id="cl-change">Trocar número</button><button class="cl-link" id="cl-resend" disabled>Reenviar em <span>60</span>s</button></div>`}
-  <p class="cl-fine">🔒 Ao entrar, você fica conectado por 30 dias neste aparelho.</p>
-  <button class="cl-ghost" id="cl-plans" type="button">Conhecer planos e assinar</button><div id="cl-plans-box"></div></div></section>`;
+  <div class="cl-divider"><span>ou</span></div>
+  <p class="cl-new-client">Ainda não é cliente?</p>
+  <button class="cl-ghost cl-plans-btn" id="cl-plans" type="button">Conhecer planos e assinar</button><div id="cl-plans-box"></div></div>
+ <p class="cl-secure">Acesso seguro · Área do cliente</p></section>`;
  if(step==='phone'){const i=$('#cl-phone');i.oninput=()=>{i.value=fmtPhone(i.value);};i.focus();}
  else{$('#cl-code').focus();$('#cl-code').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6);if(e.target.value.length===6)$('#cl-code-form').requestSubmit();};startResend();}
 }
@@ -46,7 +48,7 @@ function tick(){const el=$('#cl-countdown');if(!el||!me.customer.expires_ts)retu
  el.innerHTML=r.total?[['d','dias'],['h','horas'],['m','min'],['s','seg']].map(([k,l])=>`<div><strong>${String(r[k]).padStart(2,'0')}</strong><small>${l}</small></div>`).join(''):'<p class="cl-expired">Seu acesso venceu. Renove para continuar assistindo.</p>';}
 async function loadDashboard(){
  try{me=await api('/api/cliente/me');}catch(e){if(e.status===401)return showLogin();app.innerHTML=`<section class="cl-card cl-center"><h1>Ops</h1><p>${esc(e.message)}</p></section>`;return;}
- $('#cl-logout').hidden=false;renderDashboard();}
+ document.body.classList.remove('cl-login-mode');$('#cl-logout').hidden=false;renderDashboard();}
 function renderDashboard(){
  const c=me.customer,[st,cls]=STATUS[c.status]||[c.status,'muted'];const first=(c.name||'Cliente').split(' ')[0];
  const pct=c.expires_ts?Math.max(0,Math.min(100,(c.expires_ts-Date.now()/1000)/(30*86400)*100)):0;

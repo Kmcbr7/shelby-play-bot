@@ -1,4 +1,4 @@
-/* Shelby Systems · Área do Cliente 2.5.0 — navy + dourado + neon ciano */
+/* Shelby Systems · Área do Cliente 2.6.0 — navy + dourado + neon ciano */
 :root{--bg:#060b1d;--card:#0f1934;--card2:#0b1329;--line:#21445f;--text:#f3f5ff;--muted:#a5bfd4;--gold:#e9c36d;--gold2:#b8893d;--cyan:#38d8ee;--ok:#5eead4;--bad:#fb8f9a}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
 body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -25,10 +25,6 @@ input:focus,textarea:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 
 .cl-ghost:hover{border-color:var(--cyan);box-shadow:0 0 16px #22d3ee33}
 .cl-link{background:none;border:0;color:var(--cyan);font:inherit;cursor:pointer;padding:6px 0}.cl-link:disabled{color:var(--muted);cursor:default}
 .cl-row{display:flex;justify-content:space-between;margin-top:10px}
-.cl-login{display:grid;grid-template-columns:1.1fr 1fr;gap:36px;align-items:center;min-height:calc(100vh - 190px)}
-.cl-login-art h1{font-size:2.5rem}.cl-login-art ul{list-style:none;padding:0;margin:24px 0 0;display:grid;gap:12px}
-.cl-login-art li{display:flex;align-items:center;gap:12px;color:#dbe3ff}.cl-login-art i{font-style:normal;width:38px;height:38px;display:grid;place-items:center;border-radius:12px;background:#0f1d3d;border:1px solid #22d3ee44;box-shadow:0 0 14px #22d3ee22}
-.cl-login-card{max-width:440px;width:100%;justify-self:end}
 .cl-hello{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;flex-wrap:wrap;margin:10px 0 18px}
 .cl-tabs{display:flex;gap:6px;padding:5px;border-radius:16px;background:#0b1430;border:1px solid var(--line)}
 .cl-tabs button{border:0;background:none;color:var(--muted);font:600 .95rem inherit;font-family:inherit;padding:9px 16px;border-radius:12px;cursor:pointer}
@@ -71,11 +67,34 @@ input:focus,textarea:focus{outline:none;border-color:var(--cyan);box-shadow:0 0 
 .cl-reply{display:flex;gap:8px;padding:0 14px 14px}.cl-reply .cl-primary{width:auto;margin:0}
 .cl-foot{text-align:center;color:#6f7ca3;font-size:.78rem;padding:20px}
 #cl-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);max-width:min(92vw,460px);padding:12px 18px;border-radius:14px;background:#0f1d3d;border:1px solid var(--cyan);color:#fff;box-shadow:0 0 24px #22d3ee44;z-index:10;text-align:center}
-@media(max-width:820px){.cl-login{grid-template-columns:1fr;gap:20px;min-height:0}.cl-login-art h1{font-size:1.8rem}.cl-login-art ul{display:none}.cl-login-card{justify-self:stretch;max-width:none}.cl-grid,.cl-pix{grid-template-columns:1fr}.cl-pix-qr{max-width:260px;margin:0 auto}.cl-hello{align-items:stretch}.cl-tabs{width:100%}.cl-tabs button{flex:1;padding:9px 6px}.cl-card{padding:18px}.cl-countdown strong{font-size:1.4rem}}
-[hidden]{display:none!important}
+@media(max-width:820px){.cl-login{grid-template-columns:1fr;gap:20px;min-height:0}[hidden]{display:none!important}
 .cl-primary,.cl-ghost,.cl-tabs button{font-family:inherit;font-size:1rem}
 .cl-primary{font-weight:700}.cl-ghost,.cl-tabs button{font-weight:600;font-size:.95rem}
 .cl-period strong{white-space:nowrap}
 .cl-pix dd{word-break:normal;overflow-wrap:anywhere}
 @media(max-width:820px){.cl-period{padding:14px}.cl-period strong{font-size:1.2rem}.cl-periods{grid-template-columns:1fr 1fr}}
 #cl-toast{width:max-content}
+
+/* Login do cliente fiel à prévia aprovada (2.6.0) */
+body.cl-login-mode .cl-top{display:none}
+body.cl-login-mode main{max-width:520px;padding-top:28px}
+.cl-login{display:flex;flex-direction:column;align-items:center;gap:18px;min-height:0}
+.cl-login-brand{text-align:center}
+.cl-login-brand img{width:118px;height:118px;object-fit:contain;filter:drop-shadow(0 10px 26px #38d8ee33)}
+.cl-login-name{display:flex;flex-direction:column;align-items:center;line-height:1.25;margin-top:2px}
+.cl-login-name b{color:var(--gold);font-size:1.35rem;letter-spacing:6px;text-indent:6px}
+.cl-login-name span{color:#fff;font-size:.72rem;font-weight:700;letter-spacing:7px;text-indent:7px}
+.cl-login-card{width:100%;max-width:440px;justify-self:auto;border:1px solid #c9a24d;border-radius:18px;padding:26px 24px;background:linear-gradient(165deg,#0d1730,#0a1226);box-shadow:0 24px 60px #0009}
+.cl-login-card h2{font-size:1.55rem;margin:0 0 4px}
+.cl-login-card .cl-muted{color:#b9c6de;margin:0 0 8px}
+.cl-login-card input{background:#081028;border-color:#33467a;border-radius:12px;padding:14px}
+.cl-login-card input:focus{border-color:var(--gold);box-shadow:0 0 0 4px #e9c36d22}
+.cl-login-card .cl-primary{border-radius:10px;padding:15px 18px;background:linear-gradient(180deg,#f3d58a,#e9c36d 55%,#d9ae4e)}
+.cl-divider{display:flex;align-items:center;gap:14px;margin:22px 0 14px;color:#8fa0bd;font-size:.85rem}
+.cl-divider::before,.cl-divider::after{content:"";flex:1;height:1px;background:#2a3a63}
+.cl-new-client{text-align:center;color:#c6d2e8;margin:0 0 12px}
+.cl-plans-btn{width:100%;justify-content:center;border:1px solid #c9a24d;border-radius:12px;padding:14px 16px;background:transparent;color:var(--gold);font-weight:700}
+.cl-plans-btn:hover{border-color:var(--gold);box-shadow:0 0 18px #e9c36d33}
+.cl-secure{text-align:center;color:#aebbd2;font-size:.85rem;margin:2px 0 0}
+.cl-login-card .cl-link{color:var(--gold)}
+@media(max-width:820px){body.cl-login-mode main{padding:18px 16px 32px}.cl-login-brand img{width:104px;height:104px}.cl-login-card{padding:22px 18px}}
