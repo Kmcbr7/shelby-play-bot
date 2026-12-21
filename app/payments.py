@@ -368,6 +368,11 @@ def confirm(c, charge, paid_amount):
     if not cur.rowcount:
         return False
     enqueue_receipt(c, order['id'])
+    # Webhook/consulta do Pix: mesma conta automática da liberação manual.
+    from .client_area import issue_account_access_email
+    customer = c.execute('SELECT * FROM customers WHERE id=?', (order['customer_id'],)).fetchone()
+    if customer:
+        issue_account_access_email(c, customer, f"order:{order['id']}:account-access")
     audit(c, 'system', 'order_paid_automatic', order['id'])
     notify(c, f'💰 Pix confirmado · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nConfirmado automaticamente pelo banco. Entregue o acesso em Pedidos.')
     queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']])

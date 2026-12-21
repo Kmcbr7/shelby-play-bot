@@ -47,4 +47,8 @@ def clean():
         from app.support_ai import DEFAULT_INSTRUCTIONS
         c.execute('INSERT OR REPLACE INTO settings VALUES("support_ai_instructions",?)',(DEFAULT_INSTRUCTIONS,))
         c.execute("DELETE FROM settings WHERE key LIKE 'blocked_notice:%'")
+        # Conta automática/e-mail: cada teste começa sem Brevo/Pix do anterior.
+        c.execute("DELETE FROM settings WHERE key IN ('brevo_api_key','brevo_from_email','brevo_from_name','smtp_host','smtp_username','smtp_from_email','smtp_from_name')")
+        c.execute('UPDATE settings SET value="" WHERE key IN ("email_method","pix_key","pix_name","pix_bank")')
+        c.execute('UPDATE settings SET value="true" WHERE key IN ("email_receipt_enabled","email_recovery_enabled")')
     yield

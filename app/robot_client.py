@@ -9,6 +9,7 @@ Compra/renovação: Pix automático (Asaas) ainda não foi criado/testado.
 O cliente pede a renovação aqui, o Master confere e libera manualmente.
 Nada aqui afirma pagamento automático funcionando.
 """
+import hashlib
 import json
 import re
 import time
@@ -16,7 +17,7 @@ import time
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from .db import audit, db
+from .db import audit, db, setting
 from .security import decrypt, encrypt
 from . import robots as R
 
@@ -76,7 +77,12 @@ def upgrade(c):
     c.executescript(SCHEMA)
     cols = {r[1] for r in c.execute("PRAGMA table_info(robot_requests)")}
     for col, ddl in (("kind", "TEXT DEFAULT 'plan'"), ("pack_id", "INTEGER"),
-                     ("coins", "INTEGER DEFAULT 0")):
+                     ("coins", "INTEGER DEFAULT 0"),
+                     ("buyer_name", "TEXT DEFAULT ''"),
+                     ("buyer_email", "TEXT DEFAULT ''"),
+                     ("buyer_phone", "TEXT DEFAULT ''"),
+                     ("source", "TEXT DEFAULT ''"),
+                     ("account_email_queued", "INTEGER DEFAULT 0")):
         if col not in cols:
             c.execute(f"ALTER TABLE robot_requests ADD COLUMN {col} {ddl}")
     if not c.execute("SELECT 1 FROM robot_credit_packs LIMIT 1").fetchone():
@@ -389,7 +395,9 @@ def register(app, require_admin):
                                   (r["id"],)).fetchone()
                 robots.append({**dict(r), "customer_id": owner["customer_id"] if owner else None})
             requests = [dict(r) for r in c.execute(
-                "SELECT q.*,cu.name customer_name,cu.phone,p.name plan_name FROM robot_requests q "
+                "SELECT q.*,coalesce(nullif(cu.name,''),q.buyer_name) customer_name,"
+                "coalesce(nullif(cu.phone,''),q.buyer_phone) phone,"
+                "coalesce(nullif(cu.email,''),q.buyer_email) email,p.name plan_name FROM robot_requests q "
                 "LEFT JOIN customers cu ON cu.id=q.customer_id LEFT JOIN robot_plans p ON p.id=q.plan_id "
                 "ORDER BY q.status='pending' DESC,q.id DESC LIMIT 100")]
             return {"plans": plans(c), "customers": subs, "robots": robots,
@@ -586,6 +594,9 @@ def register(app, require_admin):
 
     @app.post("/api/robot-requests/{request_id}/decide")
     def master_decide(request_id: int, body: dict, s=Depends(require_admin)):
+        from .client_area import (ClientError, ensure_customer_account,
+                                  issue_account_access_email)
+        result = None
         with db() as c:
             upgrade(c)
             req = c.execute("SELECT * FROM robot_requests WHERE id=? AND status='pending'",
@@ -594,16 +605,41 @@ def register(app, require_admin):
                 raise HTTPException(404, "Pedido não encontrado ou já decidido")
             approve = bool(body.get("approve"))
             days = max(1, min(3650, int(body.get("days") or 30)))
-            c.execute("UPDATE robot_requests SET status=?,decided=? WHERE id=?",
-                      ("approved" if approve else "cancelled", time.time(), request_id))
-            sub, balance = None, None
+            customer_id = req["customer_id"]
+            account_created = False
+            if approve and not customer_id:
+                # Conta só nasce agora: pagamento conferido e liberado no Master.
+                try:
+                    customer, account_created = ensure_customer_account(
+                        c, req["buyer_name"], req["buyer_email"], req["buyer_phone"])
+                except ClientError as exc:
+                    raise HTTPException(exc.status, exc.detail)
+                customer_id = customer["id"]
+            c.execute("UPDATE robot_requests SET status=?,decided=?,customer_id=? WHERE id=?",
+                      ("approved" if approve else "cancelled", time.time(), customer_id, request_id))
+            sub, balance, email_queued = None, None, False
             if approve and (req["kind"] or "plan") == "credits":
-                balance = credit_move(c, req["customer_id"], int(req["coins"] or 0),
+                balance = credit_move(c, customer_id, int(req["coins"] or 0),
                                       "Compra de Shelby Coins liberada pelo Master")
             elif approve:
-                sub = activate(c, req["customer_id"], req["plan_id"], days)
+                sub = activate(c, customer_id, req["plan_id"], days)
+            if approve and customer_id:
+                customer = c.execute("SELECT * FROM customers WHERE id=?", (customer_id,)).fetchone()
+                email_queued = issue_account_access_email(
+                    c, customer, f"robot-request:{request_id}:account-access")
+                c.execute("UPDATE robot_requests SET account_email_queued=? WHERE id=?",
+                          (int(email_queued), request_id))
             audit(c, str(s["admin_id"]), "robot_request_" + ("approved" if approve else "cancelled"), request_id)
-            return {"ok": True, "subscription": sub, "credits": balance}
+            result = {"ok": True, "subscription": sub, "credits": balance,
+                      "customer_id": customer_id, "account_created": account_created,
+                      "account_email_queued": email_queued}
+        if result and result["account_email_queued"]:
+            try:
+                from .email_smtp import process_outbox
+                process_outbox(5)
+            except Exception:
+                pass  # fica na fila; housekeeping tenta de novo
+        return result
 
     # ---------------------------------------------------------- Cliente
     @app.get("/api/cliente/planos-robos")
@@ -612,7 +648,78 @@ def register(app, require_admin):
             upgrade(c)
             return {"plans": plans(c, only_active=True),
                     "credit_packs": credit_packs(c, only_active=True),
-                    "payment_note": "Assinatura conferida pela equipe. O Pix automático ainda não está ligado; após o pagamento, o acesso é liberado e enviado ao seu e-mail."}
+                    "payment_note": "Escolha o plano e informe nome, e-mail e telefone. O Pix automático ainda não está ligado: após a confirmação do pagamento pela equipe, sua conta é criada automaticamente e o acesso chega no seu e-mail."}
+
+    @app.post("/api/cliente/assinar")
+    def public_checkout(body: dict, request: Request):
+        """Compra pública sem criar conta antes.
+
+        Guarda só o pedido pendente com nome/e-mail/telefone. A conta do
+        cliente é criada na liberação do Master (ou, no futuro, no webhook
+        do Pix automático chamando a mesma decisão).
+        """
+        from .client_area import normalize_email, normalize_phone
+        from .notifications import notify
+        if body.get("website"):
+            raise HTTPException(400, "Não foi possível enviar o pedido.")
+        try:
+            plan_id = int(body.get("plan_id"))
+        except (TypeError, ValueError):
+            raise HTTPException(400, "Escolha um plano.")
+        name = re.sub(r"\s+", " ", str(body.get("name") or "")).strip()[:100]
+        email = normalize_email(body.get("email"))
+        phone = normalize_phone(body.get("phone"))
+        if len(name) < 2:
+            raise HTTPException(400, "Informe seu nome completo.")
+        if not email:
+            raise HTTPException(400, "Informe um e-mail válido. É nele que o acesso chega.")
+        if not phone:
+            raise HTTPException(400, "Informe o telefone/WhatsApp com DDD.")
+        ip = (request.client.host if request.client else "")[:64]
+        with db() as c:
+            upgrade(c)
+            if not enabled(c):
+                raise HTTPException(404, "Área do Cliente desativada")
+            plan = c.execute("SELECT * FROM robot_plans WHERE id=? AND active=1", (plan_id,)).fetchone()
+            amount = int((plan["price_launch"] or plan["price_base"]) if plan else 0)
+            if not plan or amount <= 0:
+                raise HTTPException(404, "Plano indisponível para assinatura.")
+            now = time.time()
+            for key, limit in ((f"checkout-ip|{ip}", 10), (f"checkout|{ip}|{email}", 5)):
+                hashed = hashlib.sha256(key.encode()).hexdigest()
+                attempt = c.execute("SELECT * FROM client_login_attempts WHERE key=?", (hashed,)).fetchone()
+                failures = (attempt["failures"] if attempt and now - attempt["updated"] < 3600 else 0) + 1
+                c.execute("INSERT OR REPLACE INTO client_login_attempts VALUES(?,?,?,?)",
+                          (hashed, failures, now + 3600 if failures > limit else 0, now))
+                if failures > limit:
+                    c.commit()
+                    raise HTTPException(429, "Muitos pedidos em pouco tempo. Aguarde e tente novamente.")
+            pending = c.execute(
+                "SELECT * FROM robot_requests WHERE customer_id IS NULL AND plan_id=? "
+                "AND lower(buyer_email)=? AND status='pending' AND created>? ORDER BY id DESC LIMIT 1",
+                (plan_id, email, now - 86400)).fetchone()
+            if pending:
+                rid, already = pending["id"], True
+            else:
+                rid = c.execute(
+                    "INSERT INTO robot_requests(customer_id,plan_id,amount,status,created,kind,"
+                    "buyer_name,buyer_email,buyer_phone,source) VALUES(NULL,?,?,'pending',?,'plan',?,?,?,"
+                    "'public_checkout')", (plan_id, amount, now, name, email, phone)).lastrowid
+                already = False
+                audit(c, "public_checkout", "robot_public_checkout_request", rid)
+                notify(c, f"Nova assinatura aguardando Pix #{rid}",
+                       f"Cliente: {name} · {phone} · {email}\nPlano {plan['name']} · "
+                       f"R$ {amount / 100:.2f}/mês. Confira o pagamento e libere em "
+                       "Área do cliente › Clientes. Ao liberar, a conta é criada e o "
+                       "acesso é enviado ao e-mail automaticamente.")
+            manual_pix = None
+            if setting(c, "pix_key") and setting(c, "pix_name"):
+                manual_pix = {"pix_key": setting(c, "pix_key"), "pix_name": setting(c, "pix_name"),
+                              "pix_bank": setting(c, "pix_bank") or "Confira no aplicativo do banco"}
+            return {"ok": True, "request": rid, "already": already, "amount": amount,
+                    "plan": plan["name"], "manual_pix": manual_pix,
+                    "message": "Pedido recebido. Após a confirmação do pagamento, sua conta "
+                               "é criada automaticamente e o acesso chega no seu e-mail."}
 
     @app.get("/api/cliente/robos/avatar/{profile}")
     def client_robot_avatar(profile: str, customer=Depends(require_client)):

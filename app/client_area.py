@@ -35,6 +35,7 @@ OTP_PER_PHONE_HOUR = 5
 OTP_PER_IP_HOUR = 15
 GENERIC_RESET = 'Se este e-mail estiver cadastrado, você receberá um link para definir ou redefinir sua senha.'
 RESET_TTL = 1800
+ACCOUNT_LINK_TTL = 86400  # link de boas-vindas pós-compra: 24 horas
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 900
 SESSION_DAYS_SHORT = 1
@@ -168,6 +169,100 @@ def login_email(c, raw_email, password, remember=True, ip=''):
     return token, customer, days
 
 
+def ensure_customer_account(c, name, raw_email, raw_phone):
+    """Cria/reaproveita a conta só após compra confirmada/liberação do Master.
+
+    Não é cadastro público: quem chama é a confirmação de pagamento ou a
+    liberação manual. E-mail e telefone de pessoas diferentes bloqueiam a
+    liberação para o Master conferir, sem misturar contas.
+    """
+    name = re.sub(r"\s+", " ", str(name or "")).strip()[:100]
+    email = normalize_email(raw_email)
+    phone = normalize_phone(raw_phone)
+    if len(name) < 2:
+        raise ClientError(400, 'Informe o nome completo do comprador.')
+    if not email:
+        raise ClientError(400, 'Informe um e-mail válido para enviar o acesso.')
+    if not phone:
+        raise ClientError(400, 'Informe o telefone com DDD do comprador.')
+    by_email = c.execute(
+        "SELECT * FROM customers WHERE lower(coalesce(email,''))=? ORDER BY ever_client DESC,id LIMIT 1",
+        (email,)).fetchone()
+    by_phone = None
+    for variant in phone_variants(phone):
+        by_phone = c.execute(
+            'SELECT * FROM customers WHERE phone=? OR contact_phone=? '
+            'ORDER BY ever_client DESC,id LIMIT 1', (variant, variant)).fetchone()
+        if by_phone:
+            break
+    if by_email and by_phone and by_email['id'] != by_phone['id']:
+        raise ClientError(409, 'E-mail e telefone pertencem a cadastros diferentes. Confira no Master antes de liberar.')
+    customer = by_email or by_phone
+    if customer:
+        current_phone = str(customer['phone'] or '')
+        # Não troca um telefone/identidade já válido; só completa quando falta
+        # ou quando era apenas uma identidade provisória do Telegram.
+        phone_value = phone if (not current_phone or current_phone.startswith('tg:')) else current_phone
+        c.execute(
+            'UPDATE customers SET name=?,email=?,phone=?,contact_phone=?,ever_client=1,archived=0 WHERE id=?',
+            (name, email, phone_value, phone, customer['id']))
+        audit(c, 'system', 'client_account_linked_after_purchase', customer['id'])
+        return c.execute('SELECT * FROM customers WHERE id=?', (customer['id'],)).fetchone(), False
+    cid = c.execute(
+        'INSERT INTO customers(phone,name,ever_client,email,contact_phone,devices) VALUES(?,?,1,?,?,1)',
+        (phone, name, email, phone)).lastrowid
+    audit(c, 'system', 'client_account_created_after_purchase', cid)
+    return c.execute('SELECT * FROM customers WHERE id=?', (cid,)).fetchone(), True
+
+
+def issue_account_access_email(c, customer, dedupe_key):
+    """Envia acesso pós-compra. Sem senha: link seguro p/ definir (24 h).
+
+    Idempotente por dedupe_key. Retorna True se o e-mail já estava ou ficou
+    na fila; False quando e-mail/BASE_URL ainda não estão configurados.
+    """
+    email = normalize_email(customer['email'] if customer else '')
+    if not customer or not email or not BASE_URL.startswith('https://'):
+        return False
+    if c.execute('SELECT 1 FROM email_outbox WHERE dedupe_key=?', (dedupe_key,)).fetchone():
+        return True
+    from .email_smtp import enqueue, snapshot, enabled as email_enabled
+    cfg = snapshot(c)
+    if not email_enabled(cfg) or cfg.get('email_recovery_enabled') != 'true':
+        return False
+    first = str(customer['name'] or 'Cliente').split()[0]
+    if has_password(c, customer['id']):
+        queued = enqueue(
+            c, 'client_account_ready', dedupe_key, email,
+            'Sua conta Shelby Systems está liberada',
+            f'Olá, {first}!\n\nSua compra foi confirmada e sua Área do Cliente Shelby Systems '
+            f'já está liberada.\n\nEntre com seu e-mail e senha: {BASE_URL}/cliente\n\n'
+            'Se precisar, você também pode entrar com telefone e código. '
+            'Nunca pedimos sua senha por mensagem.\n\nShelby Systems')
+    else:
+        now = time.time()
+        c.execute('UPDATE client_password_resets SET used=1 WHERE customer_id=? AND used=0',
+                  (customer['id'],))
+        token = secrets.token_urlsafe(32)
+        c.execute('INSERT INTO client_password_resets VALUES(?,?,?,?,0,?)',
+                  (token_hash(token), customer['id'], now, now + ACCOUNT_LINK_TTL, ''))
+        link = f'{BASE_URL}/cliente?reset={token}'
+        queued = enqueue(
+            c, 'client_account_welcome', dedupe_key, email,
+            'Sua conta Shelby Systems foi criada',
+            f'Olá, {first}!\n\nSua compra foi confirmada e sua conta na Área do Cliente '
+            'Shelby Systems foi criada automaticamente.\n\n'
+            f'Defina sua senha neste link seguro, válido por 24 horas: {link}\n\n'
+            'Depois, entre com e-mail e senha. Telefone e código continuam como alternativa. '
+            'Se você não fez esta compra, ignore este e-mail e fale com o suporte. '
+            'Nunca pedimos sua senha por mensagem.\n\nShelby Systems')
+        if not queued:
+            c.execute('DELETE FROM client_password_resets WHERE token_hash=?', (token_hash(token),))
+    if queued:
+        audit(c, 'system', 'client_account_access_email_queued', customer['id'])
+    return bool(queued)
+
+
 def request_password_reset(c, raw_email, ip=''):
     email = normalize_email(raw_email)
     if email:
@@ -213,7 +308,7 @@ def confirm_password_reset(c, token, password, confirm):
     set_password(c, customer, customer['email'], password)
     c.execute('DELETE FROM client_sessions WHERE customer_id=?', (customer['id'],))
     audit(c, 'cliente', 'client_password_reset_completed', customer['id'])
-    return {'ok': True, 'message': 'Senha definida. Entre com seu e-mail e a nova senha.'}
+    return {'ok': True, 'message': 'Senha definida. Bem-vindo(a) à sua Área do Cliente.', '_customer': customer}
 
 
 def code_hash(phone, code):
@@ -502,10 +597,18 @@ def register(app, require_admin, templates):
         return result
 
     @app.post('/api/cliente/password-reset/confirm')
-    def cliente_reset_confirm(body: dict):
+    def cliente_reset_confirm(body: dict, request: Request):
         with db() as c:
             guard(c)
-        return run(confirm_password_reset, body.get('token'), body.get('password'), body.get('confirm_password'))
+        result = run(confirm_password_reset, body.get('token'), body.get('password'), body.get('confirm_password'))
+        customer = result.pop('_customer', None)
+        response = JSONResponse(result)
+        if customer:
+            with db() as c:
+                token, days = create_session(c, customer, client_ip(request), True)
+            response.set_cookie(COOKIE, token, max_age=days * 86400, httponly=True,
+                                secure=COOKIE_SECURE, samesite='lax', path='/')
+        return response
 
     @app.post('/api/cliente/password')
     def cliente_set_password(body: dict, customer=Depends(require_client)):

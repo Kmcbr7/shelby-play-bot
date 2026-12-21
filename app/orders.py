@@ -21,6 +21,11 @@ def apply_action(c, order_id, action, actor, access='', expires=''):
         cur=c.execute('UPDATE orders SET status="paid" WHERE id=? AND status IN ("awaiting_payment","review")', (order_id,))
         if not cur.rowcount: raise OrderError(409, 'Pedido já foi processado')
         enqueue_receipt(c, order_id)
+        # Compra confirmada: conta/acesso automático pelo e-mail coletado.
+        from .client_area import issue_account_access_email
+        customer = c.execute('SELECT * FROM customers WHERE id=?', (order['customer_id'],)).fetchone()
+        if customer:
+            issue_account_access_email(c, customer, f'order:{order_id}:account-access')
         notify(c, f'Pagamento confirmado · pedido #{order_id}', f'Valor: {order["amount"]/100:.2f}. Confirmado manualmente pelo administrador.')
         queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! A equipe está preparando seu acesso ou renovação.')
     elif action == 'fulfilled' and order['status'] == 'paid':
