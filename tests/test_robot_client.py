@@ -310,7 +310,11 @@ def test_master_client_area_separate_from_robots_page():
     sidebar_js = (root / 'app/static/shelby-play/sidebar-pro.js').read_text()
     assert 'data-page="clientarea"' in panel and 'Área do cliente' in panel
     assert "clientarea:" in panel_js and 'shelbyClientAreaPage' in panel_js
-    assert "'robots', 'clientarea'" in sidebar_js
+    # Área do cliente na parte comercial, logo depois de Clientes;
+    # fora de Automações, onde fica só Robôs de grupos.
+    assert "'dashboard', 'customers', 'clientarea', 'orders'" in sidebar_js
+    assert "'robots', 'clientarea'" not in sidebar_js
+    assert panel.index('data-page="customers"') < panel.index('data-page="clientarea"') < panel.index('data-page="orders"')
     # Nada de planos/clientes pendurados na página dos bots.
     assert 'rb-wrap' not in plans_js
     assert 'window.shelbyClientAreaPage' in plans_js
