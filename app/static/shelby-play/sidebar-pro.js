@@ -2,11 +2,16 @@
    Só reorganiza os botões existentes: nenhuma função é removida e os
    ouvintes de clique/navegação/busca dos botões originais são preservados. */
 (() => {
+  // Comercial: o dia a dia do negócio fica visível no topo do menu.
   const MAIN = ['dashboard', 'customers', 'clientarea', 'orders', 'tickets', 'marketing'];
   const GROUPS = [
-    { id: 'catalogo', label: 'Catálogo e acesso', icon: '▦', pages: ['plans', 'trials', 'apps', 'portal'] },
-    { id: 'automacoes', label: 'Automações', icon: '⚡', pages: ['robots', 'studio', 'tutorials', 'integrations', 'services', 'connections'] },
-    { id: 'sistema', label: 'Sistema', icon: '⚙', pages: ['settings', 'audit'] },
+    // Catálogo e acesso também é comercial: planos, testes, aplicativos,
+    // portal e bots/serviços vendidos.
+    { id: 'catalogo', label: 'Catálogo e acesso', icon: '▦', pages: ['plans', 'trials', 'apps', 'portal', 'services'] },
+    // Automações: só o controle/uso dos bots e o estúdio que os configura.
+    { id: 'automacoes', label: 'Automações', icon: '⚡', pages: ['robots', 'studio'] },
+    { id: 'conteudo', label: 'Conteúdo e suporte', icon: '▤', pages: ['tutorials'] },
+    { id: 'sistema', label: 'Sistema', icon: '⚙', pages: ['integrations', 'connections', 'settings', 'audit'] },
   ];
 
   function build() {

@@ -314,6 +314,14 @@ def test_master_client_area_separate_from_robots_page():
     # fora de Automações, onde fica só Robôs de grupos.
     assert "'dashboard', 'customers', 'clientarea', 'orders'" in sidebar_js
     assert "'robots', 'clientarea'" not in sidebar_js
+    # Menu por categorias profissionais: Automações só com robôs/estúdio;
+    # Tutoriais em Conteúdo e suporte; integrações/conexões em Sistema;
+    # Bots e serviços no Catálogo e acesso (comercial).
+    assert "pages: ['robots', 'studio']" in sidebar_js
+    assert "label: 'Conteúdo e suporte'" in sidebar_js
+    assert "pages: ['tutorials']" in sidebar_js
+    assert "pages: ['integrations', 'connections', 'settings', 'audit']" in sidebar_js
+    assert "'portal', 'services'" in sidebar_js
     assert panel.index('data-page="customers"') < panel.index('data-page="clientarea"') < panel.index('data-page="orders"')
     # Nada de planos/clientes pendurados na página dos bots.
     assert 'rb-wrap' not in plans_js
