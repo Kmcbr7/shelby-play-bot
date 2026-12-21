@@ -16,7 +16,7 @@ import time
 import zipfile
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
 
 from .db import audit, db
@@ -33,6 +33,8 @@ def upgrade(c):
     """Colunas da área master v7 (configurar + subir arquivo + controles)."""
     c.execute("CREATE TABLE IF NOT EXISTS robot_logs(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),level TEXT DEFAULT 'info',message TEXT,created REAL DEFAULT 0)")
     c.execute("CREATE INDEX IF NOT EXISTS robot_logs_account_id_id ON robot_logs(account_id,id)")
+    c.execute("CREATE TABLE IF NOT EXISTS robot_file_versions(id INTEGER PRIMARY KEY,account_id INTEGER REFERENCES service_accounts(id),file_key TEXT,content TEXT DEFAULT '',created REAL DEFAULT 0,note TEXT DEFAULT '')")
+    c.execute("CREATE INDEX IF NOT EXISTS robot_file_versions_account ON robot_file_versions(account_id,file_key,id)")
     cols = {r["name"] for r in c.execute("PRAGMA table_info(robot_configs)")}
     for name, definition in [
             ("prefix", "TEXT DEFAULT '!'"), ("owner_name", "TEXT DEFAULT ''"),
@@ -259,6 +261,10 @@ def worker_robot(c, account_id):
     mesmo sem o cliente abrir a área dele. Robô do Master não muda."""
     row = c.execute("SELECT name FROM service_accounts WHERE id=?", (account_id,)).fetchone()
     cfg = config_of(c, account_id)
+    if cfg.get("state") == "maintenance":
+        # Manutenção: continua conectado, mas o worker recebe pausado e
+        # não responde nos grupos até o dono tocar Voltar a ligar.
+        cfg = {**cfg, "state": "paused", "maintenance": True}
     try:
         from .robot_client import subscription_allows
         if not subscription_allows(c, account_id):
@@ -285,7 +291,7 @@ def _public(c, row):
     online = worker_age < 35
     fresh = worker_age < 90
     cfg_state = config_of(c, row["id"])["state"]
-    status = cfg_state if cfg_state in ("paused", "stopped") else (row["status"] if online else "offline")
+    status = cfg_state if cfg_state in ("paused", "stopped", "maintenance") else (row["status"] if online else "offline")
     qr = row.get("qr") or ""
     if not fresh or row["status"] != "qr_required" or time.time() - (row.get("qr_created") or 0) > 45:
         qr = ""
@@ -335,7 +341,7 @@ class DeleteRobot(BaseModel):
 
 class RobotAction(BaseModel):
     action: Literal["connect", "pair", "refresh", "disconnect", "reset", "groups",
-                    "restart", "pause", "resume", "stop"]
+                    "restart", "pause", "resume", "stop", "maintenance"]
     phone: str = Field(default="", max_length=20)
 
 
@@ -402,6 +408,90 @@ def clean_authorized_admins(raw):
         seen.add(digits)
         out.append({"name": str(item.get("name") or "").strip()[:80], "number": digits})
     return out[:20]
+
+
+# --- Arquivos seguros do bot (só Master) ---------------------------------
+# Lista permitida: textos/configurações que o dono pode ver e ajustar sem
+# depender de IA. Nunca token, sessão, credencial ou pasta crua da base.
+BOT_FILES = [
+    ("boas-vindas", "boas-vindas.txt", "Boas-vindas", "Texto de boas-vindas do grupo", True),
+    ("despedida", "despedida.txt", "Despedida", "Texto quando alguém sai do grupo", True),
+    ("regras", "regras.txt", "Regras do grupo", "Regras mostradas pelo robô", True),
+    ("respostas", "respostas.txt", "Respostas editáveis", "Respostas e avisos do robô", True),
+    ("menu-extra", "menu-extra.txt", "Menu extra", "Texto extra do menu, sem mudar comandos originais", True),
+    ("configuracao", "configuracao.txt", "Configuração", "Resumo seguro da configuração (só ver)", False),
+    ("comandos", "comandos-originais.txt", "Comandos originais", "Comandos originais deste robô (só ver)", False),
+]
+BOT_FILE_KEYS = {item[0]: item for item in BOT_FILES}
+SECRET_LINE = re.compile(r"(?i)(token|senha|password|secret|api[_ -]?key|credencial|session|sess[aã]o)\s*[:=]")
+
+
+def clean_bot_text(content):
+    text = str(content or "")[:20000]
+    lines = []
+    for line in text.splitlines():
+        if SECRET_LINE.search(line) or re.search(r"\b\d{5,20}:[A-Za-z0-9_-]{20,}\b", line):
+            lines.append("[linha oculta por segurança]")
+        else:
+            lines.append(line)
+    return "\n".join(lines).strip("\n")
+
+
+def bot_texts(cfg):
+    settings = cfg.get("settings") if isinstance(cfg.get("settings"), dict) else {}
+    texts = settings.get("texts") if isinstance(settings.get("texts"), dict) else {}
+    return {key: clean_bot_text(texts.get(key, "")) for key, *_ in BOT_FILES}
+
+
+def bot_file_content(c, account_id, key):
+    row = _robot(c, account_id)
+    cfg = config_of(c, account_id)
+    if key == "comandos":
+        prefix = cfg.get("prefix") or "!"
+        return "\n".join(prefix + str(cmd) for cmd in cfg.get("commands") or [])
+    if key == "configuracao":
+        lines = [
+            "Robô: " + str(row["name"]),
+            "Modelo: " + str(cfg.get("profile") or ""),
+            "Canal: " + str(row["channel"]),
+            "Prefixo: " + str(cfg.get("prefix") or ""),
+            "Nome do dono: " + str(cfg.get("owner_name") or ""),
+            "Descrição: " + str(cfg.get("description") or ""),
+            "Estado: " + str(cfg.get("state") or "running"),
+        ]
+        for toggle in TOGGLES:
+            lines.append(toggle + ": " + ("ligado" if cfg.get(toggle) else "desligado"))
+        lines.append("Grupos protegidos: " + str(len(protected_peers(c, account_id))))
+        lines.append("")
+        lines.append("Números, token, sessão e credenciais nunca aparecem aqui.")
+        return "\n".join(lines)
+    return bot_texts(cfg).get(key, "")
+
+
+def save_bot_text(c, account_id, key, content, note):
+    cfg = config_of(c, account_id)
+    settings = dict(cfg.get("settings") or {})
+    texts = dict(settings.get("texts") or {})
+    previous = clean_bot_text(texts.get(key, ""))
+    c.execute(
+        "INSERT INTO robot_file_versions(account_id,file_key,content,created,note) VALUES(?,?,?,?,?)",
+        (account_id, key, previous, time.time(), note))
+    c.execute(
+        "DELETE FROM robot_file_versions WHERE account_id=? AND file_key=? AND id NOT IN "
+        "(SELECT id FROM robot_file_versions WHERE account_id=? AND file_key=? ORDER BY id DESC LIMIT 20)",
+        (account_id, key, account_id, key))
+    texts[key] = clean_bot_text(content)
+    settings["texts"] = texts
+    c.execute(
+        "INSERT INTO robot_configs(account_id,profile,settings,updated) VALUES(?,?,?,?) "
+        "ON CONFLICT(account_id) DO UPDATE SET settings=excluded.settings,updated=excluded.updated",
+        (account_id, cfg["profile"], json.dumps(settings), time.time()))
+    return texts[key]
+
+
+class BotFile(BaseModel):
+    content: str = Field(default="", max_length=20000)
+
 
 
 def register(app, admin, worker):
@@ -525,6 +615,7 @@ def register(app, admin, worker):
                     ("robot_groups", "account_id=?"),
                     ("robot_ownership", "account_id=?"),
                     ("robot_logs", "account_id=?"),
+                    ("robot_file_versions", "account_id=?"),
                     ("robot_configs", "account_id=?")):
                 if table in tables:
                     c.execute(f"DELETE FROM {table} WHERE {where}", (account_id,))
@@ -568,11 +659,11 @@ def register(app, admin, worker):
             if body.action in ("disconnect", "reset", "stop"):
                 c.execute(
                     "UPDATE service_accounts SET enabled=0,qr='',pair_code='' WHERE id=?", (account_id,))
-            elif body.action == "pause":
+            elif body.action in ("pause", "maintenance"):
                 pass  # continua conectado, só para de agir nos grupos
             elif body.action != "groups":
                 c.execute("UPDATE service_accounts SET enabled=1 WHERE id=?", (account_id,))
-            new_state = {"pause": "paused", "stop": "stopped", "disconnect": "stopped",
+            new_state = {"pause": "paused", "maintenance": "maintenance", "stop": "stopped", "disconnect": "stopped",
                          "reset": "stopped", "resume": "running", "restart": "running",
                          "connect": "running", "pair": "running"}.get(body.action)
             if new_state:
@@ -611,12 +702,13 @@ def register(app, admin, worker):
                         "detail=? WHERE id=?",
                         ("Gerando o código de pareamento…" if body.action == "pair"
                          else "Gerando o QR Code…", account_id))
+            worker_action = "pause" if body.action == "maintenance" else body.action
             if body.action in ("connect", "pair") or not c.execute(
                     "SELECT 1 FROM account_commands WHERE account_id=? AND action=? AND status IN ('pending','processing') AND created>?",
-                    (account_id, body.action, time.time() - 120)).fetchone():
+                    (account_id, worker_action, time.time() - 120)).fetchone():
                 c.execute(
                     "INSERT INTO account_commands(account_id,action,created,phone) VALUES(?,?,?,?)",
-                    (account_id, body.action, time.time(), phone))
+                    (account_id, worker_action, time.time(), phone))
             labels = {"connect": "Dono tocou Ligar/QR Code: ligando o robô…",
                       "pair": "Dono pediu código de pareamento: ligando o robô…",
                       "refresh": "Dono pediu atualizar a conexão.",
@@ -626,9 +718,10 @@ def register(app, admin, worker):
                       "restart": "Dono tocou Reiniciar: reiniciando o robô…",
                       "pause": "Dono tocou Pausar: robô pausado, continua conectado.",
                       "resume": "Dono tocou Ligar: robô retomado.",
-                      "stop": "Dono tocou Parar: robô parado, sessão preservada."}
+                      "stop": "Dono tocou Parar: robô parado, sessão preservada.",
+                      "maintenance": "Dono colocou em manutenção: conectado, sem responder nos grupos."}
             log_robot(c, account_id, labels.get(body.action, "Ação do dono: " + body.action),
-                      "warn" if body.action in ("pause", "stop", "disconnect", "reset") else "info")
+                      "warn" if body.action in ("pause", "stop", "disconnect", "reset", "maintenance") else "info")
             audit(c, str(session["admin_id"]), "robot_" + body.action, account_id)
             return {"ok": True}
 
@@ -717,6 +810,102 @@ def register(app, admin, worker):
             log_robot(c, account_id, f"Grupos protegidos atualizados: {len(chosen)} grupo(s) marcado(s).", "ok")
             audit(c, str(session["admin_id"]), "robot_groups", f"{account_id}:{len(chosen)}")
             return {"ok": True, "protected": len(chosen), "channel": row["channel"]}
+
+
+    @ui.get("/{account_id}/files")
+    def bot_files(account_id: int, q: str = ""):
+        with db() as c:
+            _robot(c, account_id)
+            query = q.strip().lower()
+            items = []
+            for key, filename, label, hint, editable in BOT_FILES:
+                content = bot_file_content(c, account_id, key)
+                if query and query not in (filename + " " + label + " " + content).lower():
+                    continue
+                versions = c.execute(
+                    "SELECT count(*) FROM robot_file_versions WHERE account_id=? AND file_key=?",
+                    (account_id, key)).fetchone()[0]
+                items.append({"key": key, "filename": filename, "label": label,
+                              "hint": hint, "editable": editable,
+                              "size": len(content), "versions": int(versions)})
+            return {"files": items}
+
+    @ui.get("/{account_id}/files/{key}")
+    def bot_file(account_id: int, key: str):
+        if key not in BOT_FILE_KEYS:
+            raise HTTPException(404, "Arquivo não permitido")
+        with db() as c:
+            _robot(c, account_id)
+            _, filename, label, hint, editable = BOT_FILE_KEYS[key]
+            versions = [{"id": r["id"], "created": r["created"], "note": r["note"],
+                         "size": len(r["content"] or "")}
+                        for r in c.execute(
+                            "SELECT id,created,note,content FROM robot_file_versions "
+                            "WHERE account_id=? AND file_key=? ORDER BY id DESC LIMIT 20",
+                            (account_id, key))]
+            return {"key": key, "filename": filename, "label": label, "hint": hint,
+                    "editable": editable,
+                    "content": bot_file_content(c, account_id, key),
+                    "versions": versions}
+
+    @ui.put("/{account_id}/files/{key}")
+    def save_bot_file(account_id: int, key: str, body: BotFile, session=Depends(admin)):
+        if key not in BOT_FILE_KEYS or not BOT_FILE_KEYS[key][4]:
+            raise HTTPException(403, "Este arquivo é só para ver. Comandos originais não são editados aqui.")
+        with db() as c:
+            _robot(c, account_id)
+            saved = save_bot_text(c, account_id, key, body.content,
+                                  "Backup automático antes de salvar")
+            log_robot(c, account_id, "Arquivo " + BOT_FILE_KEYS[key][1] + " salvo pelo dono, com backup.", "ok")
+            audit(c, str(session["admin_id"]), "robot_file_save", f"{account_id}:{key}")
+            return {"ok": True, "key": key, "content": saved}
+
+    @ui.post("/{account_id}/files/{key}/restore/{version_id}")
+    def restore_bot_file(account_id: int, key: str, version_id: int, session=Depends(admin)):
+        if key not in BOT_FILE_KEYS or not BOT_FILE_KEYS[key][4]:
+            raise HTTPException(403, "Este arquivo é só para ver.")
+        with db() as c:
+            _robot(c, account_id)
+            version = c.execute(
+                "SELECT content FROM robot_file_versions WHERE id=? AND account_id=? AND file_key=?",
+                (version_id, account_id, key)).fetchone()
+            if not version:
+                raise HTTPException(404, "Versão não encontrada")
+            saved = save_bot_text(c, account_id, key, version["content"],
+                                  "Backup automático antes de restaurar")
+            log_robot(c, account_id, "Arquivo " + BOT_FILE_KEYS[key][1] + " restaurado pelo dono.", "ok")
+            audit(c, str(session["admin_id"]), "robot_file_restore", f"{account_id}:{key}:{version_id}")
+            return {"ok": True, "key": key, "content": saved}
+
+    @ui.get("/{account_id}/export")
+    def export_bot(account_id: int, session=Depends(admin)):
+        """Exporta o bot em ZIP seguro: sem token, sessão ou credencial."""
+        with db() as c:
+            row = _robot(c, account_id)
+            cfg = config_of(c, account_id)
+            buffer = io.BytesIO()
+            with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+                zf.writestr("LEIA-ME.txt",
+                            "Exportação segura do robô " + str(row["name"]) + " (Shelby Systems).\n"
+                            "Não contém token, sessão, senha ou credencial.\n"
+                            "Comandos são os originais do modelo; textos editáveis vão em arquivos separados.\n")
+                zf.writestr("identificacao.json", json.dumps({
+                    "nome": row["name"], "modelo": cfg.get("profile"),
+                    "canal": row["channel"], "prefixo": cfg.get("prefix"),
+                    "nome_do_dono": cfg.get("owner_name") or "",
+                    "descricao": cfg.get("description") or "",
+                    "estado": cfg.get("state") or "running",
+                    "interruptores": {key: bool(cfg.get(key)) for key in TOGGLES},
+                    "grupos_protegidos": len(protected_peers(c, account_id)),
+                    "exportado_em": time.strftime("%Y-%m-%d %H:%M:%S"),
+                }, ensure_ascii=False, indent=2))
+                for key, filename, _label, _hint, _editable in BOT_FILES:
+                    zf.writestr(filename, bot_file_content(c, account_id, key))
+            audit(c, str(session["admin_id"]), "robot_export", account_id)
+            safe = re.sub(r"[^A-Za-z0-9_-]+", "-", str(row["name"])).strip("-") or "robo"
+            return Response(
+                content=buffer.getvalue(), media_type="application/zip",
+                headers={"Content-Disposition": f'attachment; filename="shelby-{safe}.zip"'})
 
 
     @internal.post("/{account_id}/robot-log")

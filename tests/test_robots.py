@@ -714,3 +714,64 @@ def test_robot_ai_shared_engine_limits_and_media(monkeypatch):
             'media_b64': base64.b64encode(b'audio').decode()}).json()
         assert media['ok'] is False and media['code'] == 'ai-provider'
         assert 'Gemini' in media['text']
+
+
+def test_robot_maintenance_files_backup_restore_and_safe_export():
+    import io
+    import zipfile
+
+    with TestClient(app) as client:
+        h = admin(client)
+        worker = {'Authorization': 'Bearer ' + WORKER_TOKEN}
+        robot = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
+        rid = robot['id']
+        # Manutenção: conectado, sem responder; worker recebe pausado.
+        assert client.post(f'/api/robots/{rid}/action', headers=h,
+                           json={'action': 'maintenance'}).status_code == 200
+        listed = client.get('/api/robots').json()['robots'][0]
+        assert listed['status'] == 'maintenance'
+        assert listed['config']['state'] == 'maintenance'
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['state'] == 'paused'
+        assert config['robot']['maintenance'] is True
+        commands = client.get(f'/internal/accounts/{rid}/commands', headers=worker).json()
+        assert commands[0]['action'] == 'pause'
+        # Voltar a ligar.
+        client.post(f'/api/robots/{rid}/action', headers=h, json={'action': 'resume'})
+        config = client.get(f'/internal/accounts/{rid}/config', headers=worker).json()
+        assert config['robot']['state'] == 'running'
+        # Arquivos permitidos, busca e somente leitura dos comandos originais.
+        files = client.get(f'/api/robots/{rid}/files').json()['files']
+        assert [f['key'] for f in files] == ['boas-vindas', 'despedida', 'regras',
+                                             'respostas', 'menu-extra',
+                                             'configuracao', 'comandos']
+        found = client.get(f'/api/robots/{rid}/files', params={'q': 'boas-vindas.txt'}).json()['files']
+        assert [f['key'] for f in found] == ['boas-vindas']
+        assert client.put(f'/api/robots/{rid}/files/comandos', headers=h,
+                          json={'content': 'x'}).status_code == 403
+        assert client.get(f'/api/robots/{rid}/files/segredo').status_code == 404
+        # Salvar cria backup; segredo colado é ocultado; restaurar volta.
+        client.put(f'/api/robots/{rid}/files/boas-vindas', headers=h,
+                   json={'content': 'Bem-vindo ao grupo!'})
+        saved = client.put(f'/api/robots/{rid}/files/boas-vindas', headers=h,
+                           json={'content': 'Olá!\ntoken: abc123456789'}).json()
+        assert 'abc123456789' not in saved['content']
+        detail = client.get(f'/api/robots/{rid}/files/boas-vindas').json()
+        assert len(detail['versions']) == 2
+        oldest = detail['versions'][-1]
+        restored = client.post(
+            f"/api/robots/{rid}/files/boas-vindas/restore/{oldest['id']}",
+            headers=h, json={}).json()
+        assert restored['content'] == ''
+        # Exportar ZIP seguro, sem token/sessão/credencial.
+        exported = client.get(f'/api/robots/{rid}/export', headers=h)
+        assert exported.status_code == 200
+        assert exported.headers['content-type'].startswith('application/zip')
+        with zipfile.ZipFile(io.BytesIO(exported.content)) as zf:
+            names = zf.namelist()
+            assert 'identificacao.json' in names
+            assert 'boas-vindas.txt' in names
+            assert 'comandos-originais.txt' in names
+            blob = b'\n'.join(zf.read(name) for name in names).decode()
+        assert 'abc123456789' not in blob
+        assert 'token:' not in blob.lower().replace('sem token', '')
