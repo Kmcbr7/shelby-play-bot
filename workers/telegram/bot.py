@@ -18,12 +18,39 @@ AUTH={'Authorization':'Bearer '+os.getenv('WORKER_TOKEN','')}
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 logging.getLogger('httpx').setLevel(logging.WARNING)
 
+# Navegação limpa (só Telegram): telas do fluxo editam a mensagem anterior
+# do bot em vez de empilhar listas na conversa. Mensagens importantes
+# (pedido, Pix, acesso, entrega, suporte) nunca são editadas nem apagadas:
+# vão como mensagem nova e ficam registradas na conversa.
+IMPORTANT_MARKERS=('pagamento via pix','chave pix','copie o código pix','código pix','comprovante recebido','pagamento já está confirmado','pagamento confirmado','seu teste está pronto','dados de acesso','seu acesso shelby','solicitação #','pedido #','acesso liberado','entrega','chamado #','recado registrado')
+
+def is_important(text):
+    low=(text or '').casefold()
+    return any(marker in low for marker in IMPORTANT_MARKERS)
+
+def is_navigation(payload):
+    # Tela de navegação: tem botões do fluxo e não é mensagem importante.
+    # Pedido de contato usa teclado do aparelho, não dá para editar.
+    return bool(payload.get('options')) and not payload.get('request_contact') and not is_important(payload.get('text',''))
+
+def inline_markup(options):
+    return {'inline_keyboard':[[({'text':label,'url':action} if action.startswith('https://') else {'text':label,'callback_data':action})] for action,label in options]}
+
 def main():
     api='https://api.telegram.org/bot'+TOKEN+'/'
     data=Path(os.getenv('WORKER_DATA',str(ROOT/'data/telegram')))
     data.mkdir(parents=True,exist_ok=True)
     offset_path=data/'offset.txt'
     offset=int(offset_path.read_text()) if offset_path.exists() else 0
+    # Última tela de navegação de cada conversa, para editar/apagar ao trocar
+    # de tela. Sobrevive a reinício do worker; só guarda ids de mensagem.
+    nav_path=data/'nav-messages.json'
+    try:nav_messages=json.loads(nav_path.read_text()) if nav_path.exists() else {}
+    except (ValueError,OSError):nav_messages={}
+    if not isinstance(nav_messages,dict):nav_messages={}
+    def save_nav():
+        try:nav_path.write_text(json.dumps(nav_messages))
+        except OSError:logging.warning('Navegação limpa: não foi possível salvar o estado das telas.')
     client=httpx.Client(timeout=40)
 
     def telegram(method,body):
@@ -408,17 +435,50 @@ def main():
                             delivered=False
                         backend(f'/internal/outbox/{row["id"]}/ack',{'success':delivered,'skipped':not delivered})
                         continue
-                    body={'chat_id':row['peer'],'text':p['text'][:4000]}
+                    peer=str(row['peer'])
+                    previous=nav_messages.get(peer)
+                    if is_navigation(p) and previous:
+                        # Navegação limpa: edita a tela anterior no mesmo lugar.
+                        try:
+                            telegram('editMessageText',{'chat_id':peer,'message_id':previous,'text':p['text'][:4000],'reply_markup':inline_markup(p['options'])})
+                            delivered_nav=True
+                        except Exception:
+                            delivered_nav=False
+                        if delivered_nav:
+                            for start in range(4000,len(p['text']),4000):
+                                telegram('sendMessage',{'chat_id':peer,'text':p['text'][start:start+4000]})
+                            backend(f'/internal/outbox/{row["id"]}/ack',{'success':True})
+                            continue
+                        # Editar falhou (mensagem antiga/apagada): envia nova e
+                        # apaga a tela anterior para não empilhar listas.
+                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                        except Exception:pass
+                        nav_messages.pop(peer,None);save_nav()
+                    body={'chat_id':peer,'text':p['text'][:4000]}
                     if p.get('request_contact'):
                         body['reply_markup']={'keyboard':[[{'text':'📱 Compartilhar meu contato','request_contact':True}]],'resize_keyboard':True,'one_time_keyboard':True}
                     elif p['options']:
-                        body['reply_markup']={'inline_keyboard':[[({'text':label,'url':action} if action.startswith('https://') else {'text':label,'callback_data':action})] for action,label in p['options']]}
+                        body['reply_markup']=inline_markup(p['options'])
                     else:
                         body['reply_markup']={'remove_keyboard':True}
-                    telegram('sendMessage',body)
+                    sent_message=telegram('sendMessage',body)
                     # Mensagens extensas são divididas sem perder instruções.
                     for start in range(4000,len(p['text']),4000):
-                        telegram('sendMessage',{'chat_id':row['peer'],'text':p['text'][start:start+4000]})
+                        telegram('sendMessage',{'chat_id':peer,'text':p['text'][start:start+4000]})
+                    if is_navigation(p):
+                        # Nova tela do fluxo substitui a anterior na conversa.
+                        if previous and previous!=(sent_message or {}).get('message_id'):
+                            try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                            except Exception:pass
+                        if isinstance(sent_message,dict) and sent_message.get('message_id'):
+                            nav_messages[peer]=sent_message['message_id'];save_nav()
+                    elif previous:
+                        # Mensagem importante/suporte/contato fica registrada;
+                        # só a tela de navegação antiga sai para não confundir
+                        # nem ser editada depois, acima da mensagem importante.
+                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                        except Exception:pass
+                        nav_messages.pop(peer,None);save_nav()
                     backend(f'/internal/outbox/{row["id"]}/ack',{'success':True})
                 except Exception:
                     logging.warning('Falha de entrega Telegram; mensagem %s.',row['id'])
