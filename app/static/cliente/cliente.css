@@ -1,4 +1,4 @@
-/* Shelby Systems · Área do Cliente 2.6.0 — navy + dourado + neon ciano */
+/* Shelby Systems · Área do Cliente 2.8.0 — navy + dourado + neon ciano */
 :root{--bg:#060b1d;--card:#0f1934;--card2:#0b1329;--line:#21445f;--text:#f3f5ff;--muted:#a5bfd4;--gold:#e9c36d;--gold2:#b8893d;--cyan:#38d8ee;--ok:#5eead4;--bad:#fb8f9a}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%}
 body{font-family:Inter,"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;-webkit-font-smoothing:antialiased}
@@ -105,3 +105,24 @@ body.cl-login-mode main{max-width:520px;padding-top:28px}
 .cl-alt-login{width:100%;margin-top:12px}.cl-password-banner{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:18px;border-color:#c9a24d}
 .cl-password-banner h3{margin:0 0 4px}.cl-password-banner .cl-primary{width:auto;margin:0;white-space:nowrap}
 @media(max-width:560px){.cl-password-banner{flex-direction:column;align-items:stretch}.cl-password-banner .cl-primary{width:100%}.cl-login-options{align-items:flex-start}}
+
+/* Compra/assinatura: conta automática após pagamento (2.8.0) */
+.cl-plan-mini{display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;padding:14px 0;border-top:1px solid #2a3a63}
+.cl-plan-mini small{display:block;color:var(--muted);margin-top:3px}
+.cl-plan-mini .cl-subscribe{width:auto;margin:0;padding:11px 18px;white-space:nowrap}
+.cl-checkout{text-align:left;margin-top:16px;padding-top:18px;border-top:1px solid #c9a24d66}
+.cl-checkout-step{display:block;text-align:center;color:var(--gold);font-size:.72rem;font-weight:800;letter-spacing:2px}
+.cl-checkout h3{text-align:center;font-size:1.35rem;margin:8px 0 4px}
+.cl-checkout>.cl-muted{text-align:center}
+.cl-checkout-plan{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:16px 0 4px;padding:14px;border:1px solid #c9a24d;border-radius:14px;background:#2a220e}
+.cl-checkout-plan b{color:#f3d58a}.cl-checkout-plan small{display:block;color:var(--muted);margin-top:2px}
+.cl-checkout-plan strong{white-space:nowrap}
+.cl-checkout-note{color:var(--gold);font-weight:700;margin:14px 0 0}
+.cl-honeypot{position:absolute!important;left:-9999px!important;width:1px!important;height:1px!important;opacity:0!important}
+.cl-checkout-pix{display:grid;grid-template-columns:auto 1fr;gap:8px 14px;margin:16px 0 4px}
+.cl-checkout-pix dt{color:var(--muted)}.cl-checkout-pix dd{margin:0;font-weight:700;overflow-wrap:anywhere}
+.cl-checkout-steps{margin:20px 0 4px;padding:0;list-style:none;display:grid;gap:12px}
+.cl-checkout-steps li{display:flex;align-items:center;gap:12px;font-weight:650}
+.cl-checkout-steps li::before{counter-increment:checkout;content:counter(checkout);display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border:1px solid #c9a24d;border-radius:50%;color:var(--gold);font-size:.85rem}
+.cl-checkout-steps{counter-reset:checkout}
+@media(max-width:560px){.cl-plan-mini{align-items:stretch;flex-direction:column}.cl-plan-mini .cl-subscribe{width:100%}}

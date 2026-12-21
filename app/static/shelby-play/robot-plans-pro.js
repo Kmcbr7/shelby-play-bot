@@ -62,7 +62,7 @@
     </nav>
     ${tab === 'clientes' && pending.length ? `<section class="rp-box rp-pending"><h4>Pedidos aguardando sua conferência</h4>
       ${pending.map(r => `<div class="rp-line">
-        <span><b>${esc(r.customer_name || 'Cliente')}</b> · ${r.kind === 'credits' ? r.coins + ' Shelby Coins' : esc(r.plan_name) + ' · ' + money(r.amount) + '/mês'}${r.kind === 'credits' ? ' · ' + money(r.amount) : ''}</span>
+        <span><b>${esc(r.customer_name || 'Cliente')}</b> · ${r.kind === 'credits' ? r.coins + ' Shelby Coins' : esc(r.plan_name) + ' · ' + money(r.amount) + '/mês'}${r.kind === 'credits' ? ' · ' + money(r.amount) : ''}${r.email || r.phone ? `<br><small>${esc(r.email || '')}${r.email && r.phone ? ' · ' : ''}${esc(r.phone || '')}${r.source === 'public_checkout' ? ' · conta automática após liberar' : ''}</small>` : ''}</span>
         <span class="rp-actions">
           <button type="button" class="rp-primary small" data-rp-approve="${r.id}">${r.kind === 'credits' ? 'Liberar Shelby Coins' : 'Liberar 30 dias'}</button>
           <button type="button" class="rp-ghost small" data-rp-cancel="${r.id}">Cancelar</button>
@@ -303,8 +303,10 @@
     if (b.dataset.rpTab) { tab = b.dataset.rpTab; render(); try { window.scrollTo(0, 0); } catch (e) {} return; }
     try {
       if (b.dataset.rpApprove) {
-        await call('/api/robot-requests/' + b.dataset.rpApprove + '/decide', 'POST', {approve: true, days: 30});
-        toast('Pedido liberado.');
+        const decided = await call('/api/robot-requests/' + b.dataset.rpApprove + '/decide', 'POST', {approve: true, days: 30});
+        toast(decided.account_email_queued
+          ? 'Pedido liberado. Conta criada e acesso enviado ao e-mail do cliente.'
+          : 'Pedido liberado e conta criada. Confira o e-mail/Brevo para enviar o acesso.');
         await load();
       } else if (b.dataset.rpCancel) {
         await call('/api/robot-requests/' + b.dataset.rpCancel + '/decide', 'POST', {approve: false});
