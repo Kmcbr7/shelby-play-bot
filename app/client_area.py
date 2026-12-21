@@ -1,5 +1,5 @@
-"""Área do Cliente (v2.5.0): login por telefone + código de 6 dígitos enviado pelo bot,
-painel com plano/validade/histórico, renovação via Pix existente e tickets de suporte."""
+"""Área do Cliente: login principal por e-mail + senha, telefone + código como
+alternativa, painel com plano/validade/histórico, renovação e suporte."""
 import hashlib
 import hmac
 import json
@@ -9,7 +9,8 @@ import time
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from .config import WORKER_TOKEN, COOKIE_SECURE, DATA
+from .config import WORKER_TOKEN, COOKIE_SECURE, DATA, BASE_URL
+from .security import hash_password, verify_password
 from .db import setting, queue, audit
 
 SCHEMA = '''
@@ -17,6 +18,13 @@ CREATE TABLE IF NOT EXISTS client_otps(id INTEGER PRIMARY KEY, phone TEXT, code_
  created REAL, expires REAL, attempts INTEGER DEFAULT 0, used INTEGER DEFAULT 0);
 CREATE INDEX IF NOT EXISTS client_otps_phone ON client_otps(phone);
 CREATE TABLE IF NOT EXISTS client_sessions(token TEXT PRIMARY KEY, customer_id INTEGER, created REAL, expires REAL, ip TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS client_credentials(customer_id INTEGER PRIMARY KEY REFERENCES customers(id) ON DELETE CASCADE,
+ email TEXT UNIQUE, password_hash TEXT, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS client_password_resets(token_hash TEXT PRIMARY KEY,
+ customer_id INTEGER REFERENCES customers(id) ON DELETE CASCADE, created REAL, expires REAL,
+ used INTEGER DEFAULT 0, ip TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS client_login_attempts(key TEXT PRIMARY KEY, failures INTEGER DEFAULT 0,
+ locked_until REAL DEFAULT 0, updated REAL DEFAULT 0);
 '''
 COOKIE = 'shelby_cliente'
 SESSION_DAYS = 30
@@ -25,6 +33,12 @@ OTP_ATTEMPTS = 5
 OTP_COOLDOWN = 60
 OTP_PER_PHONE_HOUR = 5
 OTP_PER_IP_HOUR = 15
+GENERIC_RESET = 'Se este e-mail estiver cadastrado, você receberá um link para definir ou redefinir sua senha.'
+RESET_TTL = 1800
+LOGIN_MAX_FAILURES = 5
+LOGIN_LOCK_SECONDS = 900
+SESSION_DAYS_SHORT = 1
+_DUMMY_PASSWORD_HASH = ('00' * 16) + ':' + ('00' * 64)
 GENERIC = 'Se este número tiver cadastro na Shelby Systems, você receberá um código de 6 dígitos no WhatsApp (ou Telegram) em instantes.'
 STATUSES = {'awaiting_payment': 'Aguardando Pix', 'review': 'Aguardando conferência', 'paid': 'Pagamento confirmado',
             'fulfilled': 'Entregue', 'cancelled': 'Cancelado'}
@@ -65,6 +79,141 @@ def find_customer(c, phone):
         if row:
             return row
     return None
+
+
+def normalize_email(raw):
+    email = str(raw or '').strip().lower()
+    return email if len(email) <= 254 and re.fullmatch(r'[^\s@]+@[^\s@]+\.[^\s@]+', email) else ''
+
+
+def find_customer_by_email(c, email):
+    if not email:
+        return None
+    return c.execute(
+        "SELECT * FROM customers WHERE lower(coalesce(email,''))=? AND coalesce(archived,0)=0 "
+        'ORDER BY ever_client DESC, id LIMIT 1', (email,)).fetchone()
+
+
+def credential_for(c, customer_id):
+    try:
+        return c.execute('SELECT * FROM client_credentials WHERE customer_id=?', (customer_id,)).fetchone()
+    except Exception:
+        return None
+
+
+def has_password(c, customer_id):
+    row = credential_for(c, customer_id)
+    return bool(row and row['password_hash'])
+
+
+def create_session(c, customer, ip='', remember=True):
+    token = secrets.token_urlsafe(32)
+    days = SESSION_DAYS if remember else SESSION_DAYS_SHORT
+    c.execute('INSERT INTO client_sessions(token,customer_id,created,expires,ip) VALUES(?,?,?,?,?)',
+              (token_hash(token), customer['id'], time.time(), time.time() + days * 86400, ip))
+    return token, days
+
+
+def _validate_password(password, confirm=None):
+    password = str(password or '')
+    if len(password) < 8 or len(password) > 200:
+        raise ClientError(400, 'Use uma senha com pelo menos 8 caracteres.')
+    if confirm is not None and password != str(confirm or ''):
+        raise ClientError(400, 'As senhas não conferem.')
+    return password
+
+
+def set_password(c, customer, email, password, confirm=None):
+    email = normalize_email(email or customer['email'])
+    if not email:
+        raise ClientError(400, 'Informe um e-mail válido para entrar na Área do Cliente.')
+    password = _validate_password(password, confirm)
+    other = c.execute('SELECT customer_id FROM client_credentials WHERE email=? AND customer_id<>?',
+                      (email, customer['id'])).fetchone()
+    other_customer = find_customer_by_email(c, email)
+    if other or (other_customer and other_customer['id'] != customer['id']):
+        raise ClientError(409, 'Este e-mail já está em uso em outra conta.')
+    now = time.time()
+    c.execute('INSERT INTO client_credentials(customer_id,email,password_hash,created,updated) VALUES(?,?,?,?,?) '
+              'ON CONFLICT(customer_id) DO UPDATE SET email=excluded.email,'
+              'password_hash=excluded.password_hash,updated=excluded.updated',
+              (customer['id'], email, hash_password(password), now, now))
+    c.execute('UPDATE customers SET email=? WHERE id=?', (email, customer['id']))
+    audit(c, 'cliente', 'client_password_set', customer['id'])
+    return {'ok': True, 'email': email, 'has_password': True}
+
+
+def login_email(c, raw_email, password, remember=True, ip=''):
+    email = normalize_email(raw_email)
+    invalid = ClientError(401, 'E-mail ou senha inválidos. Confira e tente novamente.')
+    if not email or not password:
+        raise invalid
+    key = hashlib.sha256(f'{ip}|{email}'.encode()).hexdigest()
+    now = time.time()
+    attempt = c.execute('SELECT * FROM client_login_attempts WHERE key=?', (key,)).fetchone()
+    if attempt and attempt['locked_until'] > now:
+        raise ClientError(429, 'Muitas tentativas. Aguarde alguns minutos e tente novamente.')
+    customer = find_customer_by_email(c, email)
+    cred = credential_for(c, customer['id']) if customer else None
+    ok = verify_password(str(password), cred['password_hash'] if cred else _DUMMY_PASSWORD_HASH)
+    if not customer or not cred or not ok:
+        failures = (attempt['failures'] if attempt and now - attempt['updated'] < 3600 else 0) + 1
+        locked = now + LOGIN_LOCK_SECONDS if failures >= LOGIN_MAX_FAILURES else 0
+        c.execute('INSERT OR REPLACE INTO client_login_attempts VALUES(?,?,?,?)', (key, failures, locked, now))
+        c.commit()
+        raise invalid
+    c.execute('DELETE FROM client_login_attempts WHERE key=?', (key,))
+    token, days = create_session(c, customer, ip, bool(remember))
+    audit(c, 'cliente', 'client_login_email', customer['id'])
+    return token, customer, days
+
+
+def request_password_reset(c, raw_email, ip=''):
+    email = normalize_email(raw_email)
+    if email:
+        key = hashlib.sha256(f'reset|{ip}|{email}'.encode()).hexdigest()
+        now = time.time()
+        attempt = c.execute('SELECT * FROM client_login_attempts WHERE key=?', (key,)).fetchone()
+        failures = (attempt['failures'] if attempt and now - attempt['updated'] < 3600 else 0) + 1
+        limited = failures > 5
+        c.execute('INSERT OR REPLACE INTO client_login_attempts VALUES(?,?,?,?)',
+                  (key, failures, now + 3600 if limited else 0, now))
+        customer = find_customer_by_email(c, email)
+        if customer and not limited and BASE_URL.startswith('https://'):
+            from .email_smtp import enqueue, snapshot, enabled as email_enabled
+            cfg = snapshot(c)
+            if email_enabled(cfg) and cfg.get('email_recovery_enabled') == 'true':
+                c.execute('UPDATE client_password_resets SET used=1 WHERE customer_id=? AND used=0', (customer['id'],))
+                token = secrets.token_urlsafe(32)
+                c.execute('INSERT INTO client_password_resets VALUES(?,?,?,?,0,?)',
+                          (token_hash(token), customer['id'], now, now + RESET_TTL, ip))
+                link = f'{BASE_URL}/cliente?reset={token}'
+                enqueue(c, 'client_password_reset', f'client-reset:{token_hash(token)[:24]}', email,
+                        'Defina sua senha · Shelby Systems',
+                        f'Olá, {customer["name"]}!\n\nRecebemos um pedido para definir ou redefinir '
+                        'a senha da sua Área do Cliente Shelby Systems.\n\n'
+                        f'Abra este link em até 30 minutos: {link}\n\n'
+                        'Se não foi você, ignore este e-mail. Nunca pedimos sua senha por mensagem.')
+                audit(c, 'cliente', 'client_password_reset_requested', customer['id'])
+    return {'ok': True, 'message': GENERIC_RESET}
+
+
+def confirm_password_reset(c, token, password, confirm):
+    password = _validate_password(password, confirm)
+    row = c.execute('SELECT * FROM client_password_resets WHERE token_hash=? AND used=0 AND expires>?',
+                    (token_hash(str(token or '')), time.time())).fetchone()
+    if not row:
+        raise ClientError(400, 'Link inválido ou expirado. Peça um novo link.')
+    customer = c.execute('SELECT * FROM customers WHERE id=? AND coalesce(archived,0)=0', (row['customer_id'],)).fetchone()
+    if not customer or not normalize_email(customer['email']):
+        raise ClientError(400, 'Link inválido ou expirado. Peça um novo link.')
+    cur = c.execute('UPDATE client_password_resets SET used=1 WHERE token_hash=? AND used=0', (row['token_hash'],))
+    if not cur.rowcount:
+        raise ClientError(400, 'Link inválido ou expirado. Peça um novo link.')
+    set_password(c, customer, customer['email'], password)
+    c.execute('DELETE FROM client_sessions WHERE customer_id=?', (customer['id'],))
+    audit(c, 'cliente', 'client_password_reset_completed', customer['id'])
+    return {'ok': True, 'message': 'Senha definida. Entre com seu e-mail e a nova senha.'}
 
 
 def code_hash(phone, code):
@@ -126,7 +275,7 @@ def request_otp(c, raw_phone, ip=''):
     return {'ok': True, 'message': GENERIC}
 
 
-def verify_otp(c, raw_phone, code, ip=''):
+def verify_otp(c, raw_phone, code, ip='', remember=True):
     phone = normalize_phone(raw_phone)
     code = re.sub(r'\D', '', str(code or ''))
     invalid = ClientError(400, 'Código inválido ou expirado. Peça um novo código.')
@@ -147,10 +296,9 @@ def verify_otp(c, raw_phone, code, ip=''):
     customer = find_customer(c, phone)
     if not customer:
         raise invalid
-    token = secrets.token_urlsafe(32)
-    c.execute('INSERT INTO client_sessions(token,customer_id,created,expires,ip) VALUES(?,?,?,?,?)', (token_hash(token), customer['id'], time.time(), time.time() + SESSION_DAYS * 86400, ip))
+    token, days = create_session(c, customer, ip, bool(remember))
     audit(c, 'cliente', 'client_login', customer['id'])
-    return token, customer
+    return token, customer, days
 
 
 def session_customer(c, token):
@@ -207,7 +355,7 @@ def dashboard(c, customer):
     return {
         'customer': {'name': customer['name'], 'phone': customer['phone'] or customer['contact_phone'] or '', 'plan': customer['plan'] or '',
                      'devices': customer['devices'], 'expires': customer['expires'] or '', 'expires_ts': ts, 'status': status,
-                     'trial': dict(trial) if trial else None},
+                     'trial': dict(trial) if trial else None, 'email': customer['email'] or '', 'has_password': has_password(c, customer['id'])},
         'orders': [{**dict(o), 'status_label': STATUSES.get(o['status'], o['status'])} for o in orders],
         'tickets': out_tickets,
         'renew_plans': renew,
@@ -299,7 +447,7 @@ def register(app, require_admin, templates):
             guard(c)
             customer = session_customer(c, request.cookies.get(COOKIE, ''))
         if not customer:
-            raise HTTPException(401, 'Entre com seu telefone para continuar.')
+            raise HTTPException(401, 'Entre com seu e-mail e senha para continuar.')
         return dict(customer)
 
     def run(fn, *args):
@@ -325,10 +473,45 @@ def register(app, require_admin, templates):
     def cliente_verify(body: dict, request: Request):
         with db() as c:
             guard(c)
-        token, customer = run(verify_otp, body.get('phone'), body.get('code'), client_ip(request))
-        response = JSONResponse({'ok': True, 'name': customer['name']})
-        response.set_cookie(COOKIE, token, max_age=SESSION_DAYS * 86400, httponly=True, secure=COOKIE_SECURE, samesite='lax', path='/')
+        token, customer, days = run(verify_otp, body.get('phone'), body.get('code'), client_ip(request), body.get('remember', True))
+        with db() as c:
+            pwd = has_password(c, customer['id'])
+        response = JSONResponse({'ok': True, 'name': customer['name'], 'email': customer['email'] or '', 'has_password': pwd})
+        response.set_cookie(COOKIE, token, max_age=days * 86400, httponly=True, secure=COOKIE_SECURE, samesite='lax', path='/')
         return response
+
+    @app.post('/api/cliente/login')
+    def cliente_login(body: dict, request: Request):
+        with db() as c:
+            guard(c)
+        token, customer, days = run(login_email, body.get('email'), body.get('password'), body.get('remember', True), client_ip(request))
+        response = JSONResponse({'ok': True, 'name': customer['name'], 'email': customer['email'] or '', 'has_password': True})
+        response.set_cookie(COOKIE, token, max_age=days * 86400, httponly=True, secure=COOKIE_SECURE, samesite='lax', path='/')
+        return response
+
+    @app.post('/api/cliente/password-reset/request')
+    def cliente_reset_request(body: dict, request: Request):
+        with db() as c:
+            guard(c)
+        result = run(request_password_reset, body.get('email'), client_ip(request))
+        try:
+            from .email_smtp import process_outbox
+            process_outbox(5)
+        except Exception:
+            pass
+        return result
+
+    @app.post('/api/cliente/password-reset/confirm')
+    def cliente_reset_confirm(body: dict):
+        with db() as c:
+            guard(c)
+        return run(confirm_password_reset, body.get('token'), body.get('password'), body.get('confirm_password'))
+
+    @app.post('/api/cliente/password')
+    def cliente_set_password(body: dict, customer=Depends(require_client)):
+        return run(lambda c: set_password(
+            c, c.execute('SELECT * FROM customers WHERE id=?', (customer['id'],)).fetchone(),
+            body.get('email'), body.get('password'), body.get('confirm_password')))
 
     @app.post('/api/cliente/logout')
     def cliente_logout(request: Request):
