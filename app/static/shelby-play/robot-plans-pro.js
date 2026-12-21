@@ -6,7 +6,8 @@
   const money = v => 'R$ ' + (v / 100).toFixed(2).replace('.', ',');
   const cents = v => Math.round(parseFloat(String(v).replace(',', '.')) * 100) || 0;
   const reais = v => (v / 100).toFixed(2).replace('.', ',');
-  let data = null, loading = false;
+  let data = null, loading = false, tab = 'planos';
+  const TABS = [['planos','Planos'],['clientes','Clientes'],['coins','Shelby Coins'],['avisos','Avisos e banners']];
 
   function toast(t) {
     const el = document.querySelector('#toast');
@@ -53,12 +54,13 @@
     <div class="rp-head">
       <div><span class="rp-kicker">ÁREA DO CLIENTE DOS ROBÔS</span>
       <h3>Planos e clientes</h3>
-      <p>Edite preço e limites aqui — vale na hora, sem código nem deploy.
-      Cliente entra em <b>${esc(location.origin)}/cliente</b> com telefone + código e só vê os robôs dele.
-      Shelby Coins são só para extras. Renovação e compra de Shelby Coins são conferidas por você e liberadas aqui
-      (Pix automático ainda não ligado).</p></div>
+      <p>Gestão separada dos bots: edite aqui e vale na hora na área do cliente, sem código nem deploy.
+      Cliente entra em <b>${esc(location.origin)}/cliente</b> e só vê os robôs dele.</p></div>
     </div>
-    ${pending.length ? `<section class="rp-box rp-pending"><h4>Pedidos aguardando sua conferência</h4>
+    <nav class="rp-tabs" aria-label="Área do cliente">
+      ${TABS.map(([id,label]) => `<button type="button" data-rp-tab="${id}" class="${tab===id?'active':''}">${label}${id==='clientes'&&pending.length?` <b>${pending.length}</b>`:''}</button>`).join('')}
+    </nav>
+    ${tab === 'clientes' && pending.length ? `<section class="rp-box rp-pending"><h4>Pedidos aguardando sua conferência</h4>
       ${pending.map(r => `<div class="rp-line">
         <span><b>${esc(r.customer_name || 'Cliente')}</b> · ${r.kind === 'credits' ? r.coins + ' Shelby Coins' : esc(r.plan_name) + ' · ' + money(r.amount) + '/mês'}${r.kind === 'credits' ? ' · ' + money(r.amount) : ''}</span>
         <span class="rp-actions">
@@ -66,7 +68,7 @@
           <button type="button" class="rp-ghost small" data-rp-cancel="${r.id}">Cancelar</button>
         </span></div>`).join('')}
     </section>` : ''}
-    <div class="rp-plans">${data.plans.map(planForm).join('')}
+    ${tab === 'planos' ? `<div class="rp-plans">${data.plans.map(planForm).join('')}
       <form class="rp-plan rp-new" id="rp-new-plan">
         <h4>Novo plano</h4>
         <label>Nome<input name="name" maxlength="60" placeholder="Ex.: Premium" required></label>
@@ -82,8 +84,8 @@
         <label class="rp-check"><input type="checkbox" name="active" checked><span>Plano ativo</span></label>
         <button type="submit" class="rp-ghost">Criar plano</button>
       </form>
-    </div>
-    <section class="rp-box">
+    </div>` : ''}
+    ${tab === 'clientes' ? `<section class="rp-box">
       <h4>Liberar ou suspender cliente</h4>
       <form id="rp-sub-form">
         <div class="rp-row">
@@ -132,8 +134,8 @@
         </div>
         <button type="submit" class="rp-ghost">Vincular robô</button>
       </form>
-    </section>
-    <section class="rp-box">
+    </section>` : ''}
+    ${tab === 'coins' ? `<section class="rp-box">
       <h4>Shelby Coins — pacotes e consumo dos extras</h4><p class="rp-muted">Compra mínima do cliente: 250 Shelby Coins.</p>
       <div class="rp-plans">${(data.credit_packs || []).map(pk => `
         <form class="rp-plan" data-rp-pack="${pk.id}">
@@ -170,8 +172,8 @@
         </div>
         <button type="submit" class="rp-ghost">Ajustar saldo do cliente</button>
       </form>
-    </section>
-    <section class="rp-box">
+    </section>` : ''}
+    ${tab === 'avisos' ? `<section class="rp-box">
       <h4>Banners do carrossel do cliente</h4>
       ${(data.banners || []).map(b => `
       <form class="rp-banner" data-rp-banner="${b.id}">
@@ -217,7 +219,7 @@
       <div class="rp-line"><span><b>${esc(n.title)}</b>
         <small>${n.customer_id ? 'para ' + esc(n.customer_name || 'cliente') : 'para todos'} · ${new Date(n.created * 1000).toLocaleDateString('pt-BR')}</small></span>
         <button type="button" class="rp-ghost small" data-rp-notice-off="${n.id}">Desativar</button></div>`).join('')}
-    </section>`;
+    </section>` : ''}`;
   }
   async function load() {
     if (loading) return;
@@ -226,17 +228,14 @@
     catch (e) { toast(e.message); }
     finally { loading = false; }
   }
-  function ensure() {
-    const wrap = document.querySelector('.rb-wrap');
-    if (!wrap || document.querySelector('#rp-plans')) return;
-    const section = document.createElement('section');
-    section.id = 'rp-plans';
-    section.innerHTML = '<p class="rp-muted">Carregando planos e clientes…</p>';
-    wrap.appendChild(section);
-    load();
-  }
-  new MutationObserver(ensure).observe(document.body, {childList: true, subtree: true});
-  ensure();
+  // Área própria no menu Master, separada de Robôs de grupos:
+  // nada de planos/clientes/coins misturados na página dos bots.
+  window.shelbyClientAreaPage = async () => {
+    const content = document.querySelector('#content');
+    if (!content) return;
+    content.innerHTML = '<section id="rp-plans"><p class="rp-muted">Carregando área do cliente…</p></section>';
+    await load();
+  };
 
   document.addEventListener('submit', async e => {
     const f = e.target;
@@ -296,6 +295,7 @@
   });
   document.addEventListener('click', async e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.rpTab) { tab = b.dataset.rpTab; render(); try { window.scrollTo(0, 0); } catch (e) {} return; }
     try {
       if (b.dataset.rpApprove) {
         await call('/api/robot-requests/' + b.dataset.rpApprove + '/decide', 'POST', {approve: true, days: 30});

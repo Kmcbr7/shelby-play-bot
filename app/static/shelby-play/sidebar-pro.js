@@ -5,7 +5,7 @@
   const MAIN = ['dashboard', 'customers', 'orders', 'tickets', 'marketing'];
   const GROUPS = [
     { id: 'catalogo', label: 'Catálogo e acesso', icon: '▦', pages: ['plans', 'trials', 'apps', 'portal'] },
-    { id: 'automacoes', label: 'Automações', icon: '⚡', pages: ['robots', 'studio', 'tutorials', 'integrations', 'services', 'connections'] },
+    { id: 'automacoes', label: 'Automações', icon: '⚡', pages: ['robots', 'clientarea', 'studio', 'tutorials', 'integrations', 'services', 'connections'] },
     { id: 'sistema', label: 'Sistema', icon: '⚙', pages: ['settings', 'audit'] },
   ];
 

@@ -1,5 +1,5 @@
 /* Planos e clientes dos robôs · Master */
-#rp-plans{margin-top:22px;padding:24px;border-radius:24px;border:1px solid #c9a45c66;
+#rp-plans{margin-top:0;padding:24px;border-radius:24px;border:1px solid #c9a45c66;
  background:linear-gradient(155deg,#12294f,#0b1c3d 60%,#081630);box-shadow:0 20px 50px #0008;color:#eef3ff}
 #rp-plans .rp-kicker{font-size:.7rem;letter-spacing:2.5px;font-weight:800;color:#e9c36d}
 #rp-plans h3{font-family:Georgia,'Times New Roman',serif;font-size:1.7rem;margin:.15em 0 .3em}
@@ -45,3 +45,10 @@
 .rp-banner{padding:14px 0;border-top:1px solid #22325a}
 .rp-box textarea{width:100%;background:#081028;border:1px solid #2f4275;border-radius:12px;color:#eef3ff;padding:11px 13px;font:inherit}
 .rp-line small{display:block;color:#9db8d6}
+
+.rp-tabs{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:4px 0 18px}
+.rp-tabs button{padding:15px 10px;border-radius:15px;border:1px solid #33467a;background:#0b1430;
+ color:#dbe3ff;font:700 1rem inherit;font-family:inherit;cursor:pointer;min-height:54px}
+.rp-tabs button.active{background:linear-gradient(135deg,#e9c36d,#b8893d);color:#140f05;border-color:#e9c36d}
+.rp-tabs button b{background:#c0392b;color:#fff;border-radius:999px;padding:1px 8px;font-size:.8rem}
+@media(max-width:640px){.rp-tabs{grid-template-columns:1fr 1fr}}

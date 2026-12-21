@@ -298,3 +298,21 @@ def test_public_plans_and_real_robot_showcase_images():
         photo = client.get(catalog[0]['image'])
         assert photo.status_code == 200 and photo.headers['content-type'].startswith('image/')
         assert len(photo.content) > 1000
+
+
+def test_master_client_area_separate_from_robots_page():
+    """Robôs de grupos = só bots dele; gestão do cliente em área própria."""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1]
+    panel = (root / 'app/templates/panel.html').read_text()
+    plans_js = (root / 'app/static/shelby-play/robot-plans-pro.js').read_text()
+    panel_js = (root / 'app/static/shelby-play/panel.js').read_text()
+    sidebar_js = (root / 'app/static/shelby-play/sidebar-pro.js').read_text()
+    assert 'data-page="clientarea"' in panel and 'Área do cliente' in panel
+    assert "clientarea:" in panel_js and 'shelbyClientAreaPage' in panel_js
+    assert "'robots', 'clientarea'" in sidebar_js
+    # Nada de planos/clientes pendurados na página dos bots.
+    assert 'rb-wrap' not in plans_js
+    assert 'window.shelbyClientAreaPage' in plans_js
+    for tab in ('planos', 'clientes', 'coins', 'avisos'):
+        assert f"tab === '{tab}'" in plans_js or f"['{tab}'" in plans_js
