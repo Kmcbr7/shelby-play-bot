@@ -68,7 +68,8 @@ SEED = [
 ]
 
 
-CREDIT_PACK_SEED = [(10, 2990, 1), (25, 5990, 2), (60, 11990, 3)]
+MIN_CREDIT_PURCHASE = 250  # compra mínima de Shelby Coins
+CREDIT_PACK_SEED = [(250, 2990, 1), (500, 5990, 2), (1000, 11990, 3)]
 
 
 def upgrade(c):
@@ -82,6 +83,13 @@ def upgrade(c):
         for coins, price, sort in CREDIT_PACK_SEED:
             c.execute("INSERT INTO robot_credit_packs(coins,price,active,sort,updated) "
                       "VALUES(?,?,1,?,?)", (coins, price, sort, time.time()))
+    # Compra mínima de 250 Shelby Coins: pacotes antigos menores sobem para
+    # a faixa mínima (250, 500, 1000...), mantendo preço e ordem editáveis.
+    small = c.execute("SELECT id FROM robot_credit_packs WHERE coins<? "
+                      "ORDER BY sort,id", (MIN_CREDIT_PURCHASE,)).fetchall()
+    for i, row in enumerate(small):
+        c.execute("UPDATE robot_credit_packs SET coins=?,updated=? WHERE id=?",
+                  (MIN_CREDIT_PURCHASE * (i + 1), time.time(), row[0]))
     c.execute("INSERT OR IGNORE INTO robot_credit_config(id,updated) VALUES(1,?)",
               (time.time(),))
     if not c.execute("SELECT 1 FROM robot_banners LIMIT 1").fetchone():
@@ -119,8 +127,12 @@ def plans(c, only_active=False):
 
 
 def credit_packs(c, only_active=False):
-    q = "SELECT * FROM robot_credit_packs" + (" WHERE active=1" if only_active else "") + " ORDER BY sort,id"
-    return [{**dict(r), "active": bool(r["active"])} for r in c.execute(q)]
+    # only_active = vitrine do cliente/pública: nunca mostra pacote abaixo
+    # da compra mínima de 250 Shelby Coins.
+    q = ("SELECT * FROM robot_credit_packs WHERE active=1 AND coins>=? ORDER BY sort,id"
+         if only_active else "SELECT * FROM robot_credit_packs ORDER BY sort,id")
+    rows = c.execute(q, (MIN_CREDIT_PURCHASE,)) if only_active else c.execute(q)
+    return [{**dict(r), "active": bool(r["active"])} for r in rows]
 
 
 def credit_costs(c):
@@ -309,7 +321,7 @@ class PlanEdit(BaseModel):
 
 
 class CreditPackEdit(BaseModel):
-    coins: int = Field(ge=1, le=100000)
+    coins: int = Field(ge=MIN_CREDIT_PURCHASE, le=100000)
     price: int = Field(ge=0, le=10000000)
     active: bool = True
 
@@ -898,6 +910,8 @@ def register(app, require_admin):
                              (pack_id,)).fetchone()
             if not pack:
                 raise HTTPException(404, "Pacote não encontrado")
+            if int(pack["coins"] or 0) < MIN_CREDIT_PURCHASE:
+                raise HTTPException(400, "A compra mínima é de 250 Shelby Coins.")
             pending = c.execute(
                 "SELECT id FROM robot_requests WHERE customer_id=? AND pack_id=? "
                 "AND kind='credits' AND status='pending' AND created>?",

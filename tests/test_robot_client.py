@@ -199,12 +199,16 @@ def test_credits_packs_costs_extras_and_manual_release():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robot-plans').json()
-        assert [p['coins'] for p in data['credit_packs']] == [10, 25, 60]
+        assert [p['coins'] for p in data['credit_packs']] == [250, 500, 1000]
         assert data['credit_costs']['groups_cost'] == 5
         pack = data['credit_packs'][0]
         edited = client.put(f"/api/robot-credit-packs/{pack['id']}", headers=h,
-                            json={'coins': 12, 'price': 3490, 'active': True}).json()
-        assert edited['credit_packs'][0]['coins'] == 12
+                            json={'coins': 300, 'price': 3490, 'active': True}).json()
+        assert edited['credit_packs'][0]['coins'] == 300
+        # Compra mínima de 250 Shelby Coins: Master não salva pacote menor.
+        assert client.put(f"/api/robot-credit-packs/{pack['id']}", headers=h,
+                          json={'coins': 249, 'price': 3490,
+                                'active': True}).status_code == 422
         costs = client.put('/api/robot-credit-costs', headers=h, json={
             'groups_cost': 5, 'groups_amount': 2, 'robot_cost': 10,
             'forwarding_cost': 10}).json()
@@ -223,7 +227,7 @@ def test_credits_packs_costs_extras_and_manual_release():
         # Pedido de compra -> Master libera manualmente -> saldo entra.
         req = client.post('/api/cliente/robos/creditos', headers=hc,
                           json={'pack_id': pack['id']}).json()
-        assert req['coins'] == 12
+        assert req['coins'] == 300
         client.cookies.delete('shelby_cliente')
         client.post('/auth/login', headers={'Origin': 'http://testserver'},
                     json={'email': 'owner@example.com', 'password': 'password-long-enough'})
@@ -231,14 +235,14 @@ def test_credits_packs_costs_extras_and_manual_release():
              'X-CSRF-Token': client.get('/api/session').json()['csrf']}
         decided = client.post(f"/api/robot-requests/{req['request']}/decide", headers=h,
                               json={'approve': True}).json()
-        assert decided['credits'] == 12
+        assert decided['credits'] == 300
         hc = as_client(client, cid)
         extra = client.post('/api/cliente/robos/extras', headers=hc,
                             json={'kind': 'groups'}).json()
-        assert extra['credits'] == 7
+        assert extra['credits'] == 295
         assert extra['subscription']['max_groups_eff'] == 5
         mine = client.get('/api/cliente/robos').json()
-        assert mine['credits'] == 7 and 'groups' in mine['subscription']['extras']
+        assert mine['credits'] == 295 and 'groups' in mine['subscription']['extras']
 
 
 def test_banners_notices_and_profile_theme():
