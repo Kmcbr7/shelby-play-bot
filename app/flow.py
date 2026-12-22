@@ -685,6 +685,8 @@ def handle(c,event):
         'web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos',
         'pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}
         _interest=_interests.get(action)
+        if not _interest and action.startswith('app:'):
+            _interest='interesse:produto:apps-tv'
         if not _interest and action.startswith('svc_'):
             _cat=action.split(':',1)[0].replace('svc_','')
             _interest={'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento','web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos','pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}.get(_cat)
