@@ -1,27 +1,10 @@
 """Regressões da segmentação: histórico de compras, Pix por pedido e filtros."""
+import json
 import time
 
 from app.db import db
 from app.segmentation import tags_for, parse_filters
 from test_flow_v226 import step, configure
-
-
-def order(cid, status):
-    with db() as c:
-        return c.execute(
-            'INSERT INTO orders(customer_id,channel,peer,purpose,amount,status,created) '
-            'VALUES(?,?,?,?,?,?,?)',
-            (cid, 'whatsapp', '5511999999999', 'plan', 5000, status, time.time())
-        ).lastrowid
-
-
-def charge(oid, status, expires):
-    with db() as c:
-        c.execute(
-            'INSERT INTO pix_charges(order_id,provider,amount,status,created,expires) '
-            'VALUES(?,?,?,?,?,?)',
-            (oid, 'test', 5000, status, time.time(), expires)
-        )
 
 
 def get_customer(c, cid):
@@ -141,7 +124,7 @@ def test_telas_de_navegacao_do_fluxo_tv_sao_marcadas_para_substituicao():
         configure(c)
         for action in ('home', 'tv_services', 'trial_start', 'trialdevice:tv', 'brand:Samsung', 'have_app'):
             step(c, action)
-            payload = __import__('json').loads(
+            payload = json.loads(
                 c.execute('SELECT payload FROM outbox ORDER BY id DESC LIMIT 1').fetchone()[0]
             )
             assert payload.get('kind') == 'navigation', (action, payload)
