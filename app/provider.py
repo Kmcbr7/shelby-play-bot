@@ -87,7 +87,7 @@ def reply(c,channel,peer,message,options,trial_id,master=False):
             state.pop(marker,None)
             state['options']=options
             c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
-    queue(c,channel,peer,message,options)
+    queue(c,channel,peer,message,options,kind="important")
 
 def generate(trial_id, channel, peer, master=False):
     table="master_trials" if master else "trials"

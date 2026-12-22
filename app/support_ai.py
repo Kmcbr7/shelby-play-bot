@@ -383,7 +383,7 @@ def assist(channel,peer,job,question,waiting=False):
                 text=answer+f'\n\n👤 Um atendente já foi notificado (#{ticket["id"]}) e continuará a conversa por aqui.'
             c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"ai",?,?)',(ticket['id'],text,time.time()))
             c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
-            queue(c,channel,peer,text)
+            queue(c,channel,peer,text,kind='support')
             return
         if conv['paused'] or state.get('await')!='ai_pending':
             return
@@ -399,7 +399,7 @@ def assist(channel,peer,job,question,waiting=False):
             text=answer+'\n\n'+footer
             state['options']=options
             c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
-            queue(c,channel,peer,text,options)
+            queue(c,channel,peer,text,options,kind='support')
 
 _SUGGEST=[
     (re.compile(r'(reenviar|mandar de novo|perdi).{0,30}(acesso|login|usu[aá]rio)|meus acessos|dados de acesso',re.I),'ca_access','🔑 Reenviar meus acessos'),
@@ -441,7 +441,7 @@ def escalate(c,channel,peer,customer,state,question,reason):
     text=handoff_reply(c,tid,state,intro=f'✅ Solicitação #{tid} encaminhada a um especialista da nossa equipe, com o resumo da nossa conversa.')
     state['options']=[]
     c.execute('UPDATE conversations SET state=? WHERE channel=? AND peer=?',(json.dumps(state,ensure_ascii=False),channel,peer))
-    queue(c,channel,peer,text,[])
+    queue(c,channel,peer,text,[],kind='support')
     return tid
 
 def recado_confirmation(c,tid):

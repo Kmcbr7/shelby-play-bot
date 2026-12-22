@@ -284,10 +284,10 @@ def handle(c,event):
         if page:opts=opts+[['menu_page:'+str(page-1),'⬅️ Opções anteriores']]
         if page+1<total:opts=opts+[['menu_page:'+str(page+1),'➡️ Mais opções']]
         state['options']=opts
-        queue(c,channel,peer,data['message']+f'\n\n📋 Página {page+1}/{total}',opts)
+        queue(c,channel,peer,data['message']+f'\n\n📋 Página {page+1}/{total}',opts,kind='navigation')
         sent=True
 
-    def send(message,options=None,contact=False,key=None,extra=None):
+    def send(message,options=None,contact=False,key=None,extra=None,kind=None):
         nonlocal sent
         sent=True
         if key:
@@ -299,7 +299,7 @@ def handle(c,event):
             menu_page(0)
             return
         state['options']=options or []
-        queue(c,channel,peer,message,options,contact)
+        queue(c,channel,peer,message,options,contact,kind=kind or ('navigation' if options else 'message'))
 
     def identified(pending,require_phone=False):
         if master or (customer and (not require_phone or customer['phone'])):
@@ -475,7 +475,7 @@ def handle(c,event):
                 send('🔑 Não encontrei dados de acesso salvos no seu cadastro. Nossa equipe pode reenviar para você.',[['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
             else:
                 audit(c,'bot','client_access_resent',customer['id'])
-                send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK])
+                send('🔑 Seus dados de acesso\n📅 Validade: '+(customer['expires'] or 'A confirmar')+'\n\n'+data[:3000]+'\n\n🔒 Não compartilhe esses dados.',[['access_help','📲 Como acessar'],['support','🛠️ Suporte'],['client_area','↩️ Área do Cliente'],BACK],kind='important')
         elif step=='ca_payments':
             statuses={'awaiting_payment':'⏳ Aguardando Pix','review':'🔎 Em conferência','paid':'✅ Pago','fulfilled':'✅ Entregue','cancelled':'❌ Cancelado'}
             rows=c.execute('SELECT id,amount,status,created FROM orders WHERE customer_id=? ORDER BY id DESC LIMIT 5',(customer['id'],)).fetchall()
@@ -515,7 +515,7 @@ def handle(c,event):
             # v2.5.4: fora do horário a equipe está offline; o cliente deixa (ou já deixou) o recado.
             send(sai.handoff_reply(c,tid,state,recado=recado))
         else:
-            send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(c),key='humans',extra={'pedido':tid})
+            send(f'✅ Solicitação #{tid} registrada. Nossa equipe continuará o atendimento nesta conversa.\n'+support_hours(c),key='humans',extra={'pedido':tid},kind='support')
 
     def first_name():
         name=re.sub(r'\s+',' ',str((customer['name'] if customer else '') or event.get('name') or '')).strip()
@@ -662,7 +662,7 @@ def handle(c,event):
             if order['status']!='review':
                 notify(c,f'Comprovante recebido · pedido #{order["id"]}',f'{customer["name"]}\nTelefone: {customer["contact_phone"] or customer["phone"]}\nE-mail: {customer["email"]}\nValor: {money(order["amount"])}\nConfira o comprovante em Pedidos. Aguarda conferência; não é confirmação bancária.')
             state.pop('await',None)
-            send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK],key='proof_received')
+            send('✅ Comprovante recebido. Seu pedido aguarda conferência do Pix. Avisaremos após confirmar o recebimento.',[BACK],key='proof_received',kind='important')
     elif not action and awaiting=='support_problem':
         if text:
             start_ai(text,state.get('ai_category') or 'Problema com acesso',text)
@@ -840,12 +840,12 @@ def handle(c,event):
                     notify(c,f'Falha ao gerar Pix automático · pedido #{state["order"]}',f'{str(exc)[:200]}\nO cliente recebeu a chave Pix manual, se configurada.')
             if charge:
                 link=public_link(charge)
-                send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n⚡ Confirmação automática: assim que o banco aprovar, você recebe a confirmação aqui.\n⏳ Código válido por {expiration_minutes(c)} minutos.'+(f'\n📷 QR Code: {link}' if link else '')+'\n\nCopie o código Pix da próxima mensagem e cole em Pix Copia e Cola no app do banco.',[])
+                send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n⚡ Confirmação automática: assim que o banco aprovar, você recebe a confirmação aqui.\n⏳ Código válido por {expiration_minutes(c)} minutos.'+(f'\n📷 QR Code: {link}' if link else '')+'\n\nCopie o código Pix da próxima mensagem e cole em Pix Copia e Cola no app do banco.',[],kind='important')
                 send(charge['copy_paste'],[['checkpay','✅ Já paguei'],PLANS_BACK,BACK])
             elif not setting(c,'pix_key') or not setting(c,'pix_name'):
                 send('Não conseguimos gerar o Pix agora. Nossa equipe foi avisada e pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
             else:
-              send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK],key='payment_manual',extra={'pedido':state['order'],'detalhes':details,'valor':money(amount),'chave_pix':setting(c,'pix_key'),'favorecido':setting(c,'pix_name'),'instituicao':setting(c,'pix_bank') or 'Confira no aplicativo do banco'})
+              send(f'💳 Pagamento via Pix · Pedido #{state["order"]}\n\n{details}\n💰 Total: {money(amount)}\n\n🔑 Chave Pix: {setting(c,"pix_key")}\n👤 Favorecido: {setting(c,"pix_name")}\n🏦 Instituição: {setting(c,"pix_bank") or "Confira no aplicativo do banco"}\n\nConfira o favorecido antes de pagar. Após pagar, toque em Enviar comprovante. A ativação depende da conferência do recebimento pela equipe.',[['proof','📎 Enviar comprovante'],PLANS_BACK,BACK],key='payment_manual',extra={'pedido':state['order'],'detalhes':details,'valor':money(amount),'chave_pix':setting(c,'pix_key'),'favorecido':setting(c,'pix_name'),'instituicao':setting(c,'pix_bank') or 'Confira no aplicativo do banco'},kind='important')
     elif action=='checkpay' and customer and state.get('order'):
         charge=c.execute('SELECT p.* FROM pix_charges p JOIN orders o ON o.id=p.order_id WHERE p.order_id=? AND o.customer_id=? ORDER BY p.id DESC LIMIT 1',(state['order'],customer['id'])).fetchone()
         order_row=c.execute('SELECT status FROM orders WHERE id=?',(state['order'],)).fetchone()

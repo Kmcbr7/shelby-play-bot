@@ -59,7 +59,7 @@ def close_ticket(c,ticket,actor,notify_client=True):
     sent=False
     if notify_client and not already and ticket['channel'] in ('whatsapp','telegram'):
         text=resolved_message(c,ticket)
-        queue(c,ticket['channel'],ticket['peer'],text)
+        queue(c,ticket['channel'],ticket['peer'],text,kind='support')
         c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"outgoing",?,?)',(ticket['id'],text,time.time()))
         sent=True
     audit(c,actor,'ticket_close',ticket['id'])
@@ -216,7 +216,7 @@ def cmd_msg(c,rest,actor):
     channel,peer=channel_peer(c,cu)
     if not channel:return f"⚠️ {cu['name']} não tem WhatsApp ou Telegram vinculado."
     text=text[:2000]
-    queue(c,channel,peer,text)
+    queue(c,channel,peer,text,kind="support")
     ticket=c.execute('SELECT id FROM tickets WHERE channel=? AND peer=? AND status="open" ORDER BY id DESC LIMIT 1',(channel,peer)).fetchone()
     if ticket:c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"outgoing",?,?)',(ticket['id'],text,time.time()))
     audit(c,actor,'master_message',f"{cu['id']}:{channel}")

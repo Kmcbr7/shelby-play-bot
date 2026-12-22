@@ -22,16 +22,46 @@ logging.getLogger('httpx').setLevel(logging.WARNING)
 # do bot em vez de empilhar listas na conversa. Mensagens importantes
 # (pedido, Pix, acesso, entrega, suporte) nunca são editadas nem apagadas:
 # vão como mensagem nova e ficam registradas na conversa.
-IMPORTANT_MARKERS=('pagamento via pix','chave pix','copie o código pix','código pix','comprovante recebido','pagamento já está confirmado','pagamento confirmado','seu teste está pronto','dados de acesso','seu acesso shelby','solicitação #','pedido #','acesso liberado','entrega','chamado #','recado registrado')
+IMPORTANT_MARKERS=('pagamento via pix','chave pix','copie o código pix','código pix','comprovante recebido','pagamento já está confirmado','pagamento confirmado','seu teste está pronto','dados de acesso','seu acesso shelby','solicitação #','acesso liberado','entrega liberada','produto entregue','também ficou salvo na sua área do cliente','chamado #','recado registrado')
 
 def is_important(text):
     low=(text or '').casefold()
     return any(marker in low for marker in IMPORTANT_MARKERS)
 
 def is_navigation(payload):
-    # Tela de navegação: tem botões do fluxo e não é mensagem importante.
-    # Pedido de contato usa teclado do aparelho, não dá para editar.
+    # O backend marca o tipo da mensagem. Só navegação edita a tela anterior;
+    # Pix, entrega e suporte ficam registrados na conversa. O texto só é
+    # usado como reserva para mensagens antigas, sem classificar uma tela
+    # comum como importante apenas por conter a palavra "entrega".
+    kind=payload.get('kind')
+    if kind:
+        return kind=='navigation' and bool(payload.get('options')) and not payload.get('request_contact')
+    actions={str(option[0]) for option in payload.get('options') or [] if option}
+    if 'ai_ok' in actions:
+        return False
     return bool(payload.get('options')) and not payload.get('request_contact') and not is_important(payload.get('text',''))
+
+def nav_entry(value):
+    # Estado antigo guardava só o id; o novo guarda também se a tela é texto
+    # ou imagem/animação com legenda, para editar do jeito certo.
+    if isinstance(value,dict) and value.get('id'):
+        return {'id':value['id'],'type':value.get('type') or 'text'}
+    if value:
+        return {'id':value,'type':'text'}
+    return None
+
+def callback_navigation(message):
+    # Recupera a tela tocada mesmo após deploy/reinício ou perda do estado
+    # local. Pix, entrega e resposta de suporte nunca viram tela editável.
+    if not message or not message.get('message_id'):
+        return None
+    text=message.get('text') or message.get('caption') or ''
+    buttons=[button for row in (message.get('reply_markup') or {}).get('inline_keyboard') or [] for button in row]
+    actions={str(button.get('callback_data') or '') for button in buttons}
+    if not buttons or 'ai_ok' in actions or is_important(text):
+        return None
+    kind='photo' if message.get('photo') else 'animation' if message.get('animation') else 'text'
+    return {'id':message['message_id'],'type':kind}
 
 def inline_markup(options):
     return {'inline_keyboard':[[({'text':label,'url':action} if action.startswith('https://') else {'text':label,'callback_data':action})] for action,label in options]}
@@ -58,7 +88,7 @@ def main():
         r.raise_for_status()
         j=r.json()
         if not j.get('ok'):
-            raise RuntimeError('Telegram recusou a operação')
+            raise RuntimeError(str(j.get('description') or 'Telegram recusou a operação'))
         return j['result']
 
     def backend(path,body=None):
@@ -389,6 +419,9 @@ def main():
                     if 10<=len(phone)<=15:
                         event['verified_phone']=phone
                 if cb:
+                    clicked=callback_navigation(message)
+                    if clicked:
+                        nav_messages[event['peer']]=clicked;save_nav()
                     telegram('answerCallbackQuery',{'callback_query_id':cb['id']})
                 try:
                     event['attachment']=attachment(message) if not cb and backend('/internal/media-allowed/telegram?peer='+event['peer']).get('allowed') else ''
@@ -436,24 +469,33 @@ def main():
                         backend(f'/internal/outbox/{row["id"]}/ack',{'success':delivered,'skipped':not delivered})
                         continue
                     peer=str(row['peer'])
-                    previous=nav_messages.get(peer)
+                    previous=nav_entry(nav_messages.get(peer))
+                    previous_id=previous['id'] if previous else None
                     if is_navigation(p) and previous:
                         # Navegação limpa: edita a tela anterior no mesmo lugar.
+                        # Imagem/animação com legenda usa editMessageCaption;
+                        # texto usa editMessageText. Nada de empilhar telas.
                         try:
-                            telegram('editMessageText',{'chat_id':peer,'message_id':previous,'text':p['text'][:4000],'reply_markup':inline_markup(p['options'])})
+                            if previous['type'] in ('photo','animation') and len(p['text'])<=1024:
+                                telegram('editMessageCaption',{'chat_id':peer,'message_id':previous_id,'caption':p['text'],'reply_markup':inline_markup(p['options'])})
+                            elif previous['type']=='text':
+                                telegram('editMessageText',{'chat_id':peer,'message_id':previous_id,'text':p['text'][:4000],'reply_markup':inline_markup(p['options'])})
+                            else:
+                                raise RuntimeError('Legenda longa demais para editar a mídia')
                             delivered_nav=True
-                        except Exception:
-                            delivered_nav=False
+                        except Exception as error:
+                            delivered_nav='message is not modified' in str(error).casefold()
                         if delivered_nav:
+                            nav_messages[peer]=previous;save_nav()
                             for start in range(4000,len(p['text']),4000):
                                 telegram('sendMessage',{'chat_id':peer,'text':p['text'][start:start+4000]})
                             backend(f'/internal/outbox/{row["id"]}/ack',{'success':True})
                             continue
                         # Editar falhou (mensagem antiga/apagada): envia nova e
                         # apaga a tela anterior para não empilhar listas.
-                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous_id})
                         except Exception:pass
-                        nav_messages.pop(peer,None);save_nav()
+                        nav_messages.pop(peer,None);save_nav();previous=None;previous_id=None
                     body={'chat_id':peer,'text':p['text'][:4000]}
                     if p.get('request_contact'):
                         body['reply_markup']={'keyboard':[[{'text':'📱 Compartilhar meu contato','request_contact':True}]],'resize_keyboard':True,'one_time_keyboard':True}
@@ -467,16 +509,16 @@ def main():
                         telegram('sendMessage',{'chat_id':peer,'text':p['text'][start:start+4000]})
                     if is_navigation(p):
                         # Nova tela do fluxo substitui a anterior na conversa.
-                        if previous and previous!=(sent_message or {}).get('message_id'):
-                            try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                        if previous_id and previous_id!=(sent_message or {}).get('message_id'):
+                            try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous_id})
                             except Exception:pass
                         if isinstance(sent_message,dict) and sent_message.get('message_id'):
-                            nav_messages[peer]=sent_message['message_id'];save_nav()
+                            nav_messages[peer]={'id':sent_message['message_id'],'type':'text'};save_nav()
                     elif previous:
                         # Mensagem importante/suporte/contato fica registrada;
                         # só a tela de navegação antiga sai para não confundir
                         # nem ser editada depois, acima da mensagem importante.
-                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous})
+                        try:telegram('deleteMessage',{'chat_id':peer,'message_id':previous_id})
                         except Exception:pass
                         nav_messages.pop(peer,None);save_nav()
                     backend(f'/internal/outbox/{row["id"]}/ack',{'success':True})

@@ -362,7 +362,7 @@ def confirm(c, charge, paid_amount):
     if paid_amount + 1 < order['amount']:
         c.execute('UPDATE orders SET status="review" WHERE id=?', (order['id'],))
         notify(c, f'Pix com valor menor · pedido #{order["id"]}', f'Cliente: {order["name"]}\nRecebido: {value} via {provider}\nEsperado: R$ {order["amount"] / 100:.2f}\nConfira antes de entregar.')
-        queue(c, order['channel'], order['peer'], '⚠️ Recebemos um Pix com valor diferente do pedido. Nossa equipe vai conferir e falar com você.', [['support', '🛠️ Suporte']])
+        queue(c, order['channel'], order['peer'], '⚠️ Recebemos um Pix com valor diferente do pedido. Nossa equipe vai conferir e falar com você.', [['support', '🛠️ Suporte']], kind='important')
         return True
     cur=c.execute('UPDATE orders SET status="paid" WHERE id=? AND status IN ("awaiting_payment","review")', (order['id'],))
     if not cur.rowcount:
@@ -380,10 +380,10 @@ def confirm(c, charge, paid_amount):
         notify(c, f'💰 Pix confirmado e entregue · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nEntrega automática liberada na Área do Cliente.')
     elif delivery['state'] == 'pending_config':
         notify(c, f'💰 Pix confirmado · pedido #{order["id"]} pendente de configuração', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nFalta cadastrar o conteúdo de entrega do produto no painel; o cliente ainda não recebeu a entrega.')
-        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nEstamos finalizando a liberação do seu produto e avisamos aqui assim que estiver na sua Área do Cliente.', [['support', '🛠️ Suporte']])
+        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nEstamos finalizando a liberação do seu produto e avisamos aqui assim que estiver na sua Área do Cliente.', [['support', '🛠️ Suporte']], kind='important')
     else:
         notify(c, f'💰 Pix confirmado · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nConfirmado automaticamente pelo banco. Entregue o acesso em Pedidos.')
-        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']])
+        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']], kind='important')
     return True
 
 

@@ -84,7 +84,7 @@ def _deliver(c, order, title, content, chat_text):
             return False
     c.execute("UPDATE orders SET status='fulfilled' WHERE id=? AND status='paid'", (order['id'],))
     queue(c, order['channel'], order['peer'], chat_text,
-          [['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']])
+          [['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']], kind='important')
     audit(c, 'system', 'order_auto_delivered', order['id'])
     return True
 

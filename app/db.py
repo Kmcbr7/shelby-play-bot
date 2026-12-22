@@ -151,10 +151,11 @@ def setting(c, key, default=''):
 def audit(c, actor, action, target=''):
     c.execute('INSERT INTO audit(actor,action,target,created) VALUES(?,?,?,?)',(actor,action,str(target),time.time()))
 
-def queue(c, channel, peer, text, options=None, contact=False, media=None):
+def queue(c, channel, peer, text, options=None, contact=False, media=None, kind=None):
     connection_id=0
     if peer.startswith('conn:'):
         _,value,peer=peer.split(':',2);connection_id=int(value)
     payload = {'text':text, 'options': options or [], 'request_contact':contact}
+    if kind:payload['kind']=kind
     if media is not None:payload.update(media=media,media_id=secrets.token_hex(16))
     c.execute('INSERT INTO outbox(channel,peer,payload,created,connection_id) VALUES(?,?,?,?,?)',(channel,peer,json.dumps(payload,ensure_ascii=False),time.time(),connection_id))

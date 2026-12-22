@@ -32,10 +32,10 @@ def apply_action(c, order_id, action, actor, access='', expires=''):
             notify(c, f'Pagamento confirmado e entregue · pedido #{order_id}', f'Valor: {order["amount"]/100:.2f}. Entrega automática liberada na Área do Cliente.')
         elif delivery['state'] == 'pending_config':
             notify(c, f'Pagamento confirmado · pedido #{order_id} pendente de configuração', 'A entrega automática está ligada, mas falta cadastrar o conteúdo de entrega do produto no painel. O cliente ainda não recebeu a entrega.')
-            queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! Estamos finalizando a liberação do seu produto e avisamos aqui assim que estiver na sua Área do Cliente.')
+            queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! Estamos finalizando a liberação do seu produto e avisamos aqui assim que estiver na sua Área do Cliente.', kind='important')
         else:
             notify(c, f'Pagamento confirmado · pedido #{order_id}', f'Valor: {order["amount"]/100:.2f}. Confirmado manualmente pelo administrador. Falta ativar e entregar em Pedidos.')
-            queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! A equipe está preparando seu acesso ou renovação.')
+            queue(c, order['channel'], order['peer'], '✅ Pagamento conferido! A equipe está preparando seu acesso ou renovação.', kind='important')
     elif action == 'fulfilled' and order['status'] == 'paid':
         if not access.strip() or not expires.strip():
             raise OrderError(400, 'Informe acesso/instruções e vencimento após ativar no fornecedor.')
@@ -44,7 +44,7 @@ def apply_action(c, order_id, action, actor, access='', expires=''):
             c.execute('UPDATE customers SET ever_client=1,plan=?,devices=?,expires=?,access=? WHERE id=?', (order['tier'] or order['service'], order['devices'], expires, encrypt(access), order['customer_id']))
         from .delivery import record_manual_delivery
         record_manual_delivery(c, order, ('Ativação ' if order['app_id'] else 'Acesso ') + (order['tier'] or order['service'] or 'Shelby Systems'), 'Validade: ' + expires + '\n\n' + access)
-        queue(c, order['channel'], order['peer'], '✅ ' + ('Ativação do aplicativo confirmada!' if order['app_id'] else 'Seu acesso está confirmado!') + '\n📅 Validade: ' + expires + '\n\n' + access + '\n\n🔐 Também ficou salvo na sua Área do Cliente.', [['access_help', '📲 Como acessar'], ['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']])
+        queue(c, order['channel'], order['peer'], '✅ ' + ('Ativação do aplicativo confirmada!' if order['app_id'] else 'Seu acesso está confirmado!') + '\n📅 Validade: ' + expires + '\n\n' + access + '\n\n🔐 Também ficou salvo na sua Área do Cliente.', [['access_help', '📲 Como acessar'], ['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']], kind='important')
     elif action == 'cancelled' and order['status'] in ['awaiting_payment', 'review']:
         c.execute('UPDATE orders SET status="cancelled" WHERE id=?', (order_id,))
         queue(c, order['channel'], order['peer'], 'O pedido foi cancelado pela equipe. Se precisar, fale com o suporte.', [['support', '🛠️ Suporte']])

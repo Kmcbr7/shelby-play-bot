@@ -189,6 +189,11 @@ def tick():
     except Exception as exc:
         result['reminders_error'] = str(exc)[:120]
     try:
+        from .sheets_sync import process_due as process_sheets_sync
+        result['sheets_sync'] = process_sheets_sync()
+    except Exception as exc:
+        result['sheets_sync_error'] = str(exc)[:120]
+    try:
         if daily_backup_due():
             result['backup'] = run_backup()[1]
     except Exception as exc:

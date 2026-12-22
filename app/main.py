@@ -224,6 +224,8 @@ from .robot_client import register as register_robot_client
 register_robot_client(app,require_admin)
 from .email_smtp import register as register_email
 register_email(app,require_admin)
+from .sheets_sync import register as register_sheets_sync
+register_sheets_sync(app,require_admin)
 
 TABLES={'customers','orders','plans','tickets','apps','audit','trials','conversations'}
 @app.get('/api/{table}')
@@ -369,7 +371,7 @@ def ticket_action(ticket_id:int,body:TicketAction,s=Depends(require_admin)):
             return {'ok':True}
         if body.action=='reply' and body.text.strip():
             c.execute('INSERT INTO support_messages(ticket_id,direction,text,created) VALUES(?,"outgoing",?,?)',(ticket_id,body.text,time.time()))
-            if ticket['channel']!='cliente':queue(c,ticket['channel'],ticket['peer'],body.text)
+            if ticket['channel']!='cliente':queue(c,ticket['channel'],ticket['peer'],body.text,kind='support')
         audit(c,str(s['admin_id']),'ticket_'+body.action,ticket_id)
     return {'ok':True}
 
