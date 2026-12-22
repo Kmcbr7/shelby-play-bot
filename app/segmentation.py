@@ -21,10 +21,12 @@ CREATE INDEX IF NOT EXISTS customer_interests_interest ON customer_interests(int
 # Rótulos amigáveis exibidos no painel (chave interna -> texto em português).
 TAG_LABELS = {
     'novo': 'Novo', 'fez-teste': 'Fez teste', 'abandonou-pix': 'Abandonou Pix',
-    'aguardando-pix': 'Aguardando Pix', 'comprou': 'Comprou', 'ativo': 'Ativo',
+    'aguardando-pix': 'Aguardando Pix', 'aguardando-conferencia': 'Aguardando conferência',
+    'comprou': 'Comprou', 'ativo': 'Ativo',
     'vencendo': 'Vencendo em 7 dias', 'vencido': 'Vencido',
     'validade-desconhecida': 'Validade desconhecida', 'suporte-aberto': 'Suporte aberto',
     'interesse:tv': 'Interesse: TV e planos',
+    'interesse:produto:apps-tv': 'Interesse: Aplicativos de TV',
     'interesse:produto:apps-modificados': 'Interesse: Apps modificados',
     'interesse:produto:fluxos-prontos': 'Interesse: Fluxos prontos',
     'interesse:produto:cursos-ebooks': 'Interesse: Cursos e eBooks',
@@ -86,7 +88,7 @@ def _expiry_ts(value):
 
 def tags_for(c, customer, now=None):
     """Etiquetas atuais de um cliente (dict ou Row com id/ever_client/expires)."""
-    now = now or time.time()
+    now = time.time() if now is None else now
     cid = customer['id']
     tags = []
     orders = c.execute(
@@ -107,13 +109,26 @@ def tags_for(c, customer, now=None):
         tags.append('comprou')
     if trial and trial['status'] in ('generated', 'expired'):
         tags.append('fez-teste')
-    pending = next((o for o in orders if o['status'] in ('awaiting_payment', 'review')), None)
-    if pending and not bought:
-        expired_charge = c.execute(
-            'SELECT 1 FROM pix_charges pc JOIN orders o ON o.id=pc.order_id '
-            'WHERE o.customer_id=? AND pc.expires<? AND pc.status IN ("pending","expired","replaced") LIMIT 1',
-            (cid, now)).fetchone()
-        tags.append('abandonou-pix' if expired_charge else 'aguardando-pix')
+    # A situação de pagamento pertence a cada pedido, não ao histórico inteiro
+    # do cliente. Um Pix antigo expirado não pode classificar como abandonado
+    # um pedido novo que ainda tem uma cobrança válida.
+    pending = c.execute(
+        'SELECT id,status FROM orders WHERE customer_id=? '
+        'AND status IN ("awaiting_payment","review") ORDER BY id DESC LIMIT 1',
+        (cid,)).fetchone()
+    if pending:
+        if pending['status'] == 'review':
+            # O comprovante já foi enviado; agora depende de conferência humana.
+            tags.append('aguardando-conferencia')
+        else:
+            charge = c.execute(
+                'SELECT status,expires FROM pix_charges WHERE order_id=? ORDER BY id DESC LIMIT 1',
+                (pending['id'],)).fetchone()
+            abandoned = bool(charge and (
+                charge['status'] in ('expired', 'replaced') or
+                (charge['status'] == 'pending' and charge['expires'] and charge['expires'] <= now)
+            ))
+            tags.append('abandonou-pix' if abandoned else 'aguardando-pix')
     if not customer['ever_client'] and not bought and not trial and not orders:
         tags.append('novo')
     if c.execute('SELECT 1 FROM tickets WHERE customer_id=? AND status="open" LIMIT 1', (cid,)).fetchone():
@@ -142,7 +157,20 @@ def parse_filters(raw):
     if not isinstance(raw, dict):
         return []
     tags = raw.get('tags') or []
-    return [str(t)[:80] for t in tags if str(t).strip()][:12]
+    if isinstance(tags, str):
+        tags = [tags]
+    if not isinstance(tags, (list, tuple, set)):
+        return []
+    result = []
+    seen = set()
+    for value in tags:
+        tag = str(value).strip()[:80]
+        if tag and tag not in seen:
+            result.append(tag)
+            seen.add(tag)
+        if len(result) >= 12:
+            break
+    return result
 
 
 def matches(c, customer, wanted_tags, now=None):
