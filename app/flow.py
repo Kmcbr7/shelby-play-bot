@@ -677,13 +677,16 @@ def handle(c,event):
         action='home'
 
     if customer and not master:
-        _interests={'tv_services':'interesse:tv','plans':'interesse:tv','apps':'interesse:tv','trial_start':'interesse:tv',
+        _interests={'tv_services':'interesse:tv','plans':'interesse:tv','trial_start':'interesse:tv','trial':'interesse:tv',
+        'apps':'interesse:produto:apps-tv','app':'interesse:produto:apps-tv',
         'modified_apps':'interesse:produto:apps-modificados','ready_flows':'interesse:produto:fluxos-prontos',
         'courses_ebooks':'interesse:produto:cursos-ebooks','ai_prompts':'interesse:produto:prompts-ia','scripts':'interesse:produto:scripts',
         'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento',
         'web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos',
         'pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}
         _interest=_interests.get(action)
+        if not _interest and action.startswith('app:'):
+            _interest='interesse:produto:apps-tv'
         if not _interest and action.startswith('svc_'):
             _cat=action.split(':',1)[0].replace('svc_','')
             _interest={'programming':'interesse:servico:programacao','development':'interesse:servico:desenvolvimento','web_design':'interesse:servico:web-design','automation':'interesse:servico:automacoes','group_robots':'interesse:servico:robos-grupos','pc_maintenance':'interesse:servico:manutencao-pc','other_service':'interesse:servico:outro'}.get(_cat)

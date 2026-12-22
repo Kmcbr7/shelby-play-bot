@@ -22,7 +22,7 @@ const segLabel=key=>segTagLabels[key]||key;
 function segTone(key){
  if(['ativo','comprou'].includes(key)||key.startsWith('aceita-ofertas:'))return 'positive';
  if(['vencido','abandonou-pix'].includes(key)||key.startsWith('nao-quer-ofertas:'))return 'negative';
- if(['vencendo','aguardando-pix','suporte-aberto','validade-desconhecida'].includes(key))return 'attention';
+ if(['vencendo','aguardando-pix','aguardando-conferencia','suporte-aberto','validade-desconhecida'].includes(key))return 'attention';
  if(key.startsWith('interesse:'))return 'interest';
  return '';
 }
