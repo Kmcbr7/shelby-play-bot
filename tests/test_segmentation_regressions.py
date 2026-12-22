@@ -2,14 +2,8 @@
 import time
 
 from app.db import db
-from app.segmentation import tags_for, parse_filters, matches
-
-
-def customer(ever_client=0, expires=''):
-    return db().execute(
-        'INSERT INTO customers(phone,name,ever_client,expires) VALUES(?,?,?,?)',
-        (f'5511999{time.time_ns() % 10000000:07d}', 'Cliente teste', ever_client, expires)
-    ).lastrowid
+from app.segmentation import tags_for, parse_filters
+from test_flow_v226 import step, configure
 
 
 def order(cid, status):
@@ -124,3 +118,31 @@ def test_parse_filters_normaliza_string_e_remove_duplicados():
 def test_interesse_app_tv_e_tv_live_sao_etiquetas_distintas():
     assert parse_filters({'tags': ['interesse:produto:apps-tv']}) == ['interesse:produto:apps-tv']
     assert parse_filters({'tags': ['interesse:tv']}) == ['interesse:tv']
+
+
+def test_fluxo_registra_app_tv_separado_de_tv_live():
+    with db() as c:
+        configure(c)
+        step(c, 'home')
+        step(c, 'apps')
+        cid = c.execute('SELECT id FROM customers').fetchone()[0]
+        tags = set(tags_for(c, c.execute('SELECT * FROM customers WHERE id=?', (cid,)).fetchone()))
+        assert 'interesse:produto:apps-tv' in tags
+        assert 'interesse:tv' not in tags
+
+        step(c, 'trial_start')
+        tags = set(tags_for(c, c.execute('SELECT * FROM customers WHERE id=?', (cid,)).fetchone()))
+        assert 'interesse:tv' in tags
+        assert 'interesse:produto:apps-tv' in tags
+
+
+def test_telas_de_navegacao_do_fluxo_tv_sao_marcadas_para_substituicao():
+    with db() as c:
+        configure(c)
+        for action in ('home', 'tv_services', 'trial_start', 'trialdevice:tv', 'brand:Samsung', 'have_app'):
+            step(c, action)
+            payload = __import__('json').loads(
+                c.execute('SELECT payload FROM outbox ORDER BY id DESC LIMIT 1').fetchone()[0]
+            )
+            assert payload.get('kind') == 'navigation', (action, payload)
+            assert payload.get('options'), action
