@@ -38,10 +38,10 @@ def _route(c, channel, peer):
 def whatsapp_team_targets(c, channel='', peer=''):
     """Números que recebem o aviso no WhatsApp: Master + (opcional) o próprio número conectado."""
     prefix,own,connected=_route(c,channel,peer)
-    if not connected:
-        return []  # WhatsApp desconectado: o aviso vai só pelo Telegram do dono.
+    # WhatsApp desconectado não descarta o aviso: ele fica na fila (outbox)
+    # para os números Master e sai quando a conexão voltar.
     phones=[p.strip() for p in setting(c,'master_whatsapp_phones').splitlines() if re.fullmatch(r'[1-9]\d{9,14}',p.strip())]
-    if setting(c,'notify_connected_number','true')=='true' and re.fullmatch(r'[1-9]\d{9,14}',str(own or '')):
+    if connected and setting(c,'notify_connected_number','true')=='true' and re.fullmatch(r'[1-9]\d{9,14}',str(own or '')):
         phones.append(own)
     unique=[]
     for p in phones:
@@ -76,7 +76,7 @@ def notice_text(c, ticket, update=False):
         lines.append('🌙 *Fora do horário* — a equipe estava offline; o cliente deixou recado.')
     lines+=['',f'👤 Cliente: {name} · {phone}',f'📡 Canal: {CHANNEL_NAMES.get(ticket["channel"],ticket["channel"])}',f'📌 Motivo: {cut(ticket["category"] or "Atendimento",80)}',
             f'❓ Dúvida: {cut(ticket["brief"] or "Sem descrição do cliente até o momento.",420)}',
-            f'📝 Resumo: {cut(ticket["summary"] or ticket["brief"] or "Sem descrição.",420)}']
+            f'📝 Resumo: {cut(ticket["brief"] or ticket["summary"] or "Sem descrição.",420)}']
     if ticket['recado']:
         lines.append(f'✉️ Recado: {cut(clean(ticket["recado"]),600)}')
     elif offline:

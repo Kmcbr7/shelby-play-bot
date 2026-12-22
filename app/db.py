@@ -75,6 +75,8 @@ def init_db():
         robot_upgrade(c)
         from .robot_client import upgrade as robot_client_upgrade
         robot_client_upgrade(c)
+        from .delivery import upgrade as delivery_upgrade
+        delivery_upgrade(c)
         _account_columns={r["name"] for r in c.execute("PRAGMA table_info(service_accounts)")}
         for _col,_definition in [("pair_code","TEXT DEFAULT ''"),("pair_created","REAL DEFAULT 0")]:
             if _col not in _account_columns:
@@ -100,7 +102,7 @@ def init_db():
         for channel in ['whatsapp','telegram']:
             c.execute('INSERT OR IGNORE INTO channel_controls(channel) VALUES(?)',(channel,))
         upgrades = {
-            'admins': [('display_name', "TEXT DEFAULT 'Administrador'")],
+            'admins': [('display_name', "TEXT DEFAULT 'Administrador'"), ('avatar', "TEXT DEFAULT 'homem1'")],
             'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],

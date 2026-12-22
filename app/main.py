@@ -232,7 +232,7 @@ def listing(table: str,s=Depends(require_admin)):
         raise HTTPException(404)
     with db() as c:
         if table=='orders':
-            rows=c.execute('SELECT o.*,c.name,c.phone,coalesce(p.tier,a.name,p.service) AS service,p.days,p.devices FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id ORDER BY o.id DESC LIMIT 500').fetchall()
+            rows=c.execute('SELECT o.*,c.name,c.phone,coalesce(p.tier,a.name,p.service) AS service,p.days,p.devices,d.status AS delivery_status,d.detail AS delivery_detail FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id LEFT JOIN deliveries d ON d.order_id=o.id ORDER BY o.id DESC LIMIT 500').fetchall()
         elif table=='trials':
             rows=c.execute('SELECT t.id,t.customer_id,t.kind,t.status,t.expires,t.created,c.name,c.phone FROM trials t JOIN customers c ON c.id=t.customer_id ORDER BY t.id DESC LIMIT 500').fetchall()
         else:
@@ -240,6 +240,8 @@ def listing(table: str,s=Depends(require_admin)):
         result=[dict(r) for r in rows]
         for row in result:
             row.pop('access',None)
+            if 'delivery_content' in row:
+                row['has_delivery_content']=bool(row.pop('delivery_content'))
         return result
 
 class PlanEdit(BaseModel):
@@ -266,6 +268,8 @@ class AppEdit(BaseModel):
     license_type: Literal['free','paid'] = 'paid'
     trial_days: int = Field(default=0,ge=0,le=365)
     trial_kinds: str | None = Field(default=None,max_length=300)
+    delivery_mode: Literal['manual','automatic'] = 'manual'
+    delivery_content: str = Field(default='',max_length=15000)
 
     def checked_kinds(self):
         if self.trial_kinds is None:return None
@@ -285,7 +289,8 @@ class AppEdit(BaseModel):
 def add_app(body: AppEdit,s=Depends(require_admin)):
     AppEdit.checked_url(body.store_url)
     with db() as c:
-        c.execute('INSERT INTO apps(name,price,validity,brands,instructions,active,store_url,license_type,trial_days,trial_kinds) VALUES(?,?,?,?,?,?,?,?,?,?)',(body.name,body.price,body.validity,body.brands,body.instructions,int(body.active),body.store_url,body.license_type,body.trial_days,body.checked_kinds() or ''))
+        from .security import encrypt as _enc
+        c.execute('INSERT INTO apps(name,price,validity,brands,instructions,active,store_url,license_type,trial_days,trial_kinds,delivery_mode,delivery_content) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',(body.name,body.price,body.validity,body.brands,body.instructions,int(body.active),body.store_url,body.license_type,body.trial_days,body.checked_kinds() or '',body.delivery_mode,_enc(body.delivery_content) if body.delivery_content.strip() else ''))
         audit(c,str(s['admin_id']),'app_created',body.name)
     return {'ok':True}
 
@@ -293,7 +298,9 @@ def add_app(body: AppEdit,s=Depends(require_admin)):
 def update_app(app_id:int,body:AppEdit,s=Depends(require_admin)):
     AppEdit.checked_url(body.store_url)
     with db() as c:
-        c.execute('UPDATE apps SET name=?,price=?,validity=?,brands=?,instructions=?,active=?,store_url=?,license_type=?,trial_days=?,trial_kinds=coalesce(?,trial_kinds) WHERE id=?',(body.name,body.price,body.validity,body.brands,body.instructions,int(body.active),body.store_url,body.license_type,body.trial_days,body.checked_kinds(),app_id))
+        from .security import encrypt as _enc
+        # Conteúdo de entrega vazio no formulário mantém o já cadastrado.
+        c.execute('UPDATE apps SET name=?,price=?,validity=?,brands=?,instructions=?,active=?,store_url=?,license_type=?,trial_days=?,trial_kinds=coalesce(?,trial_kinds),delivery_mode=?,delivery_content=CASE WHEN ?<>"" THEN ? ELSE delivery_content END WHERE id=?',(body.name,body.price,body.validity,body.brands,body.instructions,int(body.active),body.store_url,body.license_type,body.trial_days,body.checked_kinds(),body.delivery_mode,body.delivery_content.strip(),_enc(body.delivery_content) if body.delivery_content.strip() else '',app_id))
         audit(c,str(s['admin_id']),'app_updated',app_id)
     return {'ok':True}
 

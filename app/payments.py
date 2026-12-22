@@ -374,8 +374,16 @@ def confirm(c, charge, paid_amount):
     if customer:
         issue_account_access_email(c, customer, f"order:{order['id']}:account-access")
     audit(c, 'system', 'order_paid_automatic', order['id'])
-    notify(c, f'💰 Pix confirmado · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nConfirmado automaticamente pelo banco. Entregue o acesso em Pedidos.')
-    queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']])
+    from .delivery import after_payment
+    delivery = after_payment(c, order['id'])
+    if delivery['state'] == 'delivered':
+        notify(c, f'💰 Pix confirmado e entregue · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nEntrega automática liberada na Área do Cliente.')
+    elif delivery['state'] == 'pending_config':
+        notify(c, f'💰 Pix confirmado · pedido #{order["id"]} pendente de configuração', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nFalta cadastrar o conteúdo de entrega do produto no painel; o cliente ainda não recebeu a entrega.')
+        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nEstamos finalizando a liberação do seu produto e avisamos aqui assim que estiver na sua Área do Cliente.', [['support', '🛠️ Suporte']])
+    else:
+        notify(c, f'💰 Pix confirmado · pedido #{order["id"]}', f'Cliente: {order["name"]}\nValor: {value} via {provider}\nConfirmado automaticamente pelo banco. Entregue o acesso em Pedidos.')
+        queue(c, order['channel'], order['peer'], f'✅ Pagamento confirmado automaticamente! Recebemos {value}.\n\nNossa equipe já está preparando seu acesso ou renovação e você recebe aqui em instantes.', [['support', '🛠️ Suporte']])
     return True
 
 

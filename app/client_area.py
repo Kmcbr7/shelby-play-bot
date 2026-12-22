@@ -429,6 +429,11 @@ def tier_of(customer):
     return 'Start' if devices == 1 else 'Premium' if devices <= 2 else 'Family'
 
 
+def _vault(c, customer_id):
+    from .delivery import vault
+    return vault(c, customer_id)
+
+
 def dashboard(c, customer):
     from .payments import automatic_enabled
     ts = parse_expiry(customer['expires'])
@@ -452,6 +457,7 @@ def dashboard(c, customer):
                      'devices': customer['devices'], 'expires': customer['expires'] or '', 'expires_ts': ts, 'status': status,
                      'trial': dict(trial) if trial else None, 'email': customer['email'] or '', 'has_password': has_password(c, customer['id'])},
         'orders': [{**dict(o), 'status_label': STATUSES.get(o['status'], o['status'])} for o in orders],
+        'deliveries': _vault(c, customer['id']),
         'tickets': out_tickets,
         'renew_plans': renew,
         'payment_mode': 'auto' if automatic_enabled(c) else ('manual' if setting(c, 'pix_key') and setting(c, 'pix_name') else 'off'),

@@ -165,12 +165,18 @@ def group_selection(c,acc,groups):
 def _contact_rows(c,acc):
  """Contatos da conexão com consentimento e última conversa conhecida."""
  prefix='conn:'+str(acc['id'])+':'
- rows=c.execute("""SELECT c.*,i.peer,m.status consent_status,
+ # WhatsApp: quem falou com o número principal tem identidade sem o
+ # prefixo conn:<id>: e o telefone é o mesmo destino nesta conexão.
+ # Sem isso, contato autorizado/selecionado sumia da lista. Identidade
+ # de outra conexão extra (conn:<outra>:) continua fora. No Telegram
+ # cada bot só fala com quem iniciou conversa com ele: só conn:<id>:.
+ scope="i.peer LIKE ?" if acc['channel']=='telegram' else "(i.peer LIKE ? OR i.peer NOT LIKE 'conn:%')"
+ rows=c.execute(f"""SELECT c.*,i.peer,m.status consent_status,
    (SELECT max(cv.last_seen) FROM conversations cv
      WHERE cv.channel=i.channel AND cv.peer IN (i.peer,substr(i.peer,?))) last_seen
   FROM identities i JOIN customers c ON c.id=i.customer_id
   LEFT JOIN marketing_consents m ON m.customer_id=c.id AND m.channel=i.channel
-  WHERE i.channel=? AND i.peer LIKE ?""",(len(prefix)+1,acc['channel'],prefix+'%')).fetchall()
+  WHERE i.channel=? AND {scope}""",(len(prefix)+1,acc['channel'],prefix+'%')).fetchall()
  result={}
  for r in rows:
   # Uma pessoa pode ter mais de uma identidade na conexão; fica a conversa
@@ -185,12 +191,12 @@ def _contact_problem(c,campaign,acc,row,now=None):
  if row['archived']:return 'está arquivado'
  if row['blocked']:return 'está bloqueado'
  if row['consent_status']!='opted_in':return 'não autorizou promoções neste canal'
- peer=row['peer'].split(':',2)[2]
+ peer=row['peer'].split(':',2)[2] if row['peer'].startswith('conn:') else row['peer']
  if c.execute('SELECT 1 FROM marketing_suppressions WHERE channel=? AND peer IN (?,?)',(acc['channel'],peer,row['peer'])).fetchone():return 'pediu para sair (SAIR) e está descadastrado'
  if campaign is not None:
   if campaign['audience']!='all' and customer_status(row)!=campaign['audience']:return 'não está no público escolhido para esta campanha'
   if not matches(c,row,parse_filters(campaign['audience_filters'] if 'audience_filters' in campaign.keys() else None)):return 'não tem todas as etiquetas escolhidas'
- recent=c.execute("SELECT max(sent) FROM marketing_deliveries WHERE customer_id=? AND status='sent' AND sent>? AND campaign_id<>?",(row['id'],now-PEOPLE_COOLDOWN,campaign['id'] if campaign is not None else -1)).fetchone()[0]
+ recent=c.execute("SELECT max(sent) FROM marketing_deliveries WHERE customer_id=? AND status='sent' AND sent>? AND campaign_id<>?",(row['id'],now-PEOPLE_COOLDOWN,(campaign.get('id',-1) if isinstance(campaign,dict) else campaign['id']) if campaign is not None else -1)).fetchone()[0]
  if recent:return 'já recebeu campanha nas últimas 72h (pausa anti-spam)'
  return ''
 
@@ -202,13 +208,23 @@ def authorized_contacts(c,acc,now=None):
  """
  now=now if now is not None else time.time();contacts=[];hidden=0
  for row in _contact_rows(c,acc).values():
-  if _contact_problem(c,None,acc,row,now):hidden+=1;continue
+  why=_contact_problem(c,None,acc,row,now)
+  # Só o dono fica fora da lista. Quem não autorizou, pediu SAIR ou
+  # está na pausa aparece com o motivo e a caixinha bloqueada: contato
+  # selecionado/conhecido não some sem explicação.
+  if row['id'] in master_customer_ids(c):hidden+=1;continue
   last=row['last_seen'] or 0
-  contacts.append({'id':row['id'],'name':row['name'],'authorized':True,
-   'last_seen':last,'days_since':int((now-last)//86400) if last else None})
+  contacts.append({'id':row['id'],'name':row['name'],'authorized':not why,
+   'reason':why,'last_seen':last,'days_since':int((now-last)//86400) if last else None})
  contacts.sort(key=lambda x:(x['last_seen'] or 0,x['name'].lower()))
+ limits=mode_limits(acc)
+ local=datetime.fromtimestamp(now,TZ);day_start=local.replace(hour=0,minute=0,second=0,microsecond=0).timestamp()
+ sent_today=c.execute("SELECT count(*) FROM marketing_deliveries WHERE account_id=? AND started>=? AND status IN ('sending','sent','failed','uncertain')",(acc['id'],day_start)).fetchone()[0]
+ clock=c.execute('SELECT next_at FROM marketing_account_clock WHERE account_id=?',(acc['id'],)).fetchone() if c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='marketing_account_clock'").fetchone() else None
  return {'contacts':contacts,'hidden':hidden,'cooldown_hours':PEOPLE_COOLDOWN//3600,
-         'interval_min':mode_limits(acc)['people_interval_min'],'limits':mode_limits(acc)}
+         'interval_min':limits['people_interval_min'],'limits':limits,
+         'sent_today':sent_today,'remaining_today':max(0,limits['daily_limit']-sent_today),
+         'next_at':clock[0] if clock else 0,'mode':limits['mode']}
 
 def people_selection(c,campaign,acc,contacts):
  """Só os contatos marcados manualmente; nenhum entra por público sozinho."""
@@ -219,7 +235,7 @@ def people_selection(c,campaign,acc,contacts):
   if not row:problems.append(f'Contato {customer_id}: não pertence a esta conexão');continue
   why=_contact_problem(c,campaign,acc,row)
   if why:problems.append(row['name']+': '+why)
-  else:ok.append({'peer':row['peer'].split(':',2)[2],'customer_id':row['id'],'group_id':None})
+  else:ok.append({'peer':row['peer'].split(':',2)[2] if row['peer'].startswith('conn:') else row['peer'],'customer_id':row['id'],'group_id':None})
  return ok,problems
 
 def people_recipients(c,campaign,acc,contacts=None):

@@ -20,6 +20,8 @@ def plain(row):
     data=dict(row)
     for key in ['access','response','activation_data']:
         data.pop(key,None)
+    if 'delivery_content' in data:
+        data['has_delivery_content']=bool(data.pop('delivery_content'))
     return data
 
 def customer_status(row):
@@ -42,7 +44,7 @@ def expiring_soon(row):
 
 def base(table):
     if table=='orders':
-        return 'SELECT o.*,c.name,c.phone,c.email,coalesce(p.tier,a.name,p.service) AS service,p.days,p.devices FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id'
+        return 'SELECT o.*,c.name,c.phone,c.email,coalesce(p.tier,a.name,p.service) AS service,p.days,p.devices,d.status AS delivery_status,d.detail AS delivery_detail FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id LEFT JOIN deliveries d ON d.order_id=o.id'
     if table=='trials':
         return 'SELECT t.id,t.customer_id,t.kind,t.status,t.expires,t.created,t.context,t.archived,c.name,c.phone FROM trials t JOIN customers c ON c.id=t.customer_id'
     if table=='tickets':
