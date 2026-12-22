@@ -10,6 +10,9 @@ let attendance=true,marketing=false,lastGroupSync=0;
 // Robô de grupos: finalidade própria, não atende e não faz Marketing.
 let robot=null,lastRobotConfigAt=0;const robotFlood=new Map(),robotWarned=new Map();
 let client,status='starting',qr='',polling=false,qr_created=0,identity='',detail='',enabled=true,busy=false,lastCode='',epoch=0;
+// Navegação limpa: guarda somente a última tela interativa por conversa.
+// Mensagens importantes não entram neste mapa e nunca são apagadas.
+const navigationMessages=new Map();
 // v2.5.6: modo de vínculo — 'idle' (nada exibido até o admin escolher), 'qr' ou 'code' (pareamento pelo número).
 let mode='idle',qrStarted=0,pair_code='',pair_created=0,pair_phone='';
 let pendingQr=null,lastStartTry=0; // QR emitido antes do clique fica guardado, não descartado
@@ -2385,7 +2388,51 @@ async function robotUnreadScan(){
     }catch(e){console.warn('Robô: varredura de não lidas falhou ('+(e&&e.message||e)+').');}
   }
 }
-async function send(row){await ensureWppLidCompat();const p={...row.payload};if(p.media==='welcome')return false;const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');if(p.options?.length){try{await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});return;}catch{console.warn('ListMenu indisponível; usando menu numerado.');}await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');}else await client.sendText(row.peer,p.text);}
+function sentMessageId(message){
+  const id=message?.id;
+  if(typeof id==='string')return id;
+  return id?._serialized||id?.id||message?.messageId||message?.key?.id||'';
+}
+async function clearNavigation(peer){
+  const previous=navigationMessages.get(peer);
+  if(!previous)return;
+  await robotDelete(peer,previous).catch(()=>false);
+  navigationMessages.delete(peer);
+}
+async function send(row){
+  await ensureWppLidCompat();
+  const p={...row.payload};
+  if(p.media==='welcome')return false;
+  const links=(p.options||[]).filter(([a])=>a.startsWith('https://'));
+  p.options=(p.options||[]).filter(([a])=>!a.startsWith('https://'));
+  if(links.length)p.text+='\n\n'+links.map(([url,label])=>label+': '+url).join('\n');
+  const navigation=p.kind?p.kind==='navigation':Boolean(p.options?.length&&!p.request_contact);
+  let sent;
+  if(p.options?.length){
+    try{
+      sent=await client.sendListMessage(row.peer,{buttonText:'Ver opções',description:p.text,footer:'Atendimento e vendas',sections:[{title:'Escolha uma opção',rows:p.options.map(([action,label])=>({rowId:action,title:label.slice(0,24),description:label.length>24?label:''}))}]});
+    }catch{
+      console.warn('ListMenu indisponível; usando menu numerado.');
+      sent=await client.sendText(row.peer,p.text+'\n\n'+p.options.map(([,label],i)=>`${i+1}. ${label}`).join('\n')+'\n\nResponda com o número da opção.');
+    }
+  }else{
+    sent=await client.sendText(row.peer,p.text);
+  }
+  const newId=sentMessageId(sent);
+  const previous=navigationMessages.get(row.peer);
+  if(navigation){
+    // Envia primeiro; só depois remove a tela anterior. Assim uma falha de envio
+    // nunca deixa o cliente sem a tela atual. O ListMenu é substituído por nova tela.
+    if(previous&&previous!==newId)await robotDelete(row.peer,previous).catch(()=>false);
+    navigationMessages.delete(row.peer);
+    if(newId)navigationMessages.set(row.peer,newId);
+  }else{
+    // Pix, comprovante, acesso, suporte e demais mensagens fora da navegação
+    // permanecem na conversa; apenas o menu interativo anterior é removido.
+    await clearNavigation(row.peer);
+  }
+  return true;
+}
 async function poll(){if(polling||!client||status!=='connected')return;polling=true;try{await robotUnreadScan();await drainEvents();const rows=await backend('/internal/outbox/whatsapp');for(const row of rows){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Falha de entrega WhatsApp; mensagem '+row.id);}await backend(`/internal/outbox/${row.id}/ack`,{success,skipped:row.payload.media==='welcome'&&!success});}if(CONNECTION_ID&&marketing){for(const row of await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/next')){let success=false;try{success=(await send(row))!==false;}catch{console.warn('Campanha: falha de envio; pausando.');}await backend('/internal/accounts/'+CONNECTION_ID+'/marketing/'+row.id+'/ack',{success,error:success?'':'WhatsApp recusou o envio ou a conexão foi interrompida. Confira o destino.'});}}}catch{console.warn('Backend indisponível. Mensagens permanecem na fila.');}finally{polling=false;}}
 async function syncGroups(){
  if(!CONNECTION_ID||!client||status!=='connected')throw Error('Conecte a conta antes de sincronizar grupos');
