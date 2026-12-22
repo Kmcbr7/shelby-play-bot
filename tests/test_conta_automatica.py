@@ -175,7 +175,7 @@ def test_checkout_frontend_markers_no_public_signup():
     with TestClient(app) as client:
         page = client.get('/cliente').text
         js = client.get('/static/cliente/cliente.js').text
-    assert 'cliente.js?v=2.8.0' in page and 'cliente.css?v=2.8.0' in page
+    assert 'cliente.js?v=2.9.0' in page and 'cliente.css?v=2.9.0' in page
     assert '© 2026–2027 Shelby Systems. Todos os direitos reservados.' in page
     for marker in ('Seus dados para o acesso', 'Nome completo', 'E-mail',
                    'Telefone / WhatsApp com DDD', 'Continuar para o Pix',

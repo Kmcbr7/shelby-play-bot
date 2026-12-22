@@ -167,13 +167,13 @@ def test_own_keys_format_encryption_rotation_revocation_and_unlimited_admin():
 def test_nine_trial_links_and_legacy_are_private_persistent_and_independently_managed():
     from app.security import decrypt,encrypt
     from app.trial_catalog import KINDS
-    assert len(KINDS)==10
+    assert len(KINDS)==12
     with db() as c:
         for k in KINDS:c.execute('DELETE FROM settings WHERE key=?',('trial_url_'+k,))
         c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('trial_url_family',encrypt('https://prpainel.online/api/chatbot/old-family')))
     with admin() as client:
         s=client.get('/api/config/settings').json()
-        assert len(s['trial_catalog'])==9 and s['urls_configured']['family']
+        assert len(s['trial_catalog'])==4 and s['urls_configured']['family']
         values={'trial_url_'+k:'https://prpainel.online/api/chatbot/test-'+k for k in KINDS}
         assert client.put('/api/config/settings',json=values).status_code==200
         assert all(client.get('/api/config/settings').json()['urls_configured'].values())

@@ -126,3 +126,5 @@ body.cl-login-mode main{max-width:520px;padding-top:28px}
 .cl-checkout-steps li::before{counter-increment:checkout;content:counter(checkout);display:grid;place-items:center;width:28px;height:28px;flex:0 0 28px;border:1px solid #c9a24d;border-radius:50%;color:var(--gold);font-size:.85rem}
 .cl-checkout-steps{counter-reset:checkout}
 @media(max-width:560px){.cl-plan-mini{align-items:stretch;flex-direction:column}.cl-plan-mini .cl-subscribe{width:100%}}
+.cl-delivery{white-space:pre-wrap;word-break:break-word;background:rgba(201,162,77,.08);border:1px solid rgba(201,162,77,.35);border-radius:12px;padding:12px;margin:8px 0 0;font:inherit;font-size:.92rem}
+

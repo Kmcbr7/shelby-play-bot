@@ -238,7 +238,7 @@
   };
 
   const contactCounterText=()=>{
-   return selectedContacts.size+' de '+visibleContacts.length+' selecionado(s)'+(selectedContacts.size?'':' · nada é marcado sozinho');
+   return selectedContacts.size+' de '+visibleContacts.filter(c=>c.authorized).length+' selecionado(s)'+(selectedContacts.size?'':' · nada é marcado sozinho');
   };
   const paintContactCounter=()=>{
    const counter=contactPicker.querySelector('[data-mk-contact-counter]');
@@ -254,13 +254,15 @@
    if(contact.days_since===1)return 'sem conversa há 1 dia';
    return 'sem conversa há '+contact.days_since+' dias';
   };
-  const contactItem=contact=>'<label class="mk-picker-item" data-mk-contact-days="'+(contact.days_since??99999)+'"><input type="checkbox" data-mk-contact="'+contact.id+'"'+(selectedContacts.has(Number(contact.id))?' checked':'')+'><span><b>'+escHtml(contact.name)+'</b><small>👤 Autorizado · '+lastTalkText(contact)+(contact.days_since>=90?' · reativação':'')+'</small></span></label>';
+  const contactItem=contact=>contact.authorized
+   ?'<label class="mk-picker-item" data-mk-contact-days="'+(contact.days_since??99999)+'"><input type="checkbox" data-mk-contact="'+contact.id+'"'+(selectedContacts.has(Number(contact.id))?' checked':'')+'><span><b>'+escHtml(contact.name)+'</b><small>👤 Autorizado · '+lastTalkText(contact)+(contact.days_since>=90?' · reativação':'')+'</small></span></label>'
+   :'<label class="mk-picker-item is-off" data-mk-contact-days="'+(contact.days_since??99999)+'"><input type="checkbox" disabled data-mk-contact="'+contact.id+'"><span><b>'+escHtml(contact.name)+'</b><small>⏳ Aguardando autorização · '+escHtml(contact.reason||'não autorizou promoções neste canal')+'</small></span></label>';
   const applyContactFilters=()=>{
    const input=contactPicker.querySelector('[data-mk-contact-search]');
    const term=normalize(input?.value.trim()||'');let shown=0;
    contactPicker.querySelectorAll('.mk-picker-item').forEach(item=>{
     const days=Number(item.dataset.mkContactDays||0);
-    const match=(!term||normalize(item.textContent).includes(term))&&(!contactFilterDays||days>=contactFilterDays);
+    const match=item.querySelector('[data-mk-contact]:checked')||((!term||normalize(item.textContent).includes(term))&&(!contactFilterDays||days>=contactFilterDays));
     item.hidden=!match;if(match)shown++;
    });
    const empty=contactPicker.querySelector('[data-mk-contact-empty]');
@@ -285,8 +287,8 @@
    try{data=await api('/api/ui/marketing/contacts?account_id='+selectedAccount);}
    catch(e){if(token===contactLoadToken)contactPicker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os contatos autorizados desta conexão.</p>';return;}
    if(token!==contactLoadToken||currentTarget==='groups')return;
-   visibleContacts=(data.contacts||[]).filter(contact=>contact.authorized);
-   const allowed=new Set(visibleContacts.map(contact=>Number(contact.id)));
+   visibleContacts=data.contacts||[];
+   const allowed=new Set(visibleContacts.filter(contact=>contact.authorized).map(contact=>Number(contact.id)));
    selectedContacts=new Set([...selectedContacts].filter(contactId=>allowed.has(contactId)));
    const account=accounts.find(a=>Number(a.id)===selectedAccount)||accounts[0];
    contactPicker.innerHTML=
@@ -298,10 +300,11 @@
     +'</div>'
     +'<div class="mk-picker-tools"><label class="mk-picker-search"><span aria-hidden="true">⌕</span><input type="search" data-mk-contact-search placeholder="Buscar pelo nome" aria-label="Buscar contato pelo nome"></label><button type="button" data-mk-contact-clear>Limpar</button></div>'
     +'<div class="mk-picker-list">'
-    +(visibleContacts.length?visibleContacts.map(contactItem).join(''):'<p class="mk-picker-status">Nenhum contato autorizado nesta conexão. A pessoa precisa autorizar promoções neste canal, por exemplo enviando QUERO RECEBER.</p>')
-    +'<p class="mk-picker-status" data-mk-contact-empty hidden>Nenhum contato nesse filtro. Tente outro período ou limpe a busca.</p></div>'
-    +(data.hidden?'<p class="mk-picker-note">'+data.hidden+' contato(s) fora da lista por não autorizar, ter enviado SAIR ou estar na pausa anti-spam.</p>':'')
+    +(visibleContacts.length?visibleContacts.map(contactItem).join(''):'<p class="mk-picker-status">Nenhum contato conhecido nesta conexão ainda. Quando alguém conversar e autorizar promoções neste canal, por exemplo enviando QUERO RECEBER, aparece aqui.</p>')
+    +(visibleContacts.length?'<p class="mk-picker-status" data-mk-contact-empty hidden>Nenhum contato nesse filtro. Tente outro período ou limpe a busca.</p>':'')+'</div>'
+    +(visibleContacts.some(c=>!c.authorized)?'<p class="mk-picker-note">Contato com ⏳ ainda não pode receber: a caixinha libera sozinha quando a pessoa autorizar promoções neste canal.</p>':'')
     +'<p class="mk-picker-warning" data-mk-contact-warning>Escolha pelo menos um contato autorizado para continuar.</p>'
+    +(data.limits?'<p class="mk-picker-note">📊 Hoje nesta conexão: '+(data.sent_today||0)+' envio(s) · restam até '+(data.remaining_today??data.limits.daily_limit)+' de '+data.limits.daily_limit+(data.next_at&&data.next_at*1000>Date.now()?' · próximo envio liberado às '+new Date(data.next_at*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'')+'. Nada sai sem você aprovar e agendar.</p>':'')
     +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: '+(isModerate(account)
       ?'mínimo de 10 min entre contatos (padrão 15 min), até 30 envios/dia'
       :'mínimo de 3 min entre contatos (padrão 5 min)')
@@ -364,6 +367,8 @@
    catch(e){if(token===loadToken)picker.innerHTML='<p class="mk-picker-status is-error">Não consegui listar os '+noun+' desta conexão.</p>';return;}
    if(token!==loadToken||currentTarget==='people')return;
    visibleGroups=groups||[];
+   const account=accounts.find(a=>Number(a.id)===selectedAccount)||accounts[0];
+   const connected=account.status==='connected';
    const allowed=new Set(visibleGroups.filter(g=>g.available&&g.authorized).map(g=>Number(g.id)));
    selected=new Set([...selected].filter(groupId=>allowed.has(groupId)));
    picker.innerHTML=
@@ -372,7 +377,9 @@
     +modeNote(accounts)
     +'<div class="mk-picker-tools"><label class="mk-picker-search"><span aria-hidden="true">⌕</span><input type="search" data-mk-group-search placeholder="Buscar pelo nome" aria-label="Buscar '+(telegram?'grupo ou canal':'grupo')+' pelo nome"></label><button type="button" data-mk-group-clear>Limpar</button></div>'
     +'<div class="mk-picker-list">'
-    +(visibleGroups.length?visibleGroups.map(groupItem).join(''):'<p class="mk-picker-status">Nenhum '+(telegram?'grupo ou canal reconhecido':'grupo reconhecido')+' nesta conexão. Sincronize em Marketing → Grupos e públicos.</p>')
+    +(!connected?'<p class="mk-picker-status is-error">Esta conexão está '+(account.status==='qr_required'||account.status==='code_required'?'aguardando conexão por QR Code/código':'desconectada')+'. Conecte em Bots e serviços, na área do Marketing, e depois toque em Sincronizar.</p>':'')
+    +(visibleGroups.length?visibleGroups.map(groupItem).join(''):'<p class="mk-picker-status">Nenhum '+(telegram?'grupo ou canal reconhecido':'grupo reconhecido')+' nesta conexão ainda.'+(connected?' Toque em Sincronizar grupos para atualizar a lista agora.':'')+'</p>')
+    +'<button type="button" class="mk-picker-sync" data-mk-group-sync>🔄 Sincronizar '+(telegram?'grupos e canais':'grupos')+'</button>'
     +'<p class="mk-picker-status" data-mk-group-empty hidden>Nenhum resultado para essa busca.</p></div>'
     +'<p class="mk-picker-warning" data-mk-group-warning>Escolha pelo menos um '+(telegram?'grupo ou canal':'grupo')+' para continuar.</p>'
     +'<p class="mk-picker-note">🛡️ Proteções anti-spam automáticas: '+(isModerate(accounts.find(a=>Number(a.id)===selectedAccount))
@@ -392,7 +399,7 @@
    if(!e.target.matches('[data-mk-group-search]'))return;
    const term=normalize(e.target.value.trim());let shown=0;
    picker.querySelectorAll('.mk-picker-item').forEach(item=>{
-    const match=!term||normalize(item.textContent).includes(term);
+    const match=item.querySelector('[data-mk-group]:checked')||!term||normalize(item.textContent).includes(term);
     item.hidden=!match;if(match)shown++;
    });
    const empty=picker.querySelector('[data-mk-group-empty]');
@@ -405,6 +412,14 @@
     selectedAccount=Number(conn.dataset.mkGroupAccount);selected.clear();selectedContacts.clear();
     persist();persistContacts();loadPicker();
     if(currentTarget!=='groups')loadContactPicker();
+    return;
+   }
+   const sync=e.target.closest('[data-mk-group-sync]');
+   if(sync){
+    sync.disabled=true;sync.textContent='Sincronizando…';
+    api('/api/accounts/'+selectedAccount+'/action','POST',{action:'groups'})
+     .then(()=>{let tries=0;const poll=setInterval(()=>{tries++;loadPicker();if(tries>=3)clearInterval(poll);},4000);})
+     .catch(()=>{sync.disabled=false;sync.textContent='Não consegui sincronizar. Tentar de novo';});
     return;
    }
    if(!e.target.closest('[data-mk-group-clear]'))return;

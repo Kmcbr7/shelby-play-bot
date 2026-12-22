@@ -133,3 +133,13 @@
 .mk-config-flash{animation:mk-config-flash 1.8s ease-out}
 @keyframes mk-config-flash{0%{box-shadow:0 0 0 3px rgba(240,197,103,.95),0 18px 44px -22px rgba(240,197,103,.9)}100%{box-shadow:0 0 0 0 rgba(240,197,103,0)}}
 @media(prefers-reduced-motion:reduce){.mk-config-flash{animation:none;outline:2px solid rgba(240,197,103,.8);outline-offset:3px}}
+
+/* Correções do print 21/12: busca sem caixa duplicada, Limpar na altura
+   certa, ações fixas sem cobrir o conteúdo e botão de sincronizar. */
+#campaign-form.mk-simple .mk-picker-search input{border:0!important;box-shadow:none!important;background:transparent!important;padding:12px 0}
+.mk-picker-tools{align-items:center}
+.mk-picker-tools button{height:46px;min-height:46px}
+#campaign-form.mk-simple{padding-bottom:84px}
+.mk-actions{z-index:5}
+.mk-picker-sync{min-height:48px;border:1px solid rgba(34,211,238,.45);border-radius:12px;background:rgba(34,211,238,.12);color:#dff8ff;font-weight:700;cursor:pointer}
+.mk-picker-sync:disabled{opacity:.55;cursor:default}

@@ -16,7 +16,7 @@ def test_css_e_panel_v4():
     css=(STATIC/"banner-pro-v4.css").read_text(encoding="utf-8")
     assert "img.bp-art.on{opacity:1!important}" in css
     panel=(ROOT/"app/templates/panel.html").read_text(encoding="utf-8")
-    assert "banner-pro-v4.css?v=4.2.0" in panel
+    assert "banner-pro-v4.css?v=4.2.1" in panel
     assert "banner-pro-v4.js?v=4.2.0" in panel
     assert "banner-pro.js?v=3" not in panel
 

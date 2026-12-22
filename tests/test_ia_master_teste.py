@@ -134,7 +134,8 @@ def test_aviso_dono_telegram_mesmo_com_whatsapp_desconectado():
         tid = _ticket(c)
         notifications.notify_ticket(c, tid)
         out = _outbox(c)
-    assert [o[0] for o in out] == ['telegram']
+    # WhatsApp desconectado: aviso fica na fila para o Master, sem se perder.
+    assert [o[0] for o in out] == ['telegram', 'whatsapp']
     assert out[0][1] == MASTER_PEER
     text = out[0][2]
     for trecho in ['João Silva', 'Como receberei meu produto?', 'Resumo:', 'Painel:',

@@ -36,7 +36,7 @@ def test_about_only_back_and_direct_test_on_home():
 def test_summary_direct_choices_and_device_sequence():
     with db() as c:
         c.execute("UPDATE settings SET value='true' WHERE key='trials_enabled'")
-        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_iptv_p2p','mock-configured')")
+        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_family','mock-configured')")
         _,p=call(c,'tier:Start');assert '1 dispositivo' in p['text']
         _,p=call(c,'period:30');assert 'R$ 35,00' in p['text']
         assert [x[0] for x in p['options']]==['contract','trial','plans','home']
@@ -101,7 +101,7 @@ def test_unknown_prices_never_generate_zero_order():
 def test_unverified_telegram_cannot_claim_other_phone_by_text():
     with db() as c:
         c.execute("UPDATE settings SET value='true' WHERE key='trials_enabled'")
-        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_iptv_p2p','mock-configured')")
+        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_family','mock-configured')")
         call(c,'tier:Start',channel='telegram',peer='999',phone=None)
         call(c,'period:30',channel='telegram',peer='999',phone=None)
         _,p=call(c,'trial',channel='telegram',peer='999',phone=None)
@@ -199,7 +199,7 @@ def test_whatsapp_keeps_text_menu_without_animation_even_after_inactivity():
 def test_summary_choice_then_explicit_contract_then_profile_then_pix(channel,peer):
     with db() as c:
         c.execute("UPDATE settings SET value='true' WHERE key='trials_enabled'")
-        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_iptv_p2p','mock-configured')")
+        c.execute("INSERT OR REPLACE INTO settings VALUES('trial_url_family','mock-configured')")
         def step(action):return call(c,action,channel=channel,peer=peer)
         step('home');step('plans');step('tier:Start')
         _,p=step('period:30')

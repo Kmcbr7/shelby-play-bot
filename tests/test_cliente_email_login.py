@@ -125,7 +125,7 @@ def test_login_page_design_markers():
         page = client.get('/cliente').text
         js = client.get('/static/cliente/cliente.js').text
     assert '© 2026–2027 Shelby Systems. Todos os direitos reservados.' in page
-    assert 'cliente.js?v=2.8.0' in page and 'cliente.css?v=2.8.0' in page
+    assert 'cliente.js?v=2.9.0' in page and 'cliente.css?v=2.9.0' in page
     for marker in ('Bem-vindo de volta', 'Lembrar de mim', 'Esqueci minha senha',
                    'Entrar com telefone e código', 'Conhecer planos e assinar',
                    'SHELBY', 'SYSTEMS'):

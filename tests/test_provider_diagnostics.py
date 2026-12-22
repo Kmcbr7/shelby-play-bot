@@ -83,7 +83,7 @@ def test_diagnostics_read_only_detects_wrong_key_and_no_external_request(monkeyp
 @pytest.mark.parametrize('exception,code',[(FileNotFoundError('PRIVATE_PATH'),'http_tls_configuration'),(ImportError('PRIVATE_MODULE'),'http_missing_dependency'),(ValueError('PRIVATE_PROXY'),'http_proxy_or_tls_configuration')])
 def test_runtime_diagnostic_distinguishes_local_initialization_errors(monkeypatch,exception,code):
     with db() as c:
-        c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('trial_url_pixelp2',encrypt('https://prpainel.online/api/chatbot/PRIVATE')))
+        c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('trial_url_family',encrypt('https://prpainel.online/api/chatbot/PRIVATE')))
         def unavailable(*args,**kwargs):raise exception
         monkeypatch.setattr('app.provider_checks.httpx.Client',unavailable)
         report=local_diagnostics(c,TRIAL_CATALOG)

@@ -172,8 +172,8 @@ def test_two_factor_required_and_no_replay():
 def test_namespaced_assets_and_login_layout():
     with TestClient(app) as client:
         page=client.get('/login')
-        assert '/static/shelby-play/login-bot.css?v=2.4.0' in page.text
-        assert 'login-lockup' in page.text
+        assert '/static/shelby-play/login-bot.css?v=6.4.1' in page.text
+        assert 'login-brand' in page.text
         assert 'Cache-Control' in page.headers and page.headers['Cache-Control']=='no-store'
         asset=client.get('/static/shelby-play/panel.css?v=1.5')
         assert asset.status_code==200

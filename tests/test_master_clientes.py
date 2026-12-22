@@ -62,7 +62,7 @@ def test_master_fora_de_campanhas():
         preview = audience_preview(c, 'whatsapp', 'all')
         assert preview['authorized'] == 1 and preview['eligible'] == 1 and preview['segment'] == 1
         campanha = {'audience': 'all', 'audience_filters': None}
-        alvos = recipients(c, campanha, {'id': 1, 'channel': 'whatsapp'}, 'people', [])
+        alvos = recipients(c, campanha, {'id': 1, 'channel': 'whatsapp'}, 'people', [], contacts=[cliente, dono_w], strict=False)['targets']
         assert [a['customer_id'] for a in alvos] == [cliente]
 
 

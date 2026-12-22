@@ -25,7 +25,7 @@ def prepare_direct(c,device='mobile',channel='telegram'):
     return p
 
 
-def reserve_direct(c,kind='pixelp2',channel='telegram'):
+def reserve_direct(c,kind='family',channel='telegram'):
     p=prepare_direct(c,channel=channel)
     find_mode(c,kind,p,channel)
     step(c,'test:'+kind,channel=channel)
@@ -51,7 +51,7 @@ def test_existing_trial_status_is_accurate_and_never_unblocks_automatically(stat
     with db() as c:
         configure(c);step(c,'home')
         cid=c.execute('SELECT id FROM customers').fetchone()[0]
-        c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,?,?,?)',(cid,'pixelp2',status,time.time()))
+        c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,?,?,?)',(cid,'family',status,time.time()))
         result,p=step(c,'trial_start')
         assert result is None and not any(a.startswith('trialdevice:') for a,_ in p['options'])
         if status in ['review','reserved','requesting']:
@@ -67,7 +67,7 @@ def test_review_reconciliation_and_archive_keep_history_then_allow_only_first_ge
     with db() as c:
         configure(c);step(c,'home')
         cid=c.execute('SELECT id FROM customers').fetchone()[0]
-        tid=c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,"pixelp2","review",?)',(cid,time.time())).lastrowid
+        tid=c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,"family","review",?)',(cid,time.time())).lastrowid
         step(c,'trial_review')
         assert c.execute('SELECT paused FROM conversations').fetchone()[0]==1
     with admin() as client:
@@ -99,13 +99,13 @@ def test_bad_configuration_before_dispatch_preserves_test_and_makes_no_external_
     monkeypatch.setattr('app.provider.httpx.Client',forbidden)
     with db() as c:
         result=reserve_direct(c)
-        c.execute('UPDATE settings SET value="invalid-encrypted-value" WHERE key="trial_url_pixelp2"')
+        c.execute('UPDATE settings SET value="invalid-encrypted-value" WHERE key="trial_url_family"')
     generate(*result)
     with db() as c:
         assert c.execute('SELECT status FROM trials').fetchone()[0]=='not_generated'
         assert c.execute('SELECT detail FROM trial_attempts').fetchone()[0]=='link_decryption_failed'
         # O link corrigido recupera a mesma solicitação; não cria outro histórico de cliente.
-        c.execute('UPDATE settings SET value=? WHERE key="trial_url_pixelp2"',(encrypt('https://prpainel.online/api/chatbot/fake-pixelp2'),))
+        c.execute('UPDATE settings SET value=? WHERE key="trial_url_family"',(encrypt('https://prpainel.online/api/chatbot/fake-family'),))
         _,p=step(c,'trial_start',channel='telegram')
         assert p['options'][0][0]=='trialdevice:tv'
 
@@ -156,7 +156,7 @@ def test_customer_history_still_blocks_test_even_with_non_generated_attempt():
         configure(c);step(c,'home')
         cid=c.execute('SELECT id FROM customers').fetchone()[0]
         c.execute('UPDATE customers SET ever_client=1')
-        tid=c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,"pixelp2","review",?)',(cid,time.time())).lastrowid
+        tid=c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,"family","review",?)',(cid,time.time())).lastrowid
     with admin() as client:
         assert client.post(f'/api/ui/trial/{tid}/manage',json={'action':'not_generated','confirmed_no_generation':True,'reason':'Cliente antigo deve permanecer bloqueado.'}).status_code==409
     with db() as c:
@@ -168,7 +168,7 @@ def test_cleanup_only_archives_confirmed_non_generated_records():
     with db() as c:
         for index,status in enumerate(['not_generated','review','generated','requesting']):
             cid=c.execute('INSERT INTO customers(name,phone) VALUES(?,?)',('Pessoa '+str(index),'55119000000'+str(index))).lastrowid
-            c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,?,?,?)',(cid,'pixelp2',status,time.time()))
+            c.execute('INSERT INTO trials(customer_id,kind,status,created) VALUES(?,?,?,?)',(cid,'family',status,time.time()))
     with admin() as client:
         assert client.post('/api/ui/trials/archive-not-generated',json={}).status_code==422
         assert client.post('/api/ui/trials/archive-not-generated',json={'confirmed':True}).json()['archived']==1

@@ -66,9 +66,15 @@ def test_lista_so_autorizados_ordenada_por_sem_conversa():
         r = x.get(f'/api/ui/marketing/contacts?account_id={acc}')
         assert r.status_code == 200, r.text
         data = r.json()
-    assert [c['id'] for c in data['contacts']] == [ids['antigo'], ids['recente']]
-    assert data['contacts'][0]['days_since'] >= 119
-    assert data['hidden'] == 2
+    # Autorizados marcáveis; sem autorização/SAIR aparecem bloqueados
+    # com motivo (não somem sem explicação), nunca selecionáveis.
+    by_id = {c['id']: c for c in data['contacts']}
+    assert by_id[ids['antigo']]['authorized'] is True
+    assert by_id[ids['recente']]['authorized'] is True
+    assert by_id[ids['antigo']]['days_since'] >= 119
+    assert by_id[ids['sem_autorizacao']]['authorized'] is False
+    assert by_id[ids['saiu']]['authorized'] is False
+    assert data['hidden'] == 0
     assert data['cooldown_hours'] == PEOPLE_COOLDOWN // 3600
 
 

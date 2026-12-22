@@ -91,13 +91,13 @@ def test_tv_all_configured_modes_call_exact_supplier_and_no_order(channel,kind,m
         assert c.execute('SELECT count(*) FROM trials').fetchone()[0]==1
 
 @pytest.mark.parametrize('channel',['whatsapp','telegram'])
-@pytest.mark.parametrize('device,kind',[('mobile','p2power'),('mobile','pixelp2'),('mobile','iptv_p2p'),('box','partners'),('computer','xc')])
+@pytest.mark.parametrize('device,kind',[('mobile','family'),('mobile','p2p_family'),('box','adult'),('computer','p2p_adult')])
 def test_other_devices_finish_automatic_reservation(device,kind,channel):
     with db() as c:
         _,p=prepare(c,device,channel)
         if device=='mobile':
-            assert [a for a,_ in p['options'] if a.startswith('test:')]==['test:p2power','test:pixelp2','test:iptv_p2p']
-            assert 'adult' not in str(p) and 'Power Music' not in str(p)
+            # As 4 opções SHELBY TV aprovadas aparecem em qualquer dispositivo.
+            assert [a for a,_ in p['options'] if a.startswith('test:')]==['test:adult','test:family','test:p2p_adult','test:p2p_family']
         p=find_mode(c,kind,p,channel)
         step(c,'test:'+kind,channel=channel)
         step(c,text='maria@example.com',channel=channel)
@@ -108,13 +108,13 @@ def test_other_devices_finish_automatic_reservation(device,kind,channel):
         assert c.execute('SELECT count(*) FROM tickets').fetchone()[0]==0
 
 
-def test_mobile_cannot_use_tv_button_even_with_spoofed_context():
+def test_legacy_trial_button_blocked_even_with_spoofed_context():
     with db() as c:
         _,p=prepare(c,'mobile')
-        _,p=step(c,'test:adult')
+        _,p=step(c,'test:pixelp2')
         assert 'etapa anterior' in p['text']
         state=json.loads(c.execute('SELECT state FROM conversations').fetchone()[0])
-        state.update(profile_ready=True,trial_kind='adult')
+        state.update(profile_ready=True,trial_kind='pixelp2')
         c.execute('UPDATE conversations SET state=?',(json.dumps(state),))
         result,_=step(c,'generate_trial')
         assert result is None and not c.execute('SELECT 1 FROM trials').fetchone()
@@ -123,11 +123,11 @@ def test_mobile_cannot_use_tv_button_even_with_spoofed_context():
 def test_app_mapping_and_removed_or_disabled_link_checked_again_at_generation():
     with db() as c:
         aid,p=prepare(c,'mobile')
-        c.execute('UPDATE apps SET trial_kinds="pixelp2" WHERE id=?',(aid,))
+        c.execute('UPDATE apps SET trial_kinds="family" WHERE id=?',(aid,))
         step(c,'install_app');step(c,'trialapp:'+str(aid));_,p=step(c,'app_ready')
-        assert [a for a,_ in p['options'] if a.startswith('test:')]==['test:pixelp2']
-        step(c,'test:pixelp2');step(c,text='maria@example.com')
-        c.execute('DELETE FROM settings WHERE key="trial_url_pixelp2"')
+        assert [a for a,_ in p['options'] if a.startswith('test:')]==['test:family']
+        step(c,'test:family');step(c,text='maria@example.com')
+        c.execute('DELETE FROM settings WHERE key="trial_url_family"')
         r,_=step(c,'profile_confirm')
         assert r is None and not c.execute('SELECT 1 FROM trials').fetchone()
 
@@ -202,11 +202,11 @@ def test_app_modalities_are_validated_and_preserved_for_old_api_clients():
     with TestClient(app) as client:
         client.post('/auth/login',headers={'Origin':'http://testserver'},json={'email':'apps226@example.com','password':'example-password-123'})
         headers={'Origin':'http://testserver','X-CSRF-Token':client.get('/api/session').json()['csrf']}
-        body=dict(name='Player iOS',price=0,validity='Consulte',active=True,brands='iOS',license_type='free',store_url='https://apps.apple.com/app/id123456789',trial_kinds='pixelp2,iptv_p2p')
+        body=dict(name='Player iOS',price=0,validity='Consulte',active=True,brands='iOS',license_type='free',store_url='https://apps.apple.com/app/id123456789',trial_kinds='family,iptv_p2p')
         assert client.post('/api/apps',headers=headers,json=body).status_code==200
         with db() as c:aid=c.execute('SELECT id FROM apps').fetchone()[0]
         old_body={k:v for k,v in body.items() if k!='trial_kinds'}
         assert client.put('/api/apps/'+str(aid),headers=headers,json=old_body).status_code==200
-        with db() as c:assert c.execute('SELECT trial_kinds FROM apps').fetchone()[0]=='pixelp2,iptv_p2p'
+        with db() as c:assert c.execute('SELECT trial_kinds FROM apps').fetchone()[0]=='family,iptv_p2p'
         assert client.put('/api/apps/'+str(aid),headers=headers,json={**body,'trial_kinds':'invalid'}).status_code==422
         assert client.get('/api/apps').status_code==200

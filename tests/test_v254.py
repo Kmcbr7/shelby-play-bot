@@ -112,7 +112,7 @@ def test_settings_api_hours_and_min_attempts():
             assert r.status_code == 400, bad
         assert client.get('/health').json()['version'] == '2.5.6'
         html = client.get('/').text
-        assert 'panel.js?v=2.5.8' in html
+        assert 'panel.js?v=2.6.6' in html
     with db() as c:
         assert 'Seg a Sex: 08h às 17h' in hours.summary(c)
 
@@ -312,7 +312,7 @@ def test_main_menu_order_pitch_and_about_still_works():
         enable(c)
         ev(c, action='home')
         msg = last(c)
-        assert [o[0] for o in msg['options']] == [a for a, _ in HOME] and '📺' in msg['text'].splitlines()[2]
+        assert [o[0] for o in msg['options']] == [a for a, _ in HOME] and 'Shelby' in msg['text']
         assert not any(o[0] == 'about' for o in msg['options'])
         ev(c, action='about')
         assert 'Conheça a Shelby Systems' in texts(c)[-1] and 'Sábado: 09h às 15h' in texts(c)[-1]

@@ -73,7 +73,7 @@ def test_master_repeated_generation_does_not_change_customer_trial_history(chann
         with db() as c:
             step(c,'master_home',channel=channel)
             step(c,'master_catalog',channel=channel)
-            result,p=step(c,'master_test:iptv_p2p',channel=channel)
+            result,p=step(c,'master_test:family',channel=channel)
             assert result['master_trial'] and 'Master #' in p['text']
         generate(result['trial_id'],result['channel'],result['peer'],master=True)
     assert len(calls)==3
@@ -91,7 +91,7 @@ def test_master_repeated_generation_does_not_change_customer_trial_history(chann
 def test_regular_contacts_never_get_master_commands(channel):
     with db() as c:
         configure(c)
-        for action in ['master_home','master_catalog','master_history','master_status','master_test:iptv_p2p']:
+        for action in ['master_home','master_catalog','master_history','master_status','master_test:family']:
             result,p=step(c,action,channel=channel)
             assert result is None
         assert not c.execute('SELECT 1 FROM master_trials').fetchone()
@@ -107,7 +107,7 @@ def test_master_telegram_id_can_test_segmented_flow_without_sharing_phone(monkey
         s('home');_,p=s('trial_start')
         assert not p['request_contact']
         s('trialdevice:mobile');s('platform:Android');s('have_app');s('trialapp:'+str(aid));s('app_ready')
-        result,p=s('test:p2power')
+        result,p=s('test:family')
         assert result['master_trial']
         assert c.execute('SELECT count(*) FROM trials').fetchone()[0]==0
         assert c.execute('SELECT phone FROM customers').fetchone()[0] is None
@@ -116,11 +116,11 @@ def test_master_telegram_id_can_test_segmented_flow_without_sharing_phone(monkey
 def test_master_click_duplicates_and_pending_generation_do_not_duplicate_requests():
     with db() as c:
         enable(c);step(c,'master_catalog')
-        result,_=step(c,'master_test:iptv_p2p')
+        result,_=step(c,'master_test:family')
         assert result
-        assert step(c,'master_test:iptv_p2p')[0] is None
+        assert step(c,'master_test:family')[0] is None
         step(c,'master_catalog')
-        result,p=step(c,'master_test:iptv_p2p')
+        result,p=step(c,'master_test:family')
         assert result is None and 'processamento' in p['text']
         assert c.execute('SELECT count(*) FROM master_trials').fetchone()[0]==1
 
@@ -128,7 +128,7 @@ def test_master_click_duplicates_and_pending_generation_do_not_duplicate_request
 def test_revocation_cancels_queued_master_generation_before_external_call(monkeypatch):
     calls=supplier_mock(monkeypatch)
     with db() as c:
-        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:family')
         c.execute('UPDATE settings SET value="" WHERE key="master_whatsapp_phones"')
     generate(result['trial_id'],result['channel'],result['peer'],master=True)
     assert not calls
@@ -140,13 +140,13 @@ def test_revocation_cancels_queued_master_generation_before_external_call(monkey
 def test_master_timeout_history_stays_separate_from_customer_tickets(monkeypatch):
     calls=supplier_mock(monkeypatch,fail=True)
     with db() as c:
-        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:family')
     generate(result['trial_id'],result['channel'],result['peer'],master=True)
     with db() as c:
         assert c.execute('SELECT status FROM master_trials').fetchone()[0]=='review'
         assert c.execute('SELECT count(*) FROM trials').fetchone()[0]==0
         assert c.execute('SELECT count(*) FROM tickets').fetchone()[0]==0
-        step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        step(c,'master_catalog');result,_=step(c,'master_test:family')
         assert result
     assert len(calls)==1
 
@@ -179,7 +179,7 @@ def test_internal_api_dispatches_master_job_and_does_not_grant_panel_session(mon
     with db() as c:enable(c)
     with TestClient(app) as client:
         headers={'Authorization':'Bearer '+WORKER_TOKEN}
-        for i,action in enumerate(['master_home','master_catalog','master_test:iptv_p2p']):
+        for i,action in enumerate(['master_home','master_catalog','master_test:family']):
             r=client.post('/internal/events',headers=headers,json={'channel':'telegram','peer':TG,'event_id':'master-api:'+str(i),'action':action})
             assert r.status_code==200
         assert len(calls)==1
@@ -193,7 +193,7 @@ def test_internal_api_dispatches_master_job_and_does_not_grant_panel_session(mon
 def test_numeric_fallback_after_master_reply_opens_fresh_catalog(monkeypatch):
     supplier_mock(monkeypatch)
     with db() as c:
-        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:family')
     generate(result['trial_id'],result['channel'],result['peer'],master=True)
     with db() as c:
         _,p=step(c,text='1')
@@ -210,7 +210,7 @@ def test_revocation_during_request_prevents_master_access_data_delivery(monkeypa
             return httpx.Response(200,text='Usuário: PRIVATEDEMO\nSenha: PRIVATEPASS',request=httpx.Request(method,url))
     monkeypatch.setattr('app.provider.httpx.Client',Supplier)
     with db() as c:
-        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:family')
     generate(result['trial_id'],result['channel'],result['peer'],master=True)
     with db() as c:
         assert c.execute('SELECT status FROM master_trials').fetchone()[0]=='generated'
@@ -221,7 +221,7 @@ def test_master_can_validate_configured_links_while_public_trials_are_disabled()
     with db() as c:
         enable(c)
         c.execute('UPDATE settings SET value="false" WHERE key="trials_enabled"')
-        step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        step(c,'master_catalog');result,_=step(c,'master_test:family')
         assert result['master_trial']
         c.execute('UPDATE settings SET value="false" WHERE key="master_enabled"')
         _,p=step(c,'home')
@@ -230,7 +230,7 @@ def test_master_can_validate_configured_links_while_public_trials_are_disabled()
 
 def test_restart_marks_interrupted_master_jobs_unconfirmed_without_retry():
     with db() as c:
-        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:iptv_p2p')
+        enable(c);step(c,'master_catalog');result,_=step(c,'master_test:family')
     with TestClient(app):pass
     with db() as c:
         row=c.execute('SELECT status,detail FROM master_trials').fetchone()
