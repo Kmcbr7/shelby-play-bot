@@ -1040,7 +1040,7 @@ def register(app, admin, worker):
                 "VALUES(?,?,?,?,?,?,?,?,?,?,?)",
                 (account_id, known_profile, int(toggles["antilink"]), int(toggles["welcome"]),
                  int(toggles["antispam"]), int(toggles["interactions"]),
-                 "/" if channel == "telegram" else PROFILES.get(known_profile, {}).get("prefix", "!"),
+                PROFILES.get(known_profile, {}).get("prefix", "/" if channel == "telegram" else "!"),
                  description, source,
                  json.dumps(commands), time.time()))
             log_robot(c, account_id, f"Arquivo do robô enviado e identificado ({channel}). Aguardando conectar.", "ok")
