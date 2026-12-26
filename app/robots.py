@@ -193,6 +193,8 @@ def config_of(c, account_id):
         prefix = "."  # prefixo original da Akame (settings.json); "!" era o padrão antigo do painel
     if profile == "lady" and prefix == "!":
         prefix = "#"  # prefixo original da Lady V2 (confing.json)
+    if profile in ("consultas", "consultas_telegram") and prefix == "/":
+        prefix = "!"  # contas Telegram antigas receberam '/' no cadastro inicial
     try:
         settings = json.loads(data.get("settings") or "{}")
     except Exception:
