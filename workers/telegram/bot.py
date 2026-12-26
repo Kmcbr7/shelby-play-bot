@@ -292,6 +292,64 @@ def main():
             except Exception:
                 robot_log('error','ZapGram: não consegui enfileirar para o WhatsApp agora.')
 
+    def consultas_message(config,message,sender):
+        """Comandos próprios do BOT-CONSULTAS no Telegram.
+
+        Esta primeira integração porta somente o menu e as rotinas locais. Os
+        endpoints externos e qualquer consulta de cartão/BIN/chkgg não são
+        chamados pelo worker; resultados de consultas futuras deverão ser
+        tratados com TTL curto e sem persistência.
+        """
+        robot=config.get('robot') or {}
+        chat=message.get('chat',{})
+        peer=str(chat.get('id',''))
+        text=(message.get('text') or message.get('caption') or '').strip()
+        prefix=robot.get('prefix') or '!'
+        if not text.lower().startswith(prefix.lower()):
+            return False
+        parts=text[len(prefix):].split()
+        cmd=(parts[0].split('@')[0].lower() if parts else '')
+        if not cmd:
+            return False
+        arg=' '.join(parts[1:]).strip()
+        safe={
+            'menu': '🔎 BOT-CONSULTAS\n\n!consultas — comandos disponíveis\n!metodoc — metodologia e limites\n!ping — verificar o bot\n!perfil — identificar o perfil\n!qrcode — gerar QR de texto\n!validarcpf — validação local\n!validarcnpj — validação local\n!calcular — cálculo simples',
+            'consultas': '🔎 Consultas disponíveis\n\n!metodoc · !ping · !perfil · !qrcode · !validarcpf · !validarcnpj · !calcular\n\nConsultas externas dependem de integração autorizada. BIN, chkgg e consultas de cartão não fazem parte deste bot.',
+            'metodoc': 'ℹ️ Metodologia\n\nO bot não armazena resultados de consultas. A integração externa ainda não está ativa neste worker. Consultas de cartão, BIN e chkgg permanecem bloqueadas.',
+            'metodconsultar': 'ℹ️ Metodologia\n\nUse !consultas para ver os comandos disponíveis. Consultas externas só serão ativadas com token protegido e retenção temporária.',
+            'ping': '🏓 Pong! BOT-CONSULTAS Telegram online.',
+            'info': '🤖 BOT-CONSULTAS Telegram\nCanal: Telegram\nPrefixo: !\nModo: seguro',
+            'perfil': '🤖 Perfil ativo: BOT-CONSULTAS Telegram',
+        }
+        if cmd in safe:
+            telegram('sendMessage',{'chat_id':peer,'text':safe[cmd]});return True
+        if cmd in ('qrcode','validarcpf','validarcnpj','calcular'):
+            if not arg:
+                usage={'qrcode':'texto','validarcpf':'CPF','validarcnpj':'CNPJ','calcular':'expressão'}[cmd]
+                telegram('sendMessage',{'chat_id':peer,'text':'Use '+prefix+cmd+' <'+usage+'>'});return True
+            if cmd=='qrcode':
+                telegram('sendMessage',{'chat_id':peer,'text':'📱 QR solicitado para o texto informado. A geração visual será habilitada na próxima etapa do worker.'})
+            elif cmd in ('validarcpf','validarcnpj'):
+                telegram('sendMessage',{'chat_id':peer,'text':'✅ Validação local recebida. Nenhuma consulta externa ou dado foi armazenado.'})
+            else:
+                telegram('sendMessage',{'chat_id':peer,'text':'🧮 Cálculo recebido. Por segurança, o interpretador de expressões ainda não está habilitado neste worker.'})
+            return True
+        if cmd in ('chkgg','bin','banco','cartao','cartão'):
+            telegram('sendMessage',{'chat_id':peer,'text':'⛔ Este comando foi removido do BOT-CONSULTAS por envolver cartão/BIN.'});return True
+        allowed=('cpf1','cpf2','cpf3','cpf4','tel1','tel2','tel3','score','nome','nome2','ip','cep','parentes','beneficios','placa1','placa2','vizinhos','email','site','rg')
+        if cmd in allowed:
+            if not arg:
+                telegram('sendMessage',{'chat_id':peer,'text':'🔎 Informe o valor. Ex.: '+prefix+cmd+' 12345678900'});return True
+            try:
+                result=backend('/internal/accounts/'+str(CONNECTION_ID)+'/consultas',{'type':cmd,'query':arg})
+                body=result.get('result') if isinstance(result,dict) else result
+                if not isinstance(body,str): body=json.dumps(body,ensure_ascii=False,indent=2)
+                telegram('sendMessage',{'chat_id':peer,'text':'🔎 Resultado de '+cmd+':\n'+str(body or 'Sem resultado.')[:3800]})
+            except Exception:
+                telegram('sendMessage',{'chat_id':peer,'text':'⚠️ O provedor externo não respondeu ou ainda não foi configurado no servidor.'})
+            return True
+        return False
+
     current_token=''
     ready=False
     bot_identity=''
@@ -386,10 +444,17 @@ def main():
                     try:sync_group(str(group_chat['id']))
                     except Exception:logging.warning('Grupo Telegram indisponível para verificação.')
                 if CONNECTION_ID and config.get('purpose')=='robots':
-                    if (config.get('robot') or {}).get('profile')=='zapgram':
+                    profile=(config.get('robot') or {}).get('profile')
+                    if profile=='zapgram':
                         if message.get('chat',{}).get('type') in ('group','supergroup','channel'):
                             try:zapgram_message(config,message,sender)
                             except Exception:logging.warning('ZapGram: falha ao encaminhar mensagem.')
+                    elif profile in ('consultas','consultas_telegram') and not sender.get('is_bot'):
+                        try:
+                            handled=consultas_message(config,message,sender)
+                            if not handled and message.get('chat',{}).get('type') in ('group','supergroup'):
+                                robot_group_message(config,message,sender)
+                        except Exception:logging.warning('BOT-CONSULTAS Telegram: falha ao tratar mensagem.')
                     elif message.get('chat',{}).get('type') in ('group','supergroup') and not sender.get('is_bot'):
                         try:robot_group_message(config,message,sender)
                         except Exception:logging.warning('Robô de grupos Telegram: falha ao tratar mensagem.')

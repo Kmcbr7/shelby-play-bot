@@ -10,6 +10,7 @@ travas (exploits), sem menu +18 e sem consultas de dados pessoais.
 """
 import io
 import json
+import os
 import re
 import shutil
 import time
@@ -18,6 +19,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from pydantic import BaseModel, Field
+import httpx
 
 from .db import audit, db
 from .security import decrypt, encrypt
@@ -54,6 +56,8 @@ SAKURA_COMMANDS = ['dono', 'menudono', 'menuadm', 'brincadeiras', 'ping', 'info'
 SAKURA_V6_COMMANDS = ['menu', 'figurinhas', 'menuplay', 'menuvip', 'listavip', 'menulogos', 'menuadm', 'menulider', 'infomestre', 'viraraudio', 'videolento', 'videorapido', 'Videocontrario', 'Audiolento', 'Audiorapido', 'Grave', 'Grave2', 'robot', 'Esquilo', 'Estourar', 'estourar2', 'Bass', 'Bass2', 'Bass3', 'Vozmenino', 'tupai', 'reverse', 'fat', 'deep', 'earrape', 'falar', 'faustao', 'chapolin', 'scheyot', 'eminem', 'negobam', 'Legenda', 'Procurado', 'Preso', 'Lixo', 'Deletef', 'Morto', 'Lgbt', 'Merda', 'borrar', 'noturno', 'wasted', 'trigger', 'akinator', 'eununca', 'forca', 'jogodavelha', 'ppt', 'ttt', 'jogar', 'quizanimais', 'anagrama', 'linda', 'lindo', 'gostosa', 'gostoso', 'Gay', 'Feio', 'Corno', 'Vesgo', 'Bebado', 'Beijo', 'Matar', 'Tapa', 'Chute', 'golpista', 'Nazista', 'Chance', 'Casal', 'Rankgay', 'Rankgado', 'Rankcorno', 'Rankgostoso', 'Rankgostosa', 'Ranknazista', 'Rankotakus', 'Rankpau', 'googlesg', 'bolsonaro', 'perfil', 'fixapessoal', 'nick', 'appsvip', 'netflix', 'level', 'Atividade', 'tempo', 'status', 'Rankativos', 'Rankanativos', 'Conselho', 'check', 'listapalavrao', 'Ranklevel', 'admins', 'bug', 'avalie', 'sugestão', 'convite', 'lideres', 'rafa', 'sakura', 'marqueme', 'correio', 'traduzir', 'Emoji2', 'semoji', 'repetir', 'playstore', 'print', 'Tabela', 'celular', 'sn', 'Frases', 'Calcular', 'Bot', 'dono', 'criador', 'alugar', 'pix', 'ban', 'kick', 'ban2', 'listanegra', 'tirardalista', 'infolistanegra', 'listban', 'reviver', 'add', 'promover', 'rebaixar', 'apr', 'digt', 'papof', 'linkgp', 'sorteio', 'sorteio2', 'infosorteio', 'sorteionumero', 'votação', 'infovotação', 'limpar', 'totag', 'marcar', 'marcar2', 'marcarwa', 'hidtag', 'atividades', 'criartabela', 'tabelagp', 'grupoinfo', 'listfake', 'anotar', 'tirarnota', 'anotacoes', 'infonotação', 'revelaranimal', 'revelaranime', 'resetvelha', 'reset', 'enquete', 'regras', 'grupo', 'fechargp', 'abrirgp', 'infocontador', 'bemvindo', 'infobv', 'bemvindo2', 'legendabv', 'legendabv2', 'legendasaiu', 'legendasaiu2', 'fotogp', 'descgp', 'nomegp', 'novolik', 'divug', 'autofigurinha', 'antiporno', 'antinotas', 'antidocumento', 'antifigurinha', 'antiloc', 'anticontato', 'antilink', 'antilinkgp', 'Antiviewonce', 'antifake', 'limitetexto', 'infolimitetexto', 'antiimagem', 'antiaudio', 'antivideo', 'simih', 'simih2', 'ranqueada', 'autoresposta', 'modogamer', 'modozoeira', 'servip', 'addvip', 'delvip', 'ausente', 'voltei', 'block', 'unblock', 'blocklist', 'sermembro', 'listagp', 'entrar', 'sair', 'limparmsg', 'online', 'ganharlevel', 'ganharxp', 'bangp', 'unbangp', 'idgp', 'avisogp', 'boton', 'botoff', 'arquivargp', 'numero-dono', 'Nick-dono', 'nome-bot', 'novoprefixo', 'fotobot', 'infobemvindo', 'fotomenu', 'blockcmd', 'unblockcmd', 'listacomandos', 'limitec', 'antipv', 'antipvon', 'antipvoff', 'antiligar', 'antipalavrão', 'addpalavra', 'delpalavra', 'infopalavrao', 'lorde', 'coronel', 'major', 'capitão', 'tenente', 'sargento', 'vemqrcode', 'corrigir', 'play', 'play2', 'playvideo', 'playvoz', 'instavideo', 'instaaudio', 'tiktokvideo', 'tiktokaudio', 'instagram_video', 'instagram_audio', 'tiktok_video', 'tiktok_audio', 'facebook_video', 'facebook_audio', 'twitter_video', 'twitter_audio', 'buscar', 'busque', 'imgpralink', 'Videopralink', 'mediafire', 'itunes', 's', 'f', 'sticker', 'Attp', 'Attp2', 'Attp3', 'Attp4', 'Attp5', 'Attp6', 'ttp', 'ttp1', 'ttp2', 'ttp3', 'ttp4', 'ttp5', 'ttp6', 'emoji', 'bully', 'cuddle', 'hug', 'lick', 'pat', 'smug', 'bonk', 'yeet', 'blush', 'wave', 'highfive', 'handhold', 'nom', 'bite', 'glomp', 'slap', 'kill', 'happy', 'wink', 'dance', 'cringe', 'poke', 'kiss', 'cry', 'smile', 'Fsticker', 'Toimg', 'togif', 'sfundo', 'placaloli', 'anime', 'roblox', 'meme', 'desenho', 'raiva', 'engraçadas', 'coreana', 'Glitch', 'Glitch3', 'Grafity', 'Space', 'Marvel', 'GamePlay', 'Stone', 'Steel', 'Ffbanner', 'america', 'Mascoteavatar', 'Txtquadrinhos', 'HackNeon', 'EquipeMascote', 'FFavatar', 'Gizquadro', 'Angelglx', 'WingEffect', 'Angelwing', 'Blackpink', 'Girlmascote', 'Mascotegame', 'Fpsmascote', 'Logogame', 'Glitch2', '3DGold', 'shadow', 'efeitoneon', 'cemiterio', 'metalgold', 'narutologo', 'fire', 'romantic', 'smoke', 'papel', 'lovemsg', 'lovemsg2', 'lovemsg3', 'coffecup', 'coffecup2', 'cup', 'florwooden', 'lobometal', 'harryp', 'txtborboleta', 'madeira', 'escudo', 'transformer', 'demongreen', 'wetglass', 'toxic', 'neondevil', 'neongreen', 'Lava', 'Halloween', 'DemonFire', 'Thunderv2', 'Thunder', 'Colaq', 'Luxury', 'Berry', 'Matrix', 'Horror', 'Nuvem', 'Neon', 'Neon1', 'Neon2', 'Neon3d', 'Neon3', 'Neve', 'Areia', 'Vidro', 'Style', 'Pink', 'Carbon', 'Tetalblue', 'Jeans', 'Ossos', 'Asfalto', 'Natal', 'Joker', 'Blood', 'Break', 'Fiction', '3dstone', 'Lapis', 'Gelo', 'Rainbow', 'Metalfire', 'Delete', 'Lerfoto', 'Encurtalink', 'roubar', 'ping', 'animes', 'metadinha2', 'plaq', 'plaq2', 'plaq3', 'plaq4', 'plaq5', 'pesquisar', 'corretor', 'grupos', 'gitclone', 'filme']
 ALEATORY_COMMANDS = ['infopalavrão', 'infolistanegra', 'infobancarac', 'infovotação', 'infocontador', 'infosorteio', 'infobot', 'bug', 'avalie', 'sugestao', 'menudono', 'efeitosimg', 'menuadm', 'menupremium', 'logos', 'brincadeiras', 'alteradores', 'play', 'play2', 'play3', 'play4', 'jooxplay', 'playmp4', 'ytmp4', 'ytmp3', 'facemp4', 'playstore', 'ytsearch', 'mediafire', 'imgpralink', 'videopralink', 'ping', 'bateria', 'gitdobot', 'atividade', 'rankativo', 'checkativo', 'tabela', 'ranklevel', 'ppt', 'jogodavelha', 'quizanime', 'quizanimais', 'anagrama', 'fsticker', 'sticker', 'togif', 'toimg', 'attp', 'ttp', 'attp2', 'attp3', 'attp4', 'attp5', 'attp6', 'ttm', 'ttm2', 'ttm3', 'ttm4', 'gtts', 'tagme', 'emoji', 'conselhobiblico', 'simi', 'perfil', 'tomp3', 'frases', 'fazernick', 'bot', 'kick', 'ban', 'promover', 'rebaixar', 'totag', 'grupo', 'nomegp', 'status', 'limpar', 'atividades', 'linkgp', 'grupoinfo', 'hidetag', 'marcar', 'antidocumento', 'antiloc', 'antilink', 'antilinkhard', 'antifake', 'bemvindo', 'antiimg', 'antiaudio', 'antivideo', 'leveling', 'simih', 'blockcmd', 'unblockcmd', 'legendabv', 'legendasaiu', 'fundobemvindo', 'fundosaiu', 'serpremium', 'listabt', 'listagp', 'limparmsg', 'antipalavrão', 'antiligar', 'antipv', 'addpalavra', 'delpalavra', 'antipvon', 'antipvoff', 'ativo', 'ausente', 'delpremium', 'addpremium', 'fotobot', 'descriçãogp', 'block', 'unblock', 'setprefix', 'bangp', 'unbangp', 'dono2', 'dono3', 'dono4', 'dono5', 'gay', 'feio', 'corno', 'vesgo', 'bebado', 'gostoso', 'gostosa', 'beijo', 'matar', 'tapa', 'chute', 'dogolpe', 'nazista', 'chance', 'casal', 'rankgay', 'rankgado', 'rankcorno', 'rankgostoso', 'rankgostosa', 'ranknazista', 'rankotakus', 'rankpau', 'calunia', 'triggered', 'paisagem', 'qbcabeça', 'legenda', 'vidroqb', 'deletef', 'petmak', 'zombie', 'arteft', 'effect', 'wanted', 'firef', 'preso', 'trash', 'cubof', 'figuborrada', 'gtav', 'rip', 'videolento', 'videorapido', 'videocontrario', 'audiolento', 'audiorapido', 'grave', 'grave2', 'fast', 'esquilo', 'estourar', 'bass', 'bass2', 'vozmenino', 'plaq', 'plaq2', 'plaq3', 'plaq4', 'plaq5', 'placaloli', 'transformer', 'narutologo', 'thunderv2', 'thunder', 'lobometal', 'glitch', 'america', 'demongreen', 'metalgold', 'crossfire', 'shadow', 'wetglass', 'butterfly', 'grass', 'logogame', 'goldplay', 'silverplay', 'folha', 'folha2', 'folha3', 'folha4', 'folha5', 'neondevil', 'show', 'bracelet', 'placa', 'copo', 'papel', 'madeira', 'grafity', 'toxic', 'harryp', 'wooden', 'romantic', 'Gold', 'neon', 'neon2', 'neon3', 'neon4', 'comporn', 'comentarioL', '8bit', 'cemiterio', 'googlelogo', 'flower', 'batle', 'coffe', 'coffe2', 'pubg', 'horror', 'fire', 'stone', 'break', 'hallowen', 'vidro', 'carbon', 'metalblue', 'pink', 'colaq', 'ossos', 'blood', 'areia', 'natal', 'style', 'neve', 'space', 'jokerlogo', 'love', 'larva', 'luxury', 'steel', 'delete', 'ddd', 'premiumlist', 'rename', 'metadinha', 'lerfoto', 'encurtalink', 'menu', 'infodono', 'dono']
 TAKESHI_COMMANDS = ['menuadmin', 'attp', 'brat', 'bratvid', 'exemplosdemensagens', 'fakechat', 'gerarlink', 'info', 'level', 'meulid', 'perfil', 'ping', 'rank', 'rawmessage', 'rename', 'removebg', 'sticker', 'stickeraudio', 'suporte', 'togif', 'toimage', 'tomp3', 'ttp', 'ytsearch', 'horoscopo', 'facebook', 'instagram', 'playaudio', 'playvideo', 'pinterest', 'tiktok', 'tiktokaudio', 'xtwitter', 'ytmp3', 'ytmp4', 'abracar', 'beijar', 'dado', 'jantar', 'lutar', 'matar', 'socar', 'tubes', 'claude', 'deepseek', 'deepseek41', 'flux', 'gemini', 'glm', 'gpt56luna', 'gpt5mini', 'gpt6luna', 'hyimage', 'iasticker', 'qwen37', 'qwen38', 'recraft', 'recraftv2', 'transcrever', 'tts', 'vozbolsonaro', 'vozcapitao', 'vozgoku', 'vozisabela', 'vozlula', 'vozneymar', 'vozsilviosantos', 'blur', 'bolsonaro', 'cadeia', 'contraste', 'espelhar', 'gray', 'inverter', 'naodeagua', 'pixel', 'rip', 'getgroupid', 'off', 'on', 'setmenugif', 'setmenuimage', 'setprefix', 'tema', 'abrir', 'addautoresponder', 'agendarmensagem', 'antiaudio', 'anticall', 'antidocument', 'antievent', 'antigemidao', 'antiimage', 'antilink', 'antilottiesticker', 'antipayment', 'antiproduct', 'antistealth', 'antisticker', 'antistickeraudio', 'antistatusgrupo', 'antivideo', 'autoresponder', 'autosticker', 'ban', 'delete', 'deleteautoresponder', 'exit', 'fechar', 'hidetag', 'legendabv', 'legendasaiu', 'leveling', 'limparchat', 'linkgrupo', 'listautoresponder', 'mute', 'onlyadmin', 'promover', 'rebaixar', 'revelar', 'saldo', 'unmute', 'welcome', 'menu', 'warn', 'unwarn', 'afk', 'setname', 'blockwpp', 'warnreactivate']
+CONSULTAS_COMMANDS = ['menu', 'consultas', 'metodoc', 'metodconsultar', 'ping', 'info', 'perfil', 'qrcode', 'validarcpf', 'validarcnpj', 'calcular', 'bug', 'sugestao', 'avalie', 'antilink', 'welcome', 'ban', 'add', 'promover', 'rebaixar', 'grupo', 'abrirgp', 'fechagp', 'linkgp', 'marcar', 'tagall', 'cpf1', 'cpf2', 'cpf3', 'cpf4', 'tel1', 'tel2', 'tel3', 'score', 'nome', 'nome2', 'ip', 'cep', 'parentes', 'beneficios', 'placa1', 'placa2', 'vizinhos', 'email', 'site', 'rg']
+
 CATALOG = [
     {"profile": "akame", "name": "Akame Bot V10", "channel": "whatsapp", "prefix": ".",
      "description": "Base completa: menu de admin e dono, anti-link e proteções, boas-vindas, brincadeiras, logos, downloads, pesquisas e IA.",
@@ -79,6 +83,12 @@ CATALOG = [
     {"profile": "takeshi", "name": "Takeshi Bot", "channel": "whatsapp", "prefix": "/",
      "description": "Base brasileira atualizada multifunções: menu principal e admin, anti-link e proteções, boas-vindas, brincadeiras, figurinhas, downloads e IA.",
      "commands": TAKESHI_COMMANDS},
+    {"profile": "consultas", "name": "BOT-CONSULTAS", "channel": "whatsapp", "prefix": "!",
+     "description": "BOT-CONSULTAS para WhatsApp, com menu próprio e comandos não relacionados a cartão. Consultas externas exigem integração autorizada e controles de privacidade.",
+     "commands": CONSULTAS_COMMANDS},
+    {"profile": "consultas_telegram", "name": "BOT-CONSULTAS Telegram", "channel": "telegram", "prefix": "!",
+     "description": "BOT-CONSULTAS no Telegram, com token BotFather exclusivo, menu próprio e comandos não relacionados a cartão.",
+     "commands": CONSULTAS_COMMANDS},
     {"profile": "zapgram", "name": "ZapGram", "channel": "telegram", "prefix": "!",
      "description": "Encaminhador: pega as mensagens de um grupo/canal de origem no Telegram e envia para outros grupos do Telegram e do WhatsApp, com filtros, topo e rodapé.",
      "commands": ["menuEncaminhar", "encaminhar", "origem", "destinos", "ping"]},
@@ -106,7 +116,7 @@ def infer_profile(profile, name="", source_name="", description="", commands=Non
     """Robô antigo/upload pode estar salvo como 'custom' mesmo sendo a base
     Akame/Venom; sem reconhecer, o worker responde o menu genérico e ignora
     o prefixo original (.menu da Akame não respondia)."""
-    if profile in ("akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "zapgram", "telegram"):
+    if profile in ("akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "consultas", "consultas_telegram", "zapgram", "telegram"):
         return profile
     haystack = " ".join(str(x or "") for x in (name, source_name, description)).lower()
     cmds = {str(c).lower() for c in (commands or [])}
@@ -116,6 +126,10 @@ def infer_profile(profile, name="", source_name="", description="", commands=Non
         return "zapgram"
     if "takeshi" in haystack:
         return "takeshi"
+    if "consultas telegram" in haystack:
+        return "consultas_telegram"
+    if "consultas" in haystack or "global consultas" in haystack or "skynerd" in haystack:
+        return "consultas"
     if ("scheyot" in haystack or "sakura v6" in haystack or "sakura-botv6" in haystack
             or "sakura bot v6" in haystack):
         return "sakura_v6"
@@ -325,13 +339,13 @@ def _public(c, row):
 
 
 class NewRobot(BaseModel):
-    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "zapgram"]
+    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "consultas", "consultas_telegram", "zapgram"]
     name: str = Field(default="", max_length=80)
     token: str = Field(default="", max_length=200)
 
 
 class SwitchRobot(BaseModel):
-    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi"]
+    profile: Literal["akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "consultas", "consultas_telegram"]
     name: str = Field(default="", max_length=80)
 
 
@@ -1000,7 +1014,7 @@ def register(app, admin, worker):
         description = ("Identificado do arquivo: " + ", ".join(found) + "."
                        if found else "Robô de grupos identificado do arquivo.")
         known_profile = infer_profile("custom", bot_name, source, description, commands)
-        if known_profile in ("akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi"):
+        if known_profile in ("akame", "venom", "lady", "uzumaki", "sakura", "sakura_v6", "aleatory", "takeshi", "consultas", "consultas_telegram"):
             description = PROFILES[known_profile]["description"]
             commands = PROFILES[known_profile]["commands"]
             bot_name = PROFILES[known_profile]["name"]
@@ -1071,6 +1085,45 @@ def register(app, admin, worker):
             if queued:
                 log_robot(c, account_id, f"ZapGram: mensagem encaminhada para {queued} grupo(s) do WhatsApp.", "ok")
             return {"ok": True, "queued": queued}
+
+    @internal.post("/{account_id}/consultas")
+    def consultas_proxy(account_id: int, body: dict):
+        """Consulta efêmera no provedor licenciado do BOT-CONSULTAS.
+
+        O token fica somente no ambiente do servidor. Nenhum resultado é
+        gravado em SQLite, cache, log ou arquivo. Cartão, BIN, chkgg e banco
+        são rejeitados por allowlist, não por convenção de nome.
+        """
+        allowed = {
+            "cpf1", "cpf2", "cpf3", "cpf4", "tel1", "tel2", "tel3",
+            "score", "nome", "nome2", "ip", "cep", "parentes", "beneficios",
+            "placa1", "placa2", "vizinhos", "email", "site", "rg",
+        }
+        query_type = str(body.get("type") or "").strip().lower()
+        query = str(body.get("query") or "").strip()[:160]
+        if query_type not in allowed:
+            raise HTTPException(422, "Tipo de consulta não permitido.")
+        if not query:
+            raise HTTPException(422, "Informe o valor da consulta.")
+        with db() as c:
+            row = _robot(c, account_id)
+            cfg = config_of(c, account_id)
+            if row["channel"] not in ("whatsapp", "telegram") or cfg["profile"] not in ("consultas", "consultas_telegram"):
+                raise HTTPException(409, "Esta conta não é um BOT-CONSULTAS.")
+            if cfg.get("state") not in (None, "", "running"):
+                raise HTTPException(409, "BOT-CONSULTAS está pausado.")
+        token = os.getenv("CONSULTAS_TOKEN", "").strip()
+        endpoint = os.getenv("CONSULTAS_API_URL", "https://xanax-apis.online/api/consultas").strip()
+        if not token:
+            raise HTTPException(503, "Integração externa ainda não configurada no servidor.")
+        try:
+            response = httpx.get(endpoint, params={"type": query_type, "query": query, "apitoken": token}, timeout=15.0)
+            response.raise_for_status()
+            result = response.json()
+        except (httpx.HTTPError, ValueError):
+            raise HTTPException(502, "O provedor externo não respondeu corretamente.")
+        # A resposta só existe durante esta requisição; não é persistida.
+        return {"ok": True, "type": query_type, "result": result}
 
     @internal.post("/{account_id}/robot-ai")
     def worker_robot_ai(account_id: int, body: dict):

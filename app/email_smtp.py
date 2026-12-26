@@ -1,8 +1,8 @@
-"""E-mail profissional Shelby: Brevo (HTTPS) ou SMTP, recibo e recuperação.
+"""E-mail profissional Shelby: Brevo (HTTPS) ou SMTP, recibo, entrega e recuperação.
 
 - Senha SMTP salva criptografada (Fernet), nunca devolvida ao painel.
-- Recibo e recuperação saem por fila (email_outbox) com chave de deduplicação:
-  reprocessar pagamento não duplica recibo; SMTP nunca roda dentro da transação.
+- Recibo, entrega e recuperação saem por fila (email_outbox) com chave de deduplicação:
+  reprocessar pagamento não duplica mensagens; SMTP nunca roda dentro da transação.
 - Recuperação de senha do admin: token de uso único, validade curta, resposta
   genérica (não vaza se o e-mail existe) e 2FA preservado.
 """
@@ -424,6 +424,41 @@ def enqueue_receipt(c, order_id):
         + '<p style="color:#9fc3e8">Sua entrega fica guardada na Área do Cliente. Precisa de ajuda? Toque em <b>Suporte</b> no atendimento Shelby.</p></div>')
     return enqueue(c, 'receipt', f'receipt:order:{order_id}', order['email'].strip(),
                    f'Pagamento confirmado · Pedido #{order_id} · Shelby Systems', text, body_html)
+
+
+def enqueue_delivery(c, order_id, title, content):
+    """Enfileira a entrega liberada para o comprador, uma vez por pedido."""
+    cfg = snapshot(c)
+    if not enabled(cfg) or not content:
+        return False
+    order = c.execute(
+        'SELECT o.id,cu.name,cu.email FROM orders o '
+        'JOIN customers cu ON cu.id=o.customer_id WHERE o.id=?', (order_id,)
+    ).fetchone()
+    if not order or not valid_email(order['email'] or ''):
+        return False
+    name = order['name'] or 'cliente'
+    area = f'{BASE_URL}/cliente' if BASE_URL.startswith('https://') else ''
+    text = (
+        f'Olá, {name}!\n\nSua compra foi liberada e a entrega está disponível.\n\n'
+        f'Pedido: #{order_id}\nProduto: {title}\n\n{content}\n\n'
+        + (f'Você também pode consultar na Área do Cliente: {area}\n\n' if area else '')
+        + 'Guarde este e-mail. Se precisar de ajuda, fale com o Suporte Shelby.\n\n'
+        'Shelby Systems'
+    )
+    body_html = (
+        '<div style="font-family:Arial,sans-serif;background:#061225;color:#eef7ff;padding:32px;border-radius:16px;max-width:560px;margin:auto">'
+        '<div style="color:#e8c36b;font-weight:bold;letter-spacing:2px">SHELBY SYSTEMS</div>'
+        '<h2 style="margin:12px 0">Sua entrega está liberada</h2>'
+        f'<p>Olá, {html.escape(name)}! Sua compra foi liberada.</p>'
+        f'<p><b>Pedido #{order_id}</b><br>{html.escape(title)}</p>'
+        '<div style="white-space:pre-wrap;background:#0d203c;padding:16px;border-radius:10px;color:#eef7ff">'
+        f'{html.escape(content)}</div>'
+        + (f'<p><a href="{html.escape(area)}" style="background:#42d9f2;color:#04101f;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:bold">Acessar minha Área do Cliente</a></p>' if area else '')
+        + '<p style="color:#9fc3e8">Guarde este e-mail. Se precisar de ajuda, fale com o Suporte Shelby.</p></div>'
+    )
+    return enqueue(c, 'delivery', f'delivery:order:{order_id}', order['email'].strip(),
+                   f'Entrega liberada · Pedido #{order_id} · Shelby Systems', text, body_html)
 
 
 def process_outbox(limit=10):

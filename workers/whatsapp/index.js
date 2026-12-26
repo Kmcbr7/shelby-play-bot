@@ -407,12 +407,13 @@ function robotSave(patch){
 }
 function robotProfile(){
   const saved=robot&&robot.profile;
-  if(['akame','venom','lady','uzumaki','sakura','sakura_v6','aleatory','takeshi','telegram'].includes(saved))return saved;
+  if(['akame','venom','lady','uzumaki','sakura','sakura_v6','aleatory','takeshi','consultas','telegram'].includes(saved))return saved;
   // Robô antigo/upload salvo como custom: reconhece a base pelo nome/arquivo,
   // senão o menu original e o prefixo dela nunca são usados.
   const haystack=[robot&&robot.name,robot&&robot.source_name,robot&&robot.description].join(' ').toLowerCase();
   const cmds=new Set((robot&&robot.commands||[]).map(c=>String(c).toLowerCase()));
   if(haystack.includes('takeshi')||cmds.has('antilottiesticker')||cmds.has('antistatusgrupo'))return 'takeshi';
+  if(haystack.includes('consultas')||haystack.includes('skynerd')||cmds.has('metodoc')||cmds.has('cpf1'))return 'consultas';
   if(haystack.includes('aleatory')||haystack.includes('manokill')||cmds.has('efeitosimg')||cmds.has('infocontador'))return 'aleatory';
   if(haystack.includes('scheyot')||haystack.includes('sakura v6')||haystack.includes('sakura-botv6')||cmds.has('menulider')||cmds.has('menuplay')||cmds.has('infomestre'))return 'sakura_v6';
   if(haystack.includes('sakura')||cmds.has('modobrincadeira')||cmds.has('linkgp2')||cmds.has('ativargp'))return 'sakura';
@@ -1288,7 +1289,33 @@ async function robotCommand(message,peer,sender,parsed){
     const menus={menu:'menu',menuadmin:'menuadmin',menuadm:'menuadmin'};
     if(menus[cmd]){await robotSay(peer,takeshiMenu(menus[cmd]));return true;}
   }
-  if(profile!=='akame'&&profile!=='venom'&&profile!=='lady'&&profile!=='uzumaki'&&profile!=='sakura'&&profile!=='sakura_v6'&&profile!=='aleatory'&&profile!=='takeshi'){
+  if(profile==='consultas'){
+    if(cmd==='menu'||cmd==='consultas'){
+      await robotSay(peer,'🔎 *BOT-CONSULTAS*\n\n'+prefix+'metodoc — como usar\n'+prefix+'ping — testar conexão\n'+prefix+'validarcpf — validar apenas os dígitos\n'+prefix+'validarcnpj — validar apenas os dígitos\n'+prefix+'qrcode — gerar QR de texto/link\n'+prefix+'calcular — cálculo local\n'+prefix+'perfil — seu perfil\n\nComandos administrativos de grupo seguem disponíveis conforme a permissão do grupo.');
+      return true;
+    }
+    if(cmd==='metodoc'||cmd==='metodconsultar'){
+      await robotSay(peer,'📘 Consultas disponíveis nesta integração: validação matemática local de CPF/CNPJ, cálculo, QR Code e utilitários. Consultas de dados pessoais, placa, telefone, e-mail, score, BIN e cartão não são executadas sem provedor autorizado, consentimento e controles de privacidade.');
+      return true;
+    }
+    if(['chkgg','bin','banco'].includes(cmd)){
+      await robotSay(peer,'⛔ Este comando foi removido por envolver cartão/BIN.');
+      return true;
+    }
+    if(['cpf1','cpf2','cpf3','cpf4','tel1','tel2','tel3','score','nome','nome2','ip','cep','parentes','beneficios','placa1','placa2','vizinhos','email','site','rg'].includes(cmd)){
+      if(!arg){await robotSay(peer,'🔎 Informe o valor. Ex.: '+prefix+cmd+' 12345678900');return true;}
+      try{
+        const result=await backend('/internal/accounts/'+CONNECTION_ID+'/consultas',{type:cmd,query:arg});
+        const body=typeof result.result==='string'?result.result:JSON.stringify(result.result,null,2);
+        await robotSay(peer,'🔎 Resultado de '+cmd+':\n'+String(body||'Sem resultado.').slice(0,3500));
+      }catch(error){
+        const status=error?.status||error?.response?.status;
+        await robotSay(peer,status===503?'⚠️ A integração externa ainda não foi configurada no servidor.':'⚠️ O provedor externo não respondeu. Tente novamente mais tarde.');
+      }
+      return true;
+    }
+  }
+  if(profile!=='akame'&&profile!=='venom'&&profile!=='lady'&&profile!=='uzumaki'&&profile!=='sakura'&&profile!=='sakura_v6'&&profile!=='aleatory'&&profile!=='takeshi'&&profile!=='consultas'){
     if(cmd==='menu'){await robotSay(peer,'🤖 *'+(robot.name||'Robô de grupos')+'*\n\n'+prefix+'menu — este menu\n'+prefix+'ping — testar o robô\n'+prefix+'ban — remover (responda a mensagem)\n'+prefix+'marcar — marcar todos');return true;}
   }
   if(cmd==='ping'){await robotSay(peer,profile==='akame'?'🏓 Pong!':'🏓 Pong! Robô online.');return true;}

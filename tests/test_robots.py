@@ -22,7 +22,7 @@ def test_robot_area_catalog_create_and_isolation():
     with TestClient(app) as client:
         h = admin(client)
         data = client.get('/api/robots').json()
-        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'zapgram']
+        assert [c['profile'] for c in data['catalog']] == ['akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'consultas', 'consultas_telegram', 'zapgram']
         assert data['robots'] == []
         created = client.post('/api/robots', headers=h, json={'profile': 'akame'}).json()
         assert created['name'] == 'Akame Bot V10' and created['channel'] == 'whatsapp'
@@ -541,7 +541,7 @@ def test_aleatory_takeshi_catalog_create_and_upload_recognition():
         h = admin(client)
         catalog = {c['profile']: c for c in client.get('/api/robots').json()['catalog']}
         assert [c['profile'] for c in client.get('/api/robots').json()['catalog']] == [
-            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'zapgram']
+            'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6', 'aleatory', 'takeshi', 'consultas', 'consultas_telegram', 'zapgram']
         ale = catalog['aleatory']
         assert ale['name'] == 'Aleatory Bot' and ale['channel'] == 'whatsapp'
         assert ale['prefix'] == '!'  # prefixo original (dono/settings.json)
@@ -577,7 +577,7 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         catalog = {c['profile']: c for c in data['catalog']}
         assert [c['profile'] for c in data['catalog']] == [
             'akame', 'venom', 'lady', 'uzumaki', 'sakura', 'sakura_v6',
-            'aleatory', 'takeshi', 'zapgram']
+            'aleatory', 'takeshi', 'consultas', 'consultas_telegram', 'zapgram']
         v6 = catalog['sakura_v6']
         assert v6['name'] == 'Sakura Bot V6' and v6['channel'] == 'whatsapp'
         assert v6['prefix'] == '!'  # prefixo original (dono/settings.json V6.9.5)
@@ -662,7 +662,7 @@ def test_sakura_v6_catalog_create_switch_upload_and_delete_robot():
         assert deleted.status_code == 200, deleted.text
         assert deleted.json()['ok'] is True
         after = client.get('/api/robots').json()
-        assert len(after['catalog']) == 9
+        assert len(after['catalog']) == 11
         ids = [r['id'] for r in after['robots']]
         assert created['id'] not in ids
         assert other['id'] in ids and uploaded['id'] in ids and zap['id'] in ids

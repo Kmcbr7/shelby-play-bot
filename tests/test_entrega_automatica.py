@@ -7,6 +7,7 @@ Renovação de cliente ativo estende a validade e entrega sozinha.
 import json
 import time
 
+from app import email_smtp
 from app.db import db
 from app.delivery import after_payment, vault
 from app.orders import apply_action
@@ -59,6 +60,25 @@ def test_app_com_conteudo_entrega_sozinho_no_cofre_e_avisa_no_chat():
         before = len(texts(c))
         assert after_payment(c, oid)['already'] is True
         assert len(vault(c, cid)) == 1 and len(texts(c)) == before
+
+
+def test_entrega_automatica_enfileira_email_uma_vez(monkeypatch):
+    monkeypatch.setattr(email_smtp, 'enabled', lambda cfg: True)
+    monkeypatch.setattr(email_smtp, 'snapshot', lambda c: {'email_receipt_enabled': 'true'})
+    with db() as c:
+        cid = customer(c)
+        aid = c.execute(
+            "INSERT INTO apps(name,price,validity,active,license_type,delivery_mode,delivery_content)"
+            " VALUES('Player Pro',4990,'anual',1,'paid','automatic',?)",
+            (encrypt('Licença: EMAIL-123'),)).lastrowid
+        oid = order(c, cid, app_id=aid)
+        apply_action(c, oid, 'paid', 'admin')
+        row = c.execute("SELECT * FROM email_outbox WHERE kind='delivery'").fetchone()
+        assert row and row['recipient'] == 'ana@example.com'
+        assert 'EMAIL-123' in row['body_text'] and 'EMAIL-123' in row['body_html']
+        assert c.execute("SELECT count(*) FROM email_outbox WHERE kind='delivery'").fetchone()[0] == 1
+        assert after_payment(c, oid)['already'] is True
+        assert c.execute("SELECT count(*) FROM email_outbox WHERE kind='delivery'").fetchone()[0] == 1
 
 
 def test_app_automatico_sem_conteudo_fica_pendente_sem_fingir_entrega():

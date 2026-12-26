@@ -1,8 +1,7 @@
 """Entrega automática de produtos após pagamento confirmado.
 
 Regra aprovada por Káryston: pagamento confirmado/liberação válida entrega
-sozinho na Área do Cliente (cofre principal), avisa no chat e o e-mail é só
-recibo. Produto sem conteúdo/configuração de entrega cadastrada NÃO finge
+sozinho na Área do Cliente (cofre principal), avisa no chat e também enfileira uma cópia da entrega por e-mail. Produto sem conteúdo/configuração de entrega cadastrada NÃO finge
 entrega: fica pendente de configuração, com estado claro no Master.
 App TV terceirizado e plano novo mantêm o desenho aprovado (ele ativa no
 fornecedor e confirma; o sistema entrega). Renovação de cliente com acesso
@@ -85,6 +84,8 @@ def _deliver(c, order, title, content, chat_text):
     c.execute("UPDATE orders SET status='fulfilled' WHERE id=? AND status='paid'", (order['id'],))
     queue(c, order['channel'], order['peer'], chat_text,
           [['client_area', '👤 Área do Cliente'], ['support', '🛠️ Suporte']], kind='important')
+    from .email_smtp import enqueue_delivery
+    enqueue_delivery(c, order['id'], title, content)
     audit(c, 'system', 'order_auto_delivered', order['id'])
     return True
 
@@ -161,6 +162,8 @@ def record_manual_delivery(c, order, title, content):
     if not first:
         c.execute("UPDATE deliveries SET title=?,content=?,status='delivered',detail='',delivered_at=?"
                   ' WHERE order_id=?', (title, encrypt(content), time.time(), order['id']))
+    from .email_smtp import enqueue_delivery
+    enqueue_delivery(c, order['id'], title, content)
 
 
 def vault(c, customer_id, limit=20):
