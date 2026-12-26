@@ -305,9 +305,14 @@ def main():
         peer=str(chat.get('id',''))
         text=(message.get('text') or message.get('caption') or '').strip()
         prefix=robot.get('prefix') or '!'
-        if not text.lower().startswith(prefix.lower()):
+        # Telegram também usa /start e /menu por convenção. Aceitamos ambos
+        # os formatos para o perfil de consultas sem alterar o prefixo salvo.
+        command_prefix=prefix
+        if robot.get('profile')=='consultas_telegram' and text.startswith('/'):
+            command_prefix='/'
+        if not text.lower().startswith(command_prefix.lower()):
             return False
-        parts=text[len(prefix):].split()
+        parts=text[len(command_prefix):].split()
         cmd=(parts[0].split('@')[0].lower() if parts else '')
         if not cmd:
             return False
@@ -321,6 +326,7 @@ def main():
             'info': '🤖 BOT-CONSULTAS Telegram\nCanal: Telegram\nPrefixo: !\nModo: seguro',
             'perfil': '🤖 Perfil ativo: BOT-CONSULTAS Telegram',
         }
+        if cmd=='start': cmd='menu'
         if cmd in safe:
             telegram('sendMessage',{'chat_id':peer,'text':safe[cmd]});return True
         if cmd in ('qrcode','validarcpf','validarcnpj','calcular'):
