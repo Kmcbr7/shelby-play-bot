@@ -317,11 +317,13 @@ def main():
         if not cmd:
             return False
         arg=' '.join(parts[1:]).strip()
+        allowed=('cpf1','cpf2','cpf3','cpf4','tel1','tel2','tel3','score','nome','nome2','ip','cep','parentes','beneficios','placa1','placa2','vizinhos','email','site','rg')
+        allowed_text=' · '.join('!'+item for item in allowed)
         safe={
-            'menu': '🔎 BOT-CONSULTAS\n\n!consultas — comandos disponíveis\n!metodoc — metodologia e limites\n!ping — verificar o bot\n!perfil — identificar o perfil\n!qrcode — gerar QR de texto\n!validarcpf — validação local\n!validarcnpj — validação local\n!calcular — cálculo simples',
-            'consultas': '🔎 Consultas disponíveis\n\n!metodoc · !ping · !perfil · !qrcode · !validarcpf · !validarcnpj · !calcular\n\nConsultas externas dependem de integração autorizada. BIN, chkgg e consultas de cartão não fazem parte deste bot.',
-            'metodoc': 'ℹ️ Metodologia\n\nO bot não armazena resultados de consultas. A integração externa ainda não está ativa neste worker. Consultas de cartão, BIN e chkgg permanecem bloqueadas.',
-            'metodconsultar': 'ℹ️ Metodologia\n\nUse !consultas para ver os comandos disponíveis. Consultas externas só serão ativadas com token protegido e retenção temporária.',
+            'menu': '🔎 BOT-CONSULTAS\n\n!consultas — lista completa\n!metodoc — metodologia e limites\n!ping — verificar o bot\n!perfil — identificar o perfil\n!qrcode — gerar QR de texto\n!validarcpf — validação local\n!validarcnpj — validação local\n!calcular — cálculo simples\n\nConsultas externas:\n'+allowed_text+'\n\nComandos de cartão, BIN, chkgg e banco foram removidos.',
+            'consultas': '🔎 Consultas permitidas\n\n'+allowed_text+'\n\nTambém: !metodoc · !ping · !perfil · !qrcode · !validarcpf · !validarcnpj · !calcular\n\nCartão, BIN, chkgg e banco não fazem parte deste bot.',
+            'metodoc': 'ℹ️ Metodologia\n\nAs consultas permitidas usam o provedor licenciado configurado no servidor. O resultado não é salvo em banco, arquivo ou cache persistente. Cartão, BIN, chkgg e banco permanecem bloqueados.',
+            'metodconsultar': 'ℹ️ Use !consultas para ver a lista completa. Cada consulta externa precisa do token licenciado configurado no servidor.',
             'ping': '🏓 Pong! BOT-CONSULTAS Telegram online.',
             'info': '🤖 BOT-CONSULTAS Telegram\nCanal: Telegram\nPrefixo: !\nModo: seguro',
             'perfil': '🤖 Perfil ativo: BOT-CONSULTAS Telegram',
@@ -342,7 +344,6 @@ def main():
             return True
         if cmd in ('chkgg','bin','banco','cartao','cartão'):
             telegram('sendMessage',{'chat_id':peer,'text':'⛔ Este comando foi removido do BOT-CONSULTAS por envolver cartão/BIN.'});return True
-        allowed=('cpf1','cpf2','cpf3','cpf4','tel1','tel2','tel3','score','nome','nome2','ip','cep','parentes','beneficios','placa1','placa2','vizinhos','email','site','rg')
         if cmd in allowed:
             if not arg:
                 telegram('sendMessage',{'chat_id':peer,'text':'🔎 Informe o valor. Ex.: '+prefix+cmd+' 12345678900'});return True
