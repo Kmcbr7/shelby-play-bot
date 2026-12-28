@@ -746,6 +746,8 @@ def handle(c,event):
         product_id=action.split(':',1)[1]
         p=c.execute('SELECT id,name,category FROM products WHERE id=? AND active=1',(product_id,)).fetchone()
         if p:
+            interest={'bases_apps':'interesse:produto:bases-apps','ready_flows':'interesse:produto:fluxos-prontos','courses_ebooks':'interesse:produto:cursos-ebooks','ai_prompts':'interesse:produto:prompts-ia','scripts':'interesse:produto:scripts'}.get(p['category'])
+            if customer and interest: record_interest(c,customer['id'],interest)
             state['await']='human'
             state['support_path']=True
             state['category']='Interesse em produto digital'
