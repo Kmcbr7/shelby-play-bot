@@ -762,7 +762,7 @@ def handle(c,event):
             try:
                 charge=charge_for_order(c,order,customer,'Shelby Systems · '+p['name'])
                 link=public_link(charge)
-                send(f'💳 Pedido #{order_id} · {p["name"]}\\n\\n💰 Total: {money(p["price"])}\\n\\nPague pelo QR Code ou Pix copia e cola nesta página. A entrega será liberada automaticamente somente após a confirmação do provedor.\\n\\n🔗 Página segura de pagamento: {link}\\n⏳ Validade: {expiration_minutes(c)} minutos.',[['products','🛍️ Produtos'],BACK],kind='important')
+                send(f'💳 Pedido #{order_id} · {p["name"]}\n\n💰 Total: {money(p["price"])}\n\nPague pelo QR Code ou Pix copia e cola nesta página. A entrega será liberada automaticamente somente após a confirmação do provedor.\n\n🔗 Página segura de pagamento: {link}\n⏳ Validade: {expiration_minutes(c)} minutos.',[['products','🛍️ Produtos'],BACK],kind='important')
             except Exception as exc:
                 c.execute('UPDATE orders SET status="cancelled" WHERE id=?',(order_id,))
                 notify(c,f'Falha ao gerar Pix · produto pedido #{order_id}',str(exc)[:200])
