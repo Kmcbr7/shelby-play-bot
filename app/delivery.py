@@ -106,7 +106,32 @@ def after_payment(c, order_id):
         return {'state': 'delivered', 'already': True}
     customer = c.execute('SELECT * FROM customers WHERE id=?', (order['customer_id'],)).fetchone()
 
-    # 1) Produto/aplicativo com entrega automática configurada por ele.
+    # 1) Produto digital: só libera conteúdo após o pedido estar efetivamente pago.
+    if order['product_id']:
+        product = c.execute('SELECT * FROM products WHERE id=?', (order['product_id'],)).fetchone()
+        if not product:
+            _record(c, order, 'Produto digital', '', 'pending_config',
+                    'Produto não encontrado no catálogo; pagamento confirmado, entrega requer conferência.')
+            return {'state': 'pending_config', 'title': 'Produto digital'}
+        if (product['delivery_mode'] or 'manual') != 'automatic':
+            _record(c, order, product['name'], '', 'manual_activation',
+                    'Pagamento confirmado; entrega configurada para processamento manual.')
+            return {'state': 'manual_activation', 'title': product['name']}
+        try:
+            content = decrypt(product['delivery_content']).strip() if product['delivery_content'] else ''
+        except Exception:
+            content = ''
+        if product['link_url']:
+            content = (content + '\\n\\n' if content else '') + 'Link de acesso: ' + product['link_url']
+        if not content:
+            _record(c, order, product['name'], '', 'pending_config',
+                    'Pagamento confirmado, mas o conteúdo/link de entrega não está cadastrado.')
+            return {'state': 'pending_config', 'title': product['name']}
+        _deliver(c, order, product['name'], content,
+                 f"✅ Pagamento confirmado e entrega liberada!\\n\\n{product['name']} já está na sua Área do Cliente, no cofre de entregas.\\nGuarde esse acesso para consultar quando precisar.")
+        return {'state': 'delivered', 'title': product['name']}
+
+    # 2) Produto/aplicativo com entrega automática configurada por ele.
     if order['app_id']:
         app = c.execute('SELECT * FROM apps WHERE id=?', (order['app_id'],)).fetchone()
         content = ''
