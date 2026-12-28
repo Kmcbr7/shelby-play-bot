@@ -236,7 +236,7 @@ def listing(table: str,s=Depends(require_admin)):
         raise HTTPException(404)
     with db() as c:
         if table=='orders':
-            rows=c.execute('SELECT o.*,c.name,c.phone,coalesce(p.tier,a.name,p.service) AS service,p.days,p.devices,d.status AS delivery_status,d.detail AS delivery_detail FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id LEFT JOIN deliveries d ON d.order_id=o.id ORDER BY o.id DESC LIMIT 500').fetchall()
+            rows=c.execute('SELECT o.*,c.name,c.phone,coalesce(p.tier,a.name,pr.name,p.service) AS service,p.days,p.devices,d.status AS delivery_status,d.detail AS delivery_detail FROM orders o JOIN customers c ON c.id=o.customer_id LEFT JOIN plans p ON p.id=o.plan_id LEFT JOIN apps a ON a.id=o.app_id LEFT JOIN products pr ON pr.id=o.product_id LEFT JOIN deliveries d ON d.order_id=o.id ORDER BY o.id DESC LIMIT 500').fetchall()
         elif table=='trials':
             rows=c.execute('SELECT t.id,t.customer_id,t.kind,t.status,t.expires,t.created,c.name,c.phone FROM trials t JOIN customers c ON c.id=t.customer_id ORDER BY t.id DESC LIMIT 500').fetchall()
         else:
