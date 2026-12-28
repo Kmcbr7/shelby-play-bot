@@ -33,7 +33,7 @@ def faq(ctx): return [f'faq:{ctx}', FAQ_LABEL]
 # Menu comercial reorganizado. Os identificadores dos fluxos antigos são preservados
 # para manter a segmentação de teste, planos, renovação, apps e suporte.
 HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
-PRODUCTS = [['apps','📺 Ativação de Apps Smart'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
+PRODUCTS = [['prodcat:bases_apps','📱 Bases de Apps'],['prodcat:ready_flows','🔄 Fluxos prontos'],['prodcat:courses_ebooks','🎓 Cursos e eBooks'],['prodcat:ai_prompts','🤖 Prompts para IA'],['prodcat:scripts','💻 Scripts'],faq('products'),BACK]
 SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🔧 Assistência Técnica'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
 TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],faq('tv_services'),BACK]
 PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],faq('programming'),['services','↩️ Serviços'],BACK]
@@ -51,7 +51,7 @@ SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in
 # o contexto daquela opção. Texto livre fora desse caminho não chama a IA.
 FAQ_CONTEXTS = {
  'products':('Produtos','geral'),'apps':('Ativação de Apps Smart','app_tv'),'app':('Ativação de Apps Smart','app_tv'),
- 'modified_apps':('Apps modificados','apps_modificados'),'ready_flows':('Fluxos prontos','fluxos'),
+ 'bases_apps':('Bases de Apps','bases_apps'),'modified_apps':('Bases de Apps','bases_apps'),'ready_flows':('Fluxos prontos','fluxos'),
  'courses_ebooks':('Cursos e eBooks','cursos_ebooks'),'ai_prompts':('Prompts para IA','prompts'),
  'scripts':('Scripts','scripts'),'services':('Serviços','geral'),
  'programming':('Programação','programacao'),'development':('Desenvolvimento','desenvolvimento'),
@@ -710,9 +710,50 @@ def handle(c,event):
             client_area('client_area')
         else:
             send('🔒 Esta opção é exclusiva para clientes com cadastro ativo.\n\nSe você já contratou, use o mesmo contato da compra ou fale com a equipe.',[['plans','💳 Planos e contratação'],['support:human','🛠️ Suporte'],['tv_services','↩️ Serviços TV'],BACK])
-    elif action in ['modified_apps','ready_flows','courses_ebooks','ai_prompts','scripts']:
-        labels={'modified_apps':'🛠️ Apps modificados','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
-        send(f'{labels[action]}\n\nCatálogo em preparação. Em breve você poderá consultar os produtos disponíveis e comprar pelo próprio atendimento.',[faq(action),['products','↩️ Produtos'],BACK])
+    elif action.startswith('prodcat:'):
+        category=action.split(':',1)[1]
+        labels={'bases_apps':'📱 Bases de Apps','ready_flows':'🔄 Fluxos prontos','courses_ebooks':'🎓 Cursos e eBooks','ai_prompts':'🤖 Prompts para IA','scripts':'💻 Scripts'}
+        if category not in labels:
+            send('Categoria não encontrada.',[['products','↩️ Produtos'],BACK])
+        else:
+            items=c.execute('SELECT id,name,price,product_type FROM products WHERE category=? AND active=1 ORDER BY name,id',(category,)).fetchall()
+            options=[[f'prod:{p["id"]}',f'{p["name"]} · '+('Gratuito' if p['product_type']=='free' else money(p['price']))] for p in items]
+            if options:
+                send(labels[category]+'\nEscolha um item para ver os detalhes:',options+[['products','↩️ Produtos'],BACK])
+            else:
+                send(labels[category]+'\n\nAinda não há itens publicados nesta categoria. Nosso catálogo será atualizado em breve.',[faq('products'),['products','↩️ Produtos'],BACK])
+    elif action.startswith('prod:'):
+        product_id=action.split(':',1)[1]
+        p=c.execute('SELECT * FROM products WHERE id=? AND active=1',(product_id,)).fetchone()
+        if not p:
+            send('Este produto não está disponível no momento.',[['products','↩️ Produtos'],BACK])
+        else:
+            state.clear()
+            state.update(product_id=p['id'],product_category=p['category'])
+            price='Gratuito' if p['product_type']=='free' else money(p['price'])
+            msg=f'📦 {p["name"]}\n\n{p["description"] or "Consulte os detalhes com nossa equipe."}\n\n💳 Valor: {price}'
+            if p['image_url']: msg+='\n🖼️ '+p['image_url']
+            if p['product_type']=='free' and p['delivery_mode']=='automatic' and p['delivery_content']:
+                msg+='\n\n'+decrypt(p['delivery_content'])
+                if p['link_url']: msg+='\n'+p['link_url']
+                send(msg,[['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],['products','🛍️ Produtos'],BACK])
+            elif p['product_type']=='free' and p['link_url']:
+                msg+='\n\nAcesse pelo link: '+p['link_url']
+                send(msg,[['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],['products','🛍️ Produtos'],BACK])
+            else:
+                send(msg,[['prod_interest:'+str(p['id']),'🙋 Tenho interesse'],['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],BACK])
+    elif action.startswith('prod_interest:'):
+        product_id=action.split(':',1)[1]
+        p=c.execute('SELECT id,name,category FROM products WHERE id=? AND active=1',(product_id,)).fetchone()
+        if p:
+            state['await']='human'
+            state['support_path']=True
+            state['category']='Interesse em produto digital'
+            state['ai_category']='Interesse em produto digital · '+p['name']
+            state['product_interest']=p['id']
+            send('🙋 Interesse registrado em '+p['name']+'.\n\nEnvie sua dúvida ou diga que deseja adquirir este produto. Nossa equipe dará continuidade ao atendimento.',[BACK])
+        else:
+            send('Este produto não está disponível no momento.',[['products','↩️ Produtos'],BACK])
     elif action in ['programming','development','web_design','automation','group_robots','pc_maintenance','other_service']:
         send(f'{SERVICE_LABELS[action]}\n\nEscolha o tipo de serviço que você procura:',SERVICE_MENUS[action],key='services')
     elif action in SERVICE_ITEMS:

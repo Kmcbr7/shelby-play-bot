@@ -226,6 +226,8 @@ from .email_smtp import register as register_email
 register_email(app,require_admin)
 from .sheets_sync import register as register_sheets_sync
 register_sheets_sync(app,require_admin)
+from .product_catalog import register as register_products
+register_products(app,require_admin)
 
 TABLES={'customers','orders','plans','tickets','apps','audit','trials','conversations'}
 @app.get('/api/{table}')
