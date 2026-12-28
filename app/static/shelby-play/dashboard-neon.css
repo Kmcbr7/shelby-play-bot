@@ -1,0 +1,34 @@
+/* SHELBY SYSTEMS — referência visual aprovada (azul neon premium).
+   Somente apresentação: preserva funções, dados reais, menu atual e banner rotativo. */
+body:not(.login){background:radial-gradient(1000px 520px at 85% -10%,rgba(0,120,255,.22),transparent 65%),radial-gradient(700px 420px at 0% 110%,rgba(0,90,255,.14),transparent 60%),#030b1d!important}
+body:not(.login) #sidebar{background:linear-gradient(180deg,#04122b,#020918)!important;border-right:1px solid #0e3a66!important}
+body:not(.login) #sidebar nav button{border-radius:10px!important;color:#c7dcf5!important}
+body:not(.login) #sidebar nav button:hover{background:rgba(0,140,255,.12)!important;color:#fff!important}
+body:not(.login) #sidebar nav button.active{background:linear-gradient(90deg,#0077ff,#00a2ff)!important;color:#fff!important;box-shadow:0 6px 22px rgba(0,140,255,.45)}
+body:not(.login) header{background:rgba(3,13,32,.92)!important;border-bottom:1px solid #0e3a66!important}
+body:not(.login) .ui-surface,body:not(.login) .card{background:linear-gradient(160deg,rgba(10,32,66,.92),rgba(4,16,38,.94))!important;border:1px solid #14508c!important;border-radius:16px!important;box-shadow:0 14px 34px rgba(0,10,40,.45),inset 0 1px 0 rgba(120,200,255,.08)!important}
+body:not(.login) .ui-welcome{margin:6px 0 4px}
+body:not(.login) .ui-welcome-pill{display:inline-block;padding:5px 14px;border:1px solid #1d6fb8;border-radius:999px;background:rgba(0,120,255,.14);color:#7fd0ff;font-size:12px;font-weight:600}
+body:not(.login) .ui-welcome h2{font-size:34px;margin:12px 0 4px;color:#fff;letter-spacing:-.5px}
+body:not(.login) .ui-welcome h2 span{color:#19b6ff}
+body:not(.login) .ui-welcome p{color:#a9c6e4;margin:0;font-size:14px}
+body:not(.login) .ui-stat{background:linear-gradient(160deg,rgba(10,32,66,.95),rgba(4,16,38,.95))!important;border:1px solid #14508c!important;border-radius:16px!important;box-shadow:0 14px 30px rgba(0,10,40,.4)!important}
+body:not(.login) .ui-stat-icon{display:inline-grid;place-items:center;width:46px;height:46px;border-radius:50%;color:#fff;flex:0 0 46px}
+body:not(.login) .ui-stat-icon .ui-icon{width:22px;height:22px}
+body:not(.login) .tone-1 .ui-stat-icon{background:linear-gradient(135deg,#0077ff,#00c2ff);box-shadow:0 8px 20px rgba(0,140,255,.5)}
+body:not(.login) .tone-2 .ui-stat-icon{background:linear-gradient(135deg,#7b2ff7,#c026d3);box-shadow:0 8px 20px rgba(150,60,255,.45)}
+body:not(.login) .tone-3 .ui-stat-icon{background:linear-gradient(135deg,#00b36b,#22e08a);box-shadow:0 8px 20px rgba(0,200,120,.4)}
+body:not(.login) .tone-4 .ui-stat-icon{background:linear-gradient(135deg,#f59e0b,#facc15);box-shadow:0 8px 20px rgba(245,180,0,.4)}
+body:not(.login) .tone-1{color:#19b6ff}body:not(.login) .tone-2{color:#c084fc}body:not(.login) .tone-3{color:#34e39a}body:not(.login) .tone-4{color:#facc15}
+body:not(.login) .ui-spark{display:block;width:100%;height:34px;margin-top:10px;opacity:.9}
+body:not(.login) .ui-line-chart{display:block;width:100%;height:170px;margin-top:14px;border-bottom:1px solid #14508c;background:repeating-linear-gradient(to top,transparent 0,transparent 41px,rgba(30,100,170,.25) 42px,transparent 43px)}
+body:not(.login) .ui-task b{background:rgba(0,140,255,.16)!important;color:#7fd0ff!important}
+body:not(.login) .ui-bottom-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:20px}
+body:not(.login) .ui-bottom-card{text-align:left;padding:20px;border-radius:16px;border:1px solid #14508c;background:linear-gradient(160deg,rgba(10,32,66,.95),rgba(4,16,38,.95));color:#eaf4ff;box-shadow:0 14px 30px rgba(0,10,40,.4);cursor:pointer}
+body:not(.login) .ui-bottom-card:hover{border-color:#19b6ff;transform:translateY(-2px)}
+body:not(.login) .ui-bottom-head{display:flex;justify-content:space-between;gap:10px;font-weight:650;font-size:15px}
+body:not(.login) .ui-bottom-head b{color:#19b6ff;font-size:12px;font-weight:600}
+body:not(.login) .ui-bottom-card strong{display:block;font-size:30px;margin:14px 0 3px;color:#fff}
+body:not(.login) .ui-bottom-card small{color:#9fc0e2;font-size:12px}
+@media(max-width:900px){body:not(.login) .ui-bottom-cards{grid-template-columns:1fr}body:not(.login) .ui-welcome h2{font-size:26px}}
+@media(max-width:700px){body:not(.login) .ui-stat-icon{width:38px;height:38px;flex-basis:38px}body:not(.login) .ui-line-chart{height:130px}}
