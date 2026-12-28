@@ -123,7 +123,7 @@ def init_db():
             'customers': [('blocked','INTEGER DEFAULT 0'),('archived','INTEGER DEFAULT 0'),('email', "TEXT DEFAULT ''"), ('contact_phone', "TEXT DEFAULT ''"), ('devices', 'INTEGER DEFAULT 1'), ('telegram_username', "TEXT DEFAULT ''")],
             'plans': [('tier', "TEXT DEFAULT ''")],
             'apps': [('store_url', "TEXT DEFAULT ''"), ('license_type', "TEXT DEFAULT 'paid'"), ('trial_days', 'INTEGER DEFAULT 0'), ('trial_kinds', "TEXT DEFAULT ''")],
-            'orders': [('archived', 'INTEGER DEFAULT 0'), ('app_id', 'INTEGER REFERENCES apps(id)'), ('activation_data', "TEXT DEFAULT ''")],
+            'orders': [('archived', 'INTEGER DEFAULT 0'), ('app_id', 'INTEGER REFERENCES apps(id)'), ('product_id', 'INTEGER REFERENCES products(id)'), ('activation_data', "TEXT DEFAULT ''")],
             'tickets': [('assumed', 'INTEGER DEFAULT 0'), ('offline', 'INTEGER DEFAULT 0'), ('recado', "TEXT DEFAULT ''"), ('brief', "TEXT DEFAULT ''"), ('notified', 'REAL DEFAULT 0'), ('notice_pending', 'INTEGER DEFAULT 0')],
             'trials': [('plan_id', 'INTEGER'), ('context', "TEXT DEFAULT '{}'" ), ('archived', 'INTEGER DEFAULT 0')]
         }
