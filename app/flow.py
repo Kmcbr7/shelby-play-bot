@@ -34,17 +34,17 @@ def faq(ctx): return [f'faq:{ctx}', FAQ_LABEL]
 # para manter a segmentação de teste, planos, renovação, apps e suporte.
 HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
 PRODUCTS = [['apps','📺 Ativação de Apps Smart'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
-SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['group_robots','🛡️ Robôs para grupos · mensal'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
+SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['pc_maintenance','🔧 Assistência Técnica'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
 TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],faq('tv_services'),BACK]
 PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],faq('programming'),['services','↩️ Serviços'],BACK]
 DEVELOPMENT = [['svc_development:system','⚙️ Sistemas e plataformas'],['svc_development:mobile','📱 Aplicativos mobile'],['svc_development:backend','🧠 Back-end e APIs'],['svc_development:frontend','🖥️ Front-end e painéis'],['svc_development:integration','🔗 Integrações de sistemas'],['svc_development:custom','🧩 Desenvolvimento personalizado'],faq('development'),['services','↩️ Serviços'],BACK]
 WEB_DESIGN = [['svc_web_design:landing','🚀 Landing pages'],['svc_web_design:website','🌐 Sites institucionais'],['svc_web_design:store','🛍️ Lojas virtuais'],['svc_web_design:visual','🎨 Identidade visual'],['svc_web_design:responsive','📱 Design responsivo'],['svc_web_design:custom','🧩 Projeto personalizado'],faq('web_design'),['services','↩️ Serviços'],BACK]
-AUTOMATION = [['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],faq('automation'),['services','↩️ Serviços'],BACK]
-GROUP_ROBOTS = [['svc_group_robots:monthly','📅 Plano mensal para grupos'],['svc_group_robots:protection','🛡️ Proteção anti-link e anti-spam'],['svc_group_robots:welcome','👋 Boas-vindas e interações'],['svc_group_robots:forwarding','🔄 Encaminhamento entre canais'],['svc_group_robots:custom','🧩 Configuração sob medida'],faq('group_robots'),['services','↩️ Serviços'],BACK]
-PC_MAINTENANCE = [['svc_pc_maintenance:diagnosis','🔎 Diagnóstico e orçamento'],['svc_pc_maintenance:format','💾 Formatação e instalação'],['svc_pc_maintenance:optimization','⚡ Otimização do computador'],['svc_pc_maintenance:network','🌐 Rede e conectividade'],['svc_pc_maintenance:security','🛡️ Segurança e limpeza'],['svc_pc_maintenance:remote','🖥️ Suporte remoto'],faq('pc_maintenance'),['services','↩️ Serviços'],BACK]
+AUTOMATION = [['group_robots','👑 Bot Gestor'],['svc_automation:whatsapp','💬 Automação para WhatsApp'],['svc_automation:typebot','🧩 Typebot'],['svc_automation:n8n','⚡ n8n e integrações'],['svc_automation:ai','🤖 IA para atendimento'],['svc_automation:workflow','🔄 Fluxos automatizados'],['svc_automation:custom','🧩 Automação personalizada'],faq('automation'),['services','↩️ Serviços'],BACK]
+GROUP_ROBOTS = [['svc_group_robots:monthly','📅 Plano mensal para grupos'],['svc_group_robots:protection','🛡️ Proteção anti-link e anti-spam'],['svc_group_robots:welcome','👋 Boas-vindas e interações'],['svc_group_robots:forwarding','🔄 Encaminhamento entre canais'],['svc_group_robots:custom','🧩 Configuração sob medida'],faq('group_robots'),['automation','↩️ Bots e automações'],BACK]
+PC_MAINTENANCE = [['svc_pc_maintenance:computer','🖥️ Computador'],['svc_pc_maintenance:notebook','💻 Notebook'],['svc_pc_maintenance:tvbox','📦 TV Box'],['svc_pc_maintenance:tv','📺 TV'],faq('pc_maintenance'),['services','↩️ Serviços'],BACK]
 OTHER_SERVICE = [['svc_other_service:consulting','💡 Consultoria'],['svc_other_service:setup','⚙️ Configuração'],['svc_other_service:technical','🛠️ Suporte técnico'],['svc_other_service:project','📋 Projeto sob medida'],['svc_other_service:partnership','🤝 Parcerias'],['svc_other_service:custom','🧩 Outro serviço'],faq('other_service'),['services','↩️ Serviços'],BACK]
 SERVICE_MENUS = {'programming': PROGRAMMING, 'development': DEVELOPMENT, 'web_design': WEB_DESIGN, 'automation': AUTOMATION, 'group_robots': GROUP_ROBOTS, 'pc_maintenance': PC_MAINTENANCE, 'other_service': OTHER_SERVICE}
-SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'group_robots':'🛡️ Robôs para grupos · mensal', 'pc_maintenance':'🖥️ Manutenção de PC', 'other_service':'🧩 Outro serviço'}
+SERVICE_LABELS = {'programming':'💻 Programação', 'development':'🌐 Desenvolvimento', 'web_design':'🎨 Web Design', 'automation':'🤖 Bots e automações', 'group_robots':'👑 Bot Gestor', 'pc_maintenance':'🔧 Assistência Técnica', 'other_service':'🧩 Outro serviço'}
 SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in menu if key.startswith('svc_')}
 
 # ❓ Tirar dúvidas: item final de cada submenu. Ao tocar, a IA abre já sabendo
@@ -55,8 +55,8 @@ FAQ_CONTEXTS = {
  'courses_ebooks':('Cursos e eBooks','cursos_ebooks'),'ai_prompts':('Prompts para IA','prompts'),
  'scripts':('Scripts','scripts'),'services':('Serviços','geral'),
  'programming':('Programação','programacao'),'development':('Desenvolvimento','desenvolvimento'),
- 'web_design':('Web Design','web_design'),'automation':('Bots e automações','bots_automacoes'),'group_robots':('Robôs para grupos · mensal','robos_grupos'),
- 'pc_maintenance':('Manutenção de PC','manutencao'),'other_service':('Outro serviço','outro_servico'),
+ 'web_design':('Web Design','web_design'),'automation':('Bots e automações','bots_automacoes'),'group_robots':('Bot Gestor','robos_grupos'),
+ 'pc_maintenance':('Assistência Técnica','manutencao'),'other_service':('Outro serviço','outro_servico'),
  'tv_services':('Serviços TV','tv'),'plans':('Planos','tv'),'trial':('Teste gratuito TV Live','tv'),
  'geral':('Shelby Systems','geral'),
 }
@@ -90,12 +90,10 @@ SERVICE_DETAILS = {
     'svc_group_robots:welcome':'Mensagem de boas-vindas, interações e comandos para os membros do grupo. Valor mensal a definir conforme o canal e a quantidade de grupos.',
     'svc_group_robots:forwarding':'Encaminhamento automático de mensagens de um grupo ou canal de origem para destinos no Telegram e no WhatsApp. Valor mensal a definir conforme origem e destinos.',
     'svc_group_robots:custom':'Configuração do robô de grupos conforme a necessidade do seu grupo ou canal. Valor mensal a definir após a análise do pedido.',
-    'svc_pc_maintenance:diagnosis':'Avaliação do problema e orientação do serviço necessário.',
-    'svc_pc_maintenance:format':'Formatação, instalação e configuração do sistema.',
-    'svc_pc_maintenance:optimization':'Melhoria de desempenho, inicialização e organização do computador.',
-    'svc_pc_maintenance:network':'Configuração e diagnóstico de rede, Wi-Fi e conexão.',
-    'svc_pc_maintenance:security':'Limpeza, atualização e orientações básicas de segurança.',
-    'svc_pc_maintenance:remote':'Atendimento remoto conforme a disponibilidade e o problema.',
+    'svc_pc_maintenance:computer':'Diagnóstico, formatação, otimização, rede, segurança e suporte para computador.',
+    'svc_pc_maintenance:notebook':'Diagnóstico, formatação, otimização, rede, segurança e suporte para notebook.',
+    'svc_pc_maintenance:tvbox':'Configuração, atualização, aplicativos, rede e diagnóstico da sua TV Box.',
+    'svc_pc_maintenance:tv':'Configuração, aplicativos, rede, imagem, som e diagnóstico da sua TV.',
     'svc_other_service:consulting':'Conversa inicial para entender a melhor solução para o seu caso.',
     'svc_other_service:setup':'Configuração de ferramentas, contas e recursos digitais.',
     'svc_other_service:technical':'Ajuda técnica para uma necessidade que não esteja nas categorias.',
@@ -725,7 +723,9 @@ def handle(c,event):
         # Suporte e descrever a necessidade por texto.
         state['category']=f'Solicitação de serviço · {SERVICE_LABELS[category]}'
         if category=='group_robots':
-            send(f'{label}\n\n{detail}\n\nPara pedir o orçamento, toque em ❓ Tirar dúvidas e envie o formulário:\n1) Canal (WhatsApp ou Telegram)\n2) Quantidade de grupos ou canais\n3) O que o robô precisa fazer no seu grupo\n\nA equipe responde com o valor mensal e os próximos passos.',[faq(action),['services','↩️ Serviços'],BACK])
+            send(f'{label}\n\n{detail}\n\nPara pedir o orçamento, toque em ❓ Tirar dúvidas e envie o formulário:\n1) Canal (WhatsApp ou Telegram)\n2) Quantidade de grupos ou canais\n3) O que o robô precisa fazer no seu grupo\n\nA equipe responde com o valor mensal e os próximos passos.',[faq(action),['automation','↩️ Bots e automações'],BACK])
+        elif category=='pc_maintenance':
+            send(f'{label}\n\n{detail}\n\nPara pedir o orçamento, toque em ❓ Tirar dúvidas e envie o formulário:\n1) Marca e modelo do aparelho\n2) Qual é o problema\n3) Sua cidade e se prefere atendimento remoto ou presencial\n\nA equipe responde com o orçamento e os próximos passos.',[faq(action),['pc_maintenance','↩️ Assistência Técnica'],BACK])
         else:
             send(f'{label}\n\n{detail}\n\nPara solicitar ou tirar dúvidas, toque em ❓ Tirar dúvidas e conte o que você precisa, o prazo e a faixa de investimento, se já souber.',[faq(action),['services','↩️ Serviços'],BACK])
     elif action=='master_home':

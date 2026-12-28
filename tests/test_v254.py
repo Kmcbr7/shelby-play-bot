@@ -320,7 +320,7 @@ def test_main_menu_order_pitch_and_about_still_works():
         assert last(c, MASTER_PEER)['options'][-1][0] == 'master_home'
         c.execute('INSERT INTO apps(name,price,validity,brands,instructions,active,license_type) VALUES("IBO Pro",3000,"1 ano","LG","",1,"paid")')
         ev(c, action='apps')
-        assert texts(c)[-1].startswith('📲 Apps premium') and 'IBO Pro' in json.dumps(last(c)['options'], ensure_ascii=False)
+        assert texts(c)[-1].startswith('📺 Ativação de Apps Smart') and 'IBO Pro' in json.dumps(last(c)['options'], ensure_ascii=False)
 
 
 # ------------------------------------------------------------------ E · Área do Cliente

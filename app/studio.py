@@ -46,7 +46,7 @@ STEPS = {
     'products': {'label': 'Produtos', 'text': '🛍️ Produtos\nEscolha uma categoria:',
                  'buttons': [['apps', '📺 App TV'], ['modified_apps', '🛠️ Apps modificados'], ['ready_flows', '🔄 Fluxos prontos'], ['courses_ebooks', '🎓 Cursos e eBooks'], ['ai_prompts', '🤖 Prompts para IA'], ['scripts', '💻 Scripts'], _BACK]},
     'services': {'label': 'Serviços', 'text': '💼 Serviços\nEscolha o que você precisa:',
-                 'buttons': [['tv_services', '📺 Serviços TV'], ['programming', '💻 Programação'], ['development', '🌐 Desenvolvimento'], ['web_design', '🎨 Web Design'], ['automation', '🤖 Bots e automações'], ['pc_maintenance', '🖥️ Manutenção de PC'], ['other_service', '🧩 Outro serviço'], _BACK]},
+                 'buttons': [['tv_services', '📺 Serviços TV'], ['programming', '💻 Programação'], ['development', '🌐 Desenvolvimento'], ['web_design', '🎨 Web Design'], ['automation', '🤖 Bots e automações'], ['pc_maintenance', '🔧 Assistência Técnica'], ['other_service', '🧩 Outro serviço'], _BACK]},
     'tv_services': {'label': 'Serviços TV', 'text': '📺 Serviços TV\nEscolha uma opção:',
                     'buttons': [['trial_start', '📺 TV Live'], ['plans', '💳 Planos'], ['client_shortcut', '👤 Sou cliente'], ['support', '🛠️ Suporte ao cliente'], _BACK]},
     'about': {'label': 'Conhecer a Shelby Systems',

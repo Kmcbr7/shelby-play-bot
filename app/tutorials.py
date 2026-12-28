@@ -40,7 +40,7 @@ CATEGORIES = {
     'desenvolvimento': 'Desenvolvimento',
     'web_design': 'Web Design',
     'bots_automacoes': 'Bots e automações',
-    'manutencao': 'Manutenção de PC',
+    'manutencao': 'Assistência Técnica',
     'outro_servico': 'Outro serviço',
     'geral': 'Geral / todos',
 }

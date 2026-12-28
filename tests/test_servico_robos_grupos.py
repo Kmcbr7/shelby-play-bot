@@ -6,7 +6,7 @@ valor mensal a definir, pedido pelo formulário (❓ Tirar dúvidas).
 import json
 
 from app.db import db
-from app.flow import GROUP_ROBOTS, SERVICE_DETAILS, SERVICE_ITEMS, SERVICES, handle
+from app.flow import AUTOMATION, GROUP_ROBOTS, SERVICE_DETAILS, SERVICE_ITEMS, SERVICES, handle
 
 PHONE = '5511977775555'
 _serial = 0
@@ -25,7 +25,8 @@ def step(c, action='', text='', channel='whatsapp'):
 
 
 def test_catalogo_sem_nomes_de_robos_e_sem_preco():
-    assert ['group_robots', '🛡️ Robôs para grupos · mensal'] in SERVICES
+    assert ['group_robots', '👑 Bot Gestor'] in AUTOMATION
+    assert 'group_robots' not in dict(SERVICES)
     texto = json.dumps([GROUP_ROBOTS, {k: SERVICE_DETAILS[k] for k in SERVICE_ITEMS
                                        if k.startswith('svc_group_robots:')}], ensure_ascii=False).lower()
     for nome in ROBOT_NAMES:
@@ -38,7 +39,9 @@ def test_fluxo_servicos_robos_grupos_formulario():
     with db() as c:
         step(c, 'home')
         _, p = step(c, 'services')
-        assert 'group_robots' in dict(p['options'])
+        assert 'group_robots' not in dict(p['options'])
+        _, p = step(c, 'automation')
+        assert dict(p['options'])['group_robots'] == '👑 Bot Gestor'
         _, p = step(c, 'group_robots')
         assert 'svc_group_robots:monthly' in dict(p['options'])
         assert 'faq:group_robots' in dict(p['options'])
@@ -61,4 +64,4 @@ def test_tirar_duvidas_robos_grupos():
         step(c, 'services')
         step(c, 'group_robots')
         _, p = step(c, 'faq:group_robots')
-        assert 'Robôs para grupos' in p['text']
+        assert 'Bot Gestor' in p['text']
