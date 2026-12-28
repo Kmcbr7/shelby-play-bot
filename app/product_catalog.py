@@ -38,7 +38,7 @@ def register(app, require_admin):
     def create_product(body: ProductEdit,s=Depends(require_admin)):
         if body.category not in CATEGORIES: raise HTTPException(422,'Categoria inválida.')
         if body.product_type=='free' and body.price!=0: raise HTTPException(422,'Produto gratuito deve ter preço zero.')
-        if body.product_type=='paid' and body.delivery_mode=='automatic': raise HTTPException(422,'Entrega automática para produtos pagos depende da integração de pagamento; use entrega manual nesta etapa.')
+        if body.product_type=='paid' and body.delivery_mode=='automatic' and not (body.delivery_content.strip() or body.link_url.strip()): raise HTTPException(422,'Para entrega automática, cadastre o conteúdo ou link de acesso.')
         _url(body.image_url); _url(body.link_url)
         with db() as c:
             value=encrypt(body.delivery_content) if body.delivery_content.strip() else ''
@@ -50,6 +50,7 @@ def register(app, require_admin):
     def update_product(product_id:int,body:ProductEdit,s=Depends(require_admin)):
         if body.category not in CATEGORIES: raise HTTPException(422,'Categoria inválida.')
         if body.product_type=='free' and body.price!=0: raise HTTPException(422,'Produto gratuito deve ter preço zero.')
+        if body.product_type=='paid' and body.delivery_mode=='automatic' and not (body.delivery_content.strip() or body.link_url.strip()): raise HTTPException(422,'Para entrega automática, cadastre o conteúdo ou link de acesso.')
         _url(body.image_url); _url(body.link_url)
         with db() as c:
             if not c.execute('SELECT 1 FROM products WHERE id=?',(product_id,)).fetchone(): raise HTTPException(404,'Produto não encontrado.')
