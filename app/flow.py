@@ -33,7 +33,7 @@ def faq(ctx): return [f'faq:{ctx}', FAQ_LABEL]
 # Menu comercial reorganizado. Os identificadores dos fluxos antigos são preservados
 # para manter a segmentação de teste, planos, renovação, apps e suporte.
 HOME = [['products','🛍️ Produtos'],['services','💼 Serviços'],['client_area','👤 Área do Cliente'],['support','🛠️ Suporte']]
-PRODUCTS = [['apps','📺 App TV'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
+PRODUCTS = [['apps','📺 Ativação de Apps Smart'],['modified_apps','🛠️ Apps modificados'],['ready_flows','🔄 Fluxos prontos'],['courses_ebooks','🎓 Cursos e eBooks'],['ai_prompts','🤖 Prompts para IA'],['scripts','💻 Scripts'],faq('products'),BACK]
 SERVICES = [['tv_services','📺 Serviços TV'],['programming','💻 Programação'],['development','🌐 Desenvolvimento'],['web_design','🎨 Web Design'],['automation','🤖 Bots e automações'],['group_robots','🛡️ Robôs para grupos · mensal'],['pc_maintenance','🖥️ Manutenção de PC'],['other_service','🧩 Outro serviço'],faq('services'),BACK]
 TV_SERVICES = [['trial_start','📺 TV Live'],['plans','💳 Planos'],['client_shortcut','👤 Sou cliente'],faq('tv_services'),BACK]
 PROGRAMMING = [['svc_programming:python','🐍 Python e scripts'],['svc_programming:web','🌐 Sistemas web'],['svc_programming:api','🔌 Integrações e APIs'],['svc_programming:database','🗃️ Banco de dados'],['svc_programming:fix','🛠️ Correção e melhorias'],['svc_programming:custom','🧩 Projeto personalizado'],faq('programming'),['services','↩️ Serviços'],BACK]
@@ -50,7 +50,7 @@ SERVICE_ITEMS = {key: label for menu in SERVICE_MENUS.values() for key, label in
 # ❓ Tirar dúvidas: item final de cada submenu. Ao tocar, a IA abre já sabendo
 # o contexto daquela opção. Texto livre fora desse caminho não chama a IA.
 FAQ_CONTEXTS = {
- 'products':('Produtos','geral'),'apps':('App TV','app_tv'),'app':('App TV','app_tv'),
+ 'products':('Produtos','geral'),'apps':('Ativação de Apps Smart','app_tv'),'app':('Ativação de Apps Smart','app_tv'),
  'modified_apps':('Apps modificados','apps_modificados'),'ready_flows':('Fluxos prontos','fluxos'),
  'courses_ebooks':('Cursos e eBooks','cursos_ebooks'),'ai_prompts':('Prompts para IA','prompts'),
  'scripts':('Scripts','scripts'),'services':('Serviços','geral'),
@@ -823,7 +823,7 @@ def handle(c,event):
         if not customer or not state.get('profile_ready'):
             profile('payment')
         elif (state.get('purpose')=='activation' and not app) or (state.get('purpose')!='activation' and not p):
-            send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📲 Apps premium'],BACK])
+            send('Selecione novamente o plano ou aplicativo.',[PLANS_BACK,['apps','📺 Ativação de Apps Smart'],BACK])
         elif not automatic_enabled(c) and (not setting(c,'pix_key') or not setting(c,'pix_name')):
             send('O pagamento está sendo configurado. Nossa equipe pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
         else:
@@ -1040,9 +1040,9 @@ def handle(c,event):
         state['purpose']='activation'
         apps=c.execute('SELECT * FROM apps WHERE active=1 AND license_type="paid" AND price>0 ORDER BY name').fetchall()
         if apps:
-            send('📲 Apps premium\n\nEscolha o aplicativo para consultar preço, validade e instruções. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[faq('apps'),BACK])
+            send('📺 Ativação de Apps Smart\n\nAtivação de aplicativos para Smart TVs, Android TV e TV Box. Escolha um aplicativo para consultar preço, validade e compatibilidade. A licença do app é independente da assinatura Shelby Systems.',[[f'app:{a["id"]}',f'📲 {a["name"]} · {money(a["price"])}'] for a in apps]+[faq('apps'),BACK])
         else:
-            send('📲 Apps premium\n\nNo momento não há aplicativos premium disponíveis para ativação.',[faq('apps'),BACK])
+            send('📺 Ativação de Apps Smart\n\nNo momento não há aplicativos disponíveis para ativação. Nossa equipe atualizará o catálogo em breve.',[faq('apps'),BACK])
     elif action.startswith('app:'):
         a=c.execute('SELECT * FROM apps WHERE id=? AND active=1 AND license_type="paid" AND price>0',(action.split(':',1)[1],)).fetchone()
         if a:
@@ -1073,7 +1073,7 @@ def handle(c,event):
             tut_cat=FAQ_CONTEXTS.get(cat,('','geral'))[1]
         elif ctx=='app' and state.get('activation_app'):
             row=c.execute('SELECT name FROM apps WHERE id=?',(state['activation_app'],)).fetchone()
-            label=f"App TV · {row['name']}" if row else 'App TV'
+            label=f"Ativação de Apps Smart · {row['name']}" if row else 'Ativação de Apps Smart'
             tut_cat='app_tv'
         else:
             label,tut_cat=FAQ_CONTEXTS.get(ctx,('Shelby Systems','geral'))
