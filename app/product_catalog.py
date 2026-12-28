@@ -38,6 +38,7 @@ def register(app, require_admin):
     def create_product(body: ProductEdit,s=Depends(require_admin)):
         if body.category not in CATEGORIES: raise HTTPException(422,'Categoria inválida.')
         if body.product_type=='free' and body.price!=0: raise HTTPException(422,'Produto gratuito deve ter preço zero.')
+        if body.product_type=='paid' and body.delivery_mode=='automatic': raise HTTPException(422,'Entrega automática para produtos pagos depende da integração de pagamento; use entrega manual nesta etapa.')
         _url(body.image_url); _url(body.link_url)
         with db() as c:
             value=encrypt(body.delivery_content) if body.delivery_content.strip() else ''

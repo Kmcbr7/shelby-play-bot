@@ -733,6 +733,7 @@ def handle(c,event):
             price='Gratuito' if p['product_type']=='free' else money(p['price'])
             msg=f'📦 {p["name"]}\n\n{p["description"] or "Consulte os detalhes com nossa equipe."}\n\n💳 Valor: {price}'
             if p['image_url']: msg+='\n🖼️ '+p['image_url']
+            if p['product_type']=='paid' and p['link_url']: msg+='\n🔗 Link para compra: '+p['link_url']
             if p['product_type']=='free' and p['delivery_mode']=='automatic' and p['delivery_content']:
                 msg+='\n\n'+decrypt(p['delivery_content'])
                 if p['link_url']: msg+='\n'+p['link_url']
