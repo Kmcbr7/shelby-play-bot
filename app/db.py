@@ -40,6 +40,13 @@ def init_db():
         CREATE TABLE IF NOT EXISTS apps(id INTEGER PRIMARY KEY, name TEXT, price INTEGER, validity TEXT, brands TEXT, instructions TEXT, active INTEGER DEFAULT 1);
         CREATE TABLE IF NOT EXISTS products(id INTEGER PRIMARY KEY, category TEXT NOT NULL, name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', price INTEGER NOT NULL DEFAULT 0, product_type TEXT NOT NULL DEFAULT 'paid', image_url TEXT NOT NULL DEFAULT '', link_url TEXT NOT NULL DEFAULT '', delivery_mode TEXT NOT NULL DEFAULT 'manual', delivery_content TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, created REAL NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_products_category_active ON products(category,active,name);
+
+        CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY, channel TEXT, peer TEXT, payload TEXT, status TEXT DEFAULT 'pending', available REAL DEFAULT 0, attempts INTEGER DEFAULT 0, created REAL);
+        CREATE TABLE IF NOT EXISTS connections(channel TEXT PRIMARY KEY, status TEXT, qr TEXT DEFAULT '', updated REAL);
+        CREATE TABLE IF NOT EXISTS channel_controls(channel TEXT PRIMARY KEY, enabled INTEGER DEFAULT 1);
+        CREATE TABLE IF NOT EXISTS connection_commands(id INTEGER PRIMARY KEY, channel TEXT, action TEXT, status TEXT DEFAULT 'pending', created REAL, claimed REAL DEFAULT 0, message TEXT DEFAULT '');
+        CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT, action TEXT, target TEXT, created REAL);
+        ''')
         examples = [
             (900101,'bases_apps','EXEMPLO — Smart Tools','Exemplo demonstrativo de aplicativo gratuito. Substitua pelos dados reais antes de publicar.',0,'free'),
             (900102,'bases_apps','EXEMPLO — Media Player Plus','Exemplo demonstrativo de aplicativo pago. Substitua pelos dados reais antes de publicar.',2900,'paid'),
@@ -54,12 +61,6 @@ def init_db():
         ]
         for example in examples:
             c.execute('INSERT OR IGNORE INTO products(id,category,name,description,price,product_type,active,created) VALUES(?,?,?,?,?,?,0,?)',(*example,time.time()))
-        CREATE TABLE IF NOT EXISTS outbox(id INTEGER PRIMARY KEY, channel TEXT, peer TEXT, payload TEXT, status TEXT DEFAULT 'pending', available REAL DEFAULT 0, attempts INTEGER DEFAULT 0, created REAL);
-        CREATE TABLE IF NOT EXISTS connections(channel TEXT PRIMARY KEY, status TEXT, qr TEXT DEFAULT '', updated REAL);
-        CREATE TABLE IF NOT EXISTS channel_controls(channel TEXT PRIMARY KEY, enabled INTEGER DEFAULT 1);
-        CREATE TABLE IF NOT EXISTS connection_commands(id INTEGER PRIMARY KEY, channel TEXT, action TEXT, status TEXT DEFAULT 'pending', created REAL, claimed REAL DEFAULT 0, message TEXT DEFAULT '');
-        CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY, actor TEXT, action TEXT, target TEXT, created REAL);
-        ''')
         c.executescript('''CREATE TABLE IF NOT EXISTS notification_reads(admin_id INTEGER, item_key TEXT, PRIMARY KEY(admin_id,item_key)); CREATE TABLE IF NOT EXISTS support_messages(id INTEGER PRIMARY KEY, ticket_id INTEGER REFERENCES tickets(id) ON DELETE CASCADE, direction TEXT, text TEXT, created REAL);''')
         from .provider_returns import SCHEMA as RETURN_SCHEMA
         c.executescript(RETURN_SCHEMA)
