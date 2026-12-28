@@ -400,3 +400,104 @@ body:not(.login) button:focus-visible,body:not(.login) a:focus-visible{
   body:not(.login) .stat-value{font-size:25px}
   body:not(.login) .shelby-hero{border-radius:13px}
 }
+
+
+/* SHELBY SYSTEMS — acabamento das páginas internas
+   Somente apresentação do painel autenticado; sem alterar lógica, formulários ou login. */
+body:not(.login) #content{min-width:0;color:#edf5ff}
+body:not(.login) #content .toolbar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:15px;margin:0 0 16px;border:1px solid rgba(91,153,207,.2);
+  border-radius:15px;background:linear-gradient(145deg,rgba(13,35,63,.94),rgba(7,24,46,.96));
+  box-shadow:0 12px 28px rgba(0,0,0,.13)
+}
+body:not(.login) #content .toolbar input{flex:1 1 240px;min-width:0}
+body:not(.login) #content .table-wrap{
+  max-width:100%;overflow:auto;border:1px solid rgba(91,153,207,.2);
+  border-radius:15px;background:rgba(7,23,44,.72);
+  box-shadow:0 14px 30px rgba(0,0,0,.14);-webkit-overflow-scrolling:touch
+}
+body:not(.login) #content table{width:100%;border-collapse:separate;border-spacing:0;min-width:620px}
+body:not(.login) #content th{
+  position:sticky;top:0;background:#102b49;color:#a9c8e8;
+  font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;
+  padding:14px 15px;border-bottom:1px solid #285174;white-space:nowrap
+}
+body:not(.login) #content td{
+  padding:13px 15px;color:#dce9f8;font-size:12px;
+  border-bottom:1px solid rgba(79,125,168,.13);vertical-align:middle
+}
+body:not(.login) #content tbody tr:last-child td{border-bottom:0}
+body:not(.login) #content tbody tr:hover td{background:rgba(35,104,161,.11)}
+body:not(.login) #content td button{
+  min-height:32px;margin:2px;padding:7px 10px;border:1px solid rgba(89,164,222,.3);
+  border-radius:8px;background:rgba(25,91,151,.2);color:#d9efff;font-size:11px;font-weight:700
+}
+body:not(.login) #content td button:hover{background:rgba(31,126,197,.32);border-color:#4da9df}
+body:not(.login) #content input:not([type=checkbox]):not([type=radio]),
+body:not(.login) #content select,body:not(.login) #content textarea,
+body:not(.login) #modal input:not([type=checkbox]),body:not(.login) #modal select,
+body:not(.login) #modal textarea{
+  width:100%;min-width:0;min-height:42px;padding:10px 12px;
+  border:1px solid rgba(104,153,199,.3);border-radius:10px;
+  background:#081b33;color:#edf6ff;box-sizing:border-box
+}
+body:not(.login) #content input::placeholder,body:not(.login) #content textarea::placeholder{color:#829dbb}
+body:not(.login) #content label{color:#c8d9ed;font-size:12px;font-weight:600}
+body:not(.login) #content .card,body:not(.login) #content .settings-grid>.card{
+  background:linear-gradient(150deg,rgba(15,40,70,.96),rgba(8,26,49,.98));
+  border:1px solid rgba(91,153,207,.2);border-radius:15px;
+  box-shadow:0 13px 30px rgba(0,0,0,.15)
+}
+body:not(.login) #content .card-head,body:not(.login) #content .premium-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap
+}
+body:not(.login) #content .card-head h3,body:not(.login) #content .premium-head h3{
+  color:#f0f6ff;font-weight:700;letter-spacing:-.2px
+}
+body:not(.login) #content .note{
+  margin:14px 0;padding:13px 15px;border:1px solid rgba(79,159,207,.22);
+  border-left:3px solid #45bddd;border-radius:11px;
+  background:rgba(13,49,76,.42);color:#a9c5df;font-size:12px;line-height:1.6
+}
+body:not(.login) #content .empty{
+  padding:38px 20px;border:1px dashed rgba(103,157,203,.3);
+  border-radius:15px;background:rgba(8,27,50,.58);text-align:center
+}
+body:not(.login) #content .empty h3{color:#edf6ff}
+body:not(.login) #content .empty p{max-width:520px;margin:8px auto 0;color:#9fb6d0}
+body:not(.login) #content .error-box{
+  padding:16px;border:1px solid rgba(255,133,148,.35);border-radius:12px;
+  background:rgba(95,24,43,.22);color:#ffc0c8
+}
+body:not(.login) #content .badge{
+  display:inline-flex;align-items:center;justify-content:center;min-height:23px;
+  padding:4px 9px;border:1px solid rgba(130,164,198,.24);border-radius:99px;
+  background:rgba(91,124,159,.12);color:#c5d8ed;font-size:10px;font-weight:800;white-space:nowrap
+}
+body:not(.login) #content .badge.good{background:rgba(37,190,135,.1);border-color:rgba(57,211,159,.28);color:#79e5bd}
+body:not(.login) #content .badge.warn{background:rgba(236,174,65,.1);border-color:rgba(236,174,65,.28);color:#f4ce82}
+body:not(.login) #modal{
+  width:min(620px,calc(100vw - 28px));max-height:88vh;overflow:auto;
+  padding:0;border:1px solid rgba(89,164,222,.32);border-radius:18px;
+  background:linear-gradient(155deg,#102b4b,#07182e);color:#edf6ff;
+  box-shadow:0 28px 90px rgba(0,0,0,.58)
+}
+body:not(.login) #modal::backdrop{background:rgba(0,7,18,.72);backdrop-filter:blur(5px)}
+body:not(.login) #modal form{padding:22px}
+body:not(.login) #modal .modal-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  margin:-2px 0 18px;padding-bottom:14px;border-bottom:1px solid rgba(100,154,202,.2)
+}
+body:not(.login) #modal .modal-head h2{color:#f5f8ff;font-size:20px}
+body:not(.login) #modal #modal-fields{display:grid;gap:13px}
+body:not(.login) #modal #modal-error{color:#ffabb7}
+body:not(.login) #modal button[type=submit]{width:100%;margin-top:14px}
+@media(max-width:700px){
+  body:not(.login) #content .toolbar{padding:11px;gap:9px}
+  body:not(.login) #content .toolbar input{flex-basis:100%}
+  body:not(.login) #content .card{padding:14px}
+  body:not(.login) #content .ticket-actions{display:flex;flex-wrap:wrap;gap:7px}
+  body:not(.login) #content .ticket-actions button{flex:1 1 125px}
+  body:not(.login) #modal form{padding:16px}
+}
