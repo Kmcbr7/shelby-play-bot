@@ -312,3 +312,91 @@ body.login::after{content:"";position:fixed;z-index:1;pointer-events:none;left:0
 
 /* SHELBY SYSTEMS 2.5.8 — palette harmonization */
 :root{--bg:#030b1b;--surface:#081a32;--surface2:#0d2947;--line:#1d4b68;--text:#f3f8ff;--muted:#a6bfd5;--gold:#e8c36b;--green:#65dfc0;--red:#ff9fab}
+
+
+/* SHELBY SYSTEMS — dashboard visual refresh
+   Escopo exclusivo do painel autenticado. Não estiliza body.login nem componentes de login. */
+body:not(.login) #sidebar{
+  background:linear-gradient(180deg,#07172d 0%,#081a32 58%,#061326 100%);
+  border-right:1px solid rgba(76,151,220,.18);
+  box-shadow:12px 0 36px rgba(0,0,0,.16);
+}
+body:not(.login) #sidebar .brand{margin-bottom:26px}
+body:not(.login) #sidebar nav button{
+  min-height:42px;border-radius:10px;margin:3px 0;padding:10px 13px;
+  color:#a9bfd8;transition:background .18s,border-color .18s,transform .18s;
+}
+body:not(.login) #sidebar nav button:hover{
+  background:rgba(39,116,190,.14);color:#eef7ff;transform:translateX(2px)
+}
+body:not(.login) #sidebar nav button.active{
+  color:#f4d98f;background:linear-gradient(90deg,rgba(34,133,224,.23),rgba(34,133,224,.07));
+  box-shadow:inset 3px 0 #55c8f5,0 6px 18px rgba(0,0,0,.12)
+}
+body:not(.login) #sidebar .nav-label{color:#6f91b4;letter-spacing:1.8px}
+body:not(.login) .workspace{background:radial-gradient(ellipse at 80% 0%,rgba(17,83,151,.16),transparent 42%),#061329}
+body:not(.login) .header-pro{
+  background:rgba(7,25,49,.88);border:1px solid rgba(83,153,218,.19);
+  border-radius:16px;margin:14px 18px 0;padding:0 22px;height:66px;
+  box-shadow:0 12px 32px rgba(0,0,0,.16);backdrop-filter:blur(16px)
+}
+body:not(.login) main{max-width:1600px;padding:32px clamp(18px,3vw,42px) 54px}
+body:not(.login) .page-heading{margin-bottom:24px}
+body:not(.login) .page-heading h1{font-size:clamp(25px,2.3vw,34px);font-weight:700;letter-spacing:-1.1px}
+body:not(.login) .page-heading p{color:#9bb2cc;font-size:13px}
+body:not(.login) .date-chip{
+  background:rgba(23,73,128,.22);border-color:rgba(88,157,224,.24);
+  color:#c5d9ef;border-radius:10px;padding:10px 14px
+}
+body:not(.login) .shelby-hero{
+  border:1px solid rgba(82,170,237,.3);border-radius:18px;overflow:hidden;
+  box-shadow:0 18px 42px rgba(0,0,0,.22),inset 0 1px rgba(255,255,255,.04)
+}
+body:not(.login) .stats{gap:16px}
+body:not(.login) .stat,body:not(.login) .card{
+  background:linear-gradient(145deg,rgba(15,39,70,.96),rgba(9,27,51,.98));
+  border:1px solid rgba(93,145,196,.19);border-radius:15px;
+  box-shadow:0 12px 28px rgba(0,0,0,.13);transition:border-color .18s,transform .18s,box-shadow .18s
+}
+body:not(.login) .stat:hover,body:not(.login) .card:hover{
+  border-color:rgba(75,177,238,.38);box-shadow:0 16px 34px rgba(0,0,0,.2)
+}
+body:not(.login) .stat{padding:20px 21px}
+body:not(.login) .stat-label{color:#a8bfd9}
+body:not(.login) .stat-value{color:#f3f8ff;font-weight:700;letter-spacing:-1px}
+body:not(.login) .card{padding:20px}
+body:not(.login) .card h2,body:not(.login) .card h3{color:#edf6ff}
+body:not(.login) .premium-footer{
+  border-top:1px solid rgba(90,145,199,.16);background:rgba(4,17,35,.78);
+  color:#9db4cf;padding:17px clamp(18px,3vw,42px);font-size:10px
+}
+body:not(.login) .sidebar-help{
+  background:linear-gradient(145deg,rgba(20,61,105,.75),rgba(9,31,59,.92));
+  border:1px solid rgba(77,157,224,.2);border-radius:13px
+}
+body:not(.login) .sidebar-help button,body:not(.login) .gold{
+  background:linear-gradient(110deg,#1265d8,#168edb);border:1px solid rgba(119,203,255,.35);
+  color:#fff;box-shadow:0 7px 18px rgba(0,103,220,.2)
+}
+body:not(.login) button:focus-visible,body:not(.login) a:focus-visible{
+  outline:2px solid #69d5ff;outline-offset:3px
+}
+@media(max-width:900px){
+  body:not(.login) .header-pro{margin:8px 10px 0;height:58px;padding:0 12px;border-radius:13px}
+  body:not(.login) main{padding:24px 14px 92px}
+  body:not(.login) .page-heading{align-items:flex-start;gap:12px}
+  body:not(.login) .stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+  body:not(.login) .stat{padding:15px}
+  body:not(.login) .stat-value{font-size:28px}
+  body:not(.login) .card{padding:15px}
+  body:not(.login) .premium-footer{gap:6px;flex-wrap:wrap;line-height:1.5}
+}
+@media(max-width:520px){
+  body:not(.login) .page-heading h1{font-size:25px}
+  body:not(.login) .page-heading p{font-size:12px}
+  body:not(.login) .date-chip{font-size:9px;padding:8px}
+  body:not(.login) .stats{gap:9px}
+  body:not(.login) .stat-label{font-size:10px}
+  body:not(.login) .stat-value{font-size:25px}
+  body:not(.login) .shelby-hero{border-radius:13px}
+}
