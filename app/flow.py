@@ -757,12 +757,17 @@ def handle(c,event):
         elif not automatic_enabled(c):
             send('O pagamento automático ainda não está configurado. Nossa equipe pode concluir seu pedido com segurança.',[['prod_interest:'+str(p['id']),'🙋 Solicitar atendimento'],BACK])
         else:
-            order_id=c.execute('INSERT INTO orders(customer_id,channel,peer,plan_id,app_id,product_id,purpose,amount,created) VALUES(?,?,?,NULL,NULL,?,"digital_product",?,?)',(customer['id'],channel,peer,p['id'],p['price'],time.time())).lastrowid
+            current=c.execute('SELECT * FROM orders WHERE customer_id=? AND product_id=? AND status="awaiting_payment" AND amount=? ORDER BY id DESC LIMIT 1',(customer['id'],p['id'],p['price'])).fetchone()
+            if current:
+                order_id=current['id']
+            else:
+                order_id=c.execute('INSERT INTO orders(customer_id,channel,peer,plan_id,app_id,product_id,purpose,amount,created) VALUES(?,?,?,NULL,NULL,?,"digital_product",?,?)',(customer['id'],channel,peer,p['id'],p['price'],time.time())).lastrowid
             order=c.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone()
             try:
                 charge=charge_for_order(c,order,customer,'Shelby Systems · '+p['name'])
                 link=public_link(charge)
                 send(f'💳 Pedido #{order_id} · {p["name"]}\n\n💰 Total: {money(p["price"])}\n\nPague pelo QR Code ou Pix copia e cola nesta página. A entrega será liberada automaticamente somente após a confirmação do provedor.\n\n🔗 Página segura de pagamento: {link}\n⏳ Validade: {expiration_minutes(c)} minutos.',[['products','🛍️ Produtos'],BACK],kind='important')
+                send(charge['copy_paste'],[['products','🛍️ Produtos'],BACK])
             except Exception as exc:
                 c.execute('UPDATE orders SET status="cancelled" WHERE id=?',(order_id,))
                 notify(c,f'Falha ao gerar Pix · produto pedido #{order_id}',str(exc)[:200])
