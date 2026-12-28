@@ -122,13 +122,13 @@ def after_payment(c, order_id):
         except Exception:
             content = ''
         if product['link_url']:
-            content = (content + '\\n\\n' if content else '') + 'Link de acesso: ' + product['link_url']
+            content = (content + '\n\n' if content else '') + 'Link de acesso: ' + product['link_url']
         if not content:
             _record(c, order, product['name'], '', 'pending_config',
                     'Pagamento confirmado, mas o conteúdo/link de entrega não está cadastrado.')
             return {'state': 'pending_config', 'title': product['name']}
         _deliver(c, order, product['name'], content,
-                 f"✅ Pagamento confirmado e entrega liberada!\\n\\n{product['name']} já está na sua Área do Cliente, no cofre de entregas.\\nGuarde esse acesso para consultar quando precisar.")
+                 f"✅ Pagamento confirmado e entrega liberada!\n\n{product['name']} já está na sua Área do Cliente, no cofre de entregas.\nGuarde esse acesso para consultar quando precisar.")
         return {'state': 'delivered', 'title': product['name']}
 
     # 2) Produto/aplicativo com entrega automática configurada por ele.
