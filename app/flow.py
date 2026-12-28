@@ -741,8 +741,32 @@ def handle(c,event):
             elif p['product_type']=='free' and p['link_url']:
                 msg+='\n\nAcesse pelo link: '+p['link_url']
                 send(msg,[['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],['products','🛍️ Produtos'],BACK])
+            elif p['product_type']=='paid' and p['delivery_mode']=='automatic' and (p['delivery_content'] or p['link_url']):
+                send(msg,[['prod_buy:'+str(p['id']),'💳 Comprar com Pix'],['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],BACK])
             else:
                 send(msg,[['prod_interest:'+str(p['id']),'🙋 Tenho interesse'],['prodcat:'+p['category'],'↩️ Voltar ao catálogo'],BACK])
+    elif action.startswith('prod_buy:'):
+        product_id=action.split(':',1)[1]
+        p=c.execute('SELECT * FROM products WHERE id=? AND active=1 AND product_type="paid"',(product_id,)).fetchone()
+        if not p:
+            send('Este produto não está disponível para compra.',[['products','↩️ Produtos'],BACK])
+        elif not customer:
+            send('Não foi possível identificar seu cadastro. Solicite atendimento para continuar.',[['support:human','👤 Solicitar atendimento'],BACK])
+        elif p['price']<=0:
+            send('O preço deste produto ainda não foi configurado. Nossa equipe pode ajudar.',[['support:human','👤 Solicitar atendimento'],BACK])
+        elif not automatic_enabled(c):
+            send('O pagamento automático ainda não está configurado. Nossa equipe pode concluir seu pedido com segurança.',[['prod_interest:'+str(p['id']),'🙋 Solicitar atendimento'],BACK])
+        else:
+            order_id=c.execute('INSERT INTO orders(customer_id,channel,peer,plan_id,app_id,product_id,purpose,amount,created) VALUES(?,?,?,NULL,NULL,?,"digital_product",?,?)',(customer['id'],channel,peer,p['id'],p['price'],time.time())).lastrowid
+            order=c.execute('SELECT * FROM orders WHERE id=?',(order_id,)).fetchone()
+            try:
+                charge=charge_for_order(c,order,customer,'Shelby Systems · '+p['name'])
+                link=public_link(charge)
+                send(f'💳 Pedido #{order_id} · {p["name"]}\\n\\n💰 Total: {money(p["price"])}\\n\\nPague pelo QR Code ou Pix copia e cola nesta página. A entrega será liberada automaticamente somente após a confirmação do provedor.\\n\\n🔗 Página segura de pagamento: {link}\\n⏳ Validade: {expiration_minutes(c)} minutos.',[['products','🛍️ Produtos'],BACK],kind='important')
+            except Exception as exc:
+                c.execute('UPDATE orders SET status="cancelled" WHERE id=?',(order_id,))
+                notify(c,f'Falha ao gerar Pix · produto pedido #{order_id}',str(exc)[:200])
+                send('Não conseguimos gerar o Pix agora. Seu pedido não foi cobrado. Nossa equipe foi avisada para ajudar.',[['prod_interest:'+str(p['id']),'🙋 Falar com a equipe'],BACK])
     elif action.startswith('prod_interest:'):
         product_id=action.split(':',1)[1]
         p=c.execute('SELECT id,name,category FROM products WHERE id=? AND active=1',(product_id,)).fetchone()
