@@ -4,7 +4,7 @@
 (function(){
   const TOPICS={instalar:'Instalar / começar',entrar:'Entrar com acesso',usar:'Como usar',travamento:'Problema / travamento',renovar:'Renovar / validade',teste:'Teste gratuito',entrega:'Entrega / baixar arquivo',outro:'Outro assunto'};
   const KINDS={video:'🎬 Vídeo por link',texto:'📋 Texto passo a passo',ambos:'🎬📋 Vídeo + texto'};
-  const CATEGORIES={tv:'TV e planos',app_tv:'App TV',apps_modificados:'Apps modificados',fluxos:'Fluxos prontos',cursos_ebooks:'Cursos e eBooks',prompts:'Prompts para IA',scripts:'Scripts',programacao:'Programação',desenvolvimento:'Desenvolvimento',web_design:'Web Design',bots_automacoes:'Bots e automações',manutencao:'Manutenção de PC',outro_servico:'Outro serviço',geral:'Geral / todos'};
+  const CATEGORIES={tv:'TV e planos',app_tv:'App TV',apps_modificados:'Apps modificados',fluxos:'Fluxos prontos',cursos_ebooks:'Cursos e eBooks',prompts:'Prompts para IA',scripts:'Scripts',programacao:'Programação',desenvolvimento:'Desenvolvimento',web_design:'Web Design',bots_automacoes:'Bots e automações',manutencao:'Assistência Técnica',outro_servico:'Outro serviço',geral:'Geral / todos'};
   let items=[];
 
   function field(label,name,value,opts={}){
