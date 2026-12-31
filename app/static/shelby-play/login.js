@@ -1,6 +1,6 @@
 /* Chuva de caracteres estilo Matrix no fundo do login, nas duas
    versões: verde clássico do filme descendo sem parar, também atrás
-   do robô. Canvas leve atrás de tudo (~60fps, DPR limitado), pausa
+   do robô. Canvas leve atrás de tudo (~30fps, DPR limitado), pausa
    com a aba oculta e movimento contínuo. Só roda na página final (classe login-final). */
 (() => {
   if (!document.body.classList.contains('login-final')) return;
@@ -65,22 +65,16 @@
     }
   }
 
-  function frame(ts) {
-    raf = requestAnimationFrame(frame);
-    if (ts - last < 16) return;      /* ~60fps, movimento contínuo */
-    const dt = Math.min(0.05, (ts - last) / 1000 || 0.033);
-    last = ts;
-    draw(dt);
-  }
-
+  let timer = 0;
   function start() {
-    if (document.hidden || raf) return;
-    last = 0;
-    raf = requestAnimationFrame(frame);
+    if (document.hidden || timer) return;
+    /* Temporizador fixo evita que a animação dependa do agendamento
+       de requestAnimationFrame em navegadores desktop específicos. */
+    timer = window.setInterval(() => draw(1 / 30), 1000 / 30);
   }
   function stop() {
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
+    if (timer) window.clearInterval(timer);
+    timer = 0;
   }
 
   document.addEventListener('visibilitychange', () => {
