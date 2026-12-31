@@ -1,8 +1,7 @@
 /* Chuva de caracteres estilo Matrix no fundo do login, nas duas
    versões: verde clássico do filme descendo sem parar, também atrás
    do robô. Canvas leve atrás de tudo (~60fps, DPR limitado), pausa
-   com a aba oculta e, com prefers-reduced-motion, desenha um quadro
-   estático. Só roda na página final (classe login-final). */
+   com a aba oculta e movimento contínuo. Só roda na página final (classe login-final). */
 (() => {
   if (!document.body.classList.contains('login-final')) return;
   const canvas = document.querySelector('.login-matrix');
@@ -10,7 +9,6 @@
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
 
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   const CHARS = 'アィウェオカキクケコサシスセソタチツテトナニヌネノハヒフヘホ0123456789<>/\\|+=*#$%&SHELBY';
   const FONT = 15;   /* tamanho do caractere (px) */
   const STEP = 13;   /* distância entre colunas (px) */
@@ -38,7 +36,6 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     cols = [];
     for (let x = STEP / 2; x < W; x += STEP) cols.push(makeCol(x, true));
-    if (reduced.matches) draw(0); /* quadro estático */
   }
 
   function draw(dt) {
@@ -77,7 +74,7 @@
   }
 
   function start() {
-    if (reduced.matches || document.hidden || raf) return;
+    if (document.hidden || raf) return;
     last = 0;
     raf = requestAnimationFrame(frame);
   }
@@ -93,10 +90,6 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(resize, 150);
   });
-  if (reduced.addEventListener) {
-    reduced.addEventListener('change', () => { stop(); resize(); start(); });
-  }
-
   resize();
   start();
 })();
