@@ -517,6 +517,18 @@
           </div>
         </div>
       </section>
+      <section class="rb-overview">
+        <article class="rb-overview-stat"><span class="rb-overview-icon">${ICONS.bot}</span><small>ROBÔS CONECTADOS</small><strong>${online} / ${data.robots.length}</strong></article>
+        <article class="rb-overview-stat"><span class="rb-overview-icon">${ICONS.groups}</span><small>GRUPOS PROTEGIDOS</small><strong>${protectedTotal}</strong></article>
+        <article class="rb-overview-stat"><span class="rb-overview-icon">${ICONS.shield}</span><small>STATUS DA OPERAÇÃO</small><strong class="rb-overview-state">${online ? 'Online' : 'Aguardando'}</strong></article>
+      </section>
+      <section class="rb-selected-panel">
+        <div class="rb-selected-copy"><span class="rb-kicker">ROBÔ EM ADMINISTRAÇÃO</span>
+          <strong>${r ? esc(r.name) : 'Nenhum robô selecionado'}</strong>
+          <span>${r ? (r.channel === 'telegram' ? 'Telegram' : 'WhatsApp') + ' · ' + esc(STATUS[r.status] || r.status) : 'Selecione um robô cadastrado para começar.'}</span>
+        </div>
+        <button type="button" class="rb-btn gold" data-rb="nav" data-target="bots">${ICONS.bot} Selecionar / trocar robô</button>
+      </section>
       <div class="rb-layout">${sideMenu()}<div class="rb-main">
         <div class="rb-grid">
           <div>${connectionCard()}${terminalSection()}<section class="rb-menu">${botsSection()}${configSection()}${manageSection()}${uploadSection()}</section></div>
