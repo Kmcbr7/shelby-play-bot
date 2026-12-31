@@ -296,3 +296,20 @@
 .rb-file-editor{margin-top:14px;padding-top:6px;border-top:1px solid rgba(212,175,55,.22)}
 .rb-file-editor textarea{width:100%;min-height:180px;resize:vertical;line-height:1.5;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:14px}
 .rb-controls .rb-ctl{min-height:52px}
+
+/* Shelby Premium dashboard overview — visual organization only */
+.rb-overview{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:16px}
+.rb-overview-stat{min-width:0;display:grid;grid-template-columns:42px 1fr;column-gap:12px;align-items:center;padding:17px 18px;border:1px solid rgba(50,166,255,.34);border-radius:20px;background:linear-gradient(145deg,rgba(12,39,73,.96),rgba(4,17,35,.98));box-shadow:0 16px 34px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.05)}
+.rb-overview-icon{grid-row:span 2;width:42px;height:42px;display:grid;place-items:center;border-radius:13px;color:#36c9ff;background:rgba(0,174,255,.12);border:1px solid rgba(0,174,255,.25)}
+.rb-overview-icon svg{width:23px;height:23px}
+.rb-overview-stat small{font-size:9px;letter-spacing:.14em;font-weight:900;color:#91abc9}
+.rb-overview-stat strong{font-size:25px;line-height:1.15;color:#f5f8ff}
+.rb-overview-stat .rb-overview-state{font-size:19px;color:#45e5a3}
+.rb-selected-panel{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:14px;padding:18px 20px;border:1px solid rgba(232,193,90,.35);border-radius:20px;background:linear-gradient(110deg,rgba(15,39,70,.97),rgba(5,20,40,.98));box-shadow:0 16px 34px rgba(0,0,0,.24)}
+.rb-selected-copy{display:flex;flex-direction:column;gap:4px;min-width:0}
+.rb-selected-copy strong{font-size:21px;color:#fff}
+.rb-selected-copy>span:last-child{font-size:13px;color:#a9bcd4}
+.rb-selected-panel .rb-btn{padding:12px 18px;white-space:nowrap;background:linear-gradient(135deg,#087edb,#0050a8);color:#fff;border:1px solid #25c8ff;box-shadow:0 8px 24px rgba(0,150,255,.2)}
+.rb-layout{margin-top:14px}
+@media(max-width:900px){.rb-overview{grid-template-columns:1fr 1fr}.rb-overview-stat:last-child{grid-column:1/-1}}
+@media(max-width:640px){.rb-overview{grid-template-columns:1fr}.rb-overview-stat:last-child{grid-column:auto}.rb-selected-panel{align-items:stretch;flex-direction:column}.rb-selected-panel .rb-btn{width:100%;white-space:normal}}
